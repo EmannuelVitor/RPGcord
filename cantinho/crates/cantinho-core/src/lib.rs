@@ -5,4 +5,5 @@ pub mod dice;
 pub mod env;
 pub mod error;
 pub mod id;
+pub mod sheet;
 pub mod text;

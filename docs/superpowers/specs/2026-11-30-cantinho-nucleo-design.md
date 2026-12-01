@@ -1,6 +1,6 @@
 # Cantinho do RPG da Yoru: desenho do núcleo em Rust
 
-Data: 30/11/2026. Estado: **aguardando aprovação**.
+Data: 30/11/2026. Estado: **aprovado** pelo responsável em 30/11/2026, inclusive as propostas.
 
 Itens marcados com **(proposta)** não foram decididos pelo responsável; podem ser vetados.
 

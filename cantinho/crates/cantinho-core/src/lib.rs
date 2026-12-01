@@ -1,6 +1,7 @@
 //! Núcleo do Cantinho do RPG da Yoru: regras sem disco, rede, relógio ou sorteio próprios.
 #![forbid(unsafe_code)]
 
+pub mod dice;
 pub mod env;
 pub mod error;
 pub mod id;

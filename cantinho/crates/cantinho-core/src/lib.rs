@@ -10,3 +10,4 @@ pub mod presets;
 pub mod sheet;
 pub mod state;
 pub mod text;
+pub mod view;

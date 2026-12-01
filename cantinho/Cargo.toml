@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/cantinho-core", "crates/cantinho-store"]
+members = ["crates/cantinho-core", "crates/cantinho-store", "crates/cantinho-host"]
 resolver = "2"
 
 [workspace.package]

@@ -80,6 +80,12 @@ impl Replica {
             return Err(ErrorCode::Full);
         }
         let mut next = self.clone();
+        let message = self.message(Body::Command {
+            id,
+            command: command.clone(),
+        });
+        // o que o mestre não conseguiria ler travaria a fila para sempre
+        decode(&message.bytes).map_err(|_| ErrorCode::Invalid)?;
         next.pending.push(Pending { id, command });
         let outbound = if self.pending.is_empty() {
             next.head()
@@ -293,6 +299,21 @@ mod tests {
             [Body::Hello { revision: 0 }, cmd(1)]
         );
         assert!(r.connected(who(B)).outbound.is_empty());
+    }
+
+    #[test]
+    fn command_the_gm_could_not_read_is_refused() {
+        // sem isto o primeiro da fila nunca seria confirmado, e a fila travaria
+        let huge = Command::ApplyPreset {
+            preset: "x".repeat(crate::protocol::MAX_MESSAGE_BYTES),
+        };
+        assert_eq!(new().local(id(1), huge).err(), Some(ErrorCode::Invalid));
+        let mut template = serde_json::json!([]);
+        for _ in 0..200 {
+            template = serde_json::json!([template]);
+        }
+        let deep = Command::SetTemplate { template };
+        assert_eq!(new().local(id(1), deep).err(), Some(ErrorCode::Invalid));
     }
 
     #[test]

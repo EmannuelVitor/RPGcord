@@ -10,7 +10,7 @@ use crate::{
 };
 
 pub const PROTOCOL_VERSION: u8 = 1;
-pub const MAX_MESSAGE_BYTES: usize = 8 * 1024 * 1024;
+pub const MAX_MESSAGE_BYTES: usize = 16 * 1024 * 1024;
 const STORED_FORMAT: u8 = 1;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -32,6 +32,10 @@ cargo test
 4. O transporte esvazia `take_outbox`, entrega o que chega em `receive(quem, bytes)` e avisa
    `peer_connected(quem)` quando um par fica alcançável.
 5. A interface lê `snapshot` e `take_events`. Erros são códigos (`ErrorCode`); o texto é dela.
+6. A nota de cada pessoa passa por `save_note`: sem compartilhar, não sai do aparelho.
+7. `Snapshot::secrets` (bestiário e NPCs) só vem preenchido no aparelho do mestre.
+8. `export_backup` e `restore_backup` são do mestre. **O arquivo não é cifrado**, contém os segredos
+   dele e não leva as notas dos jogadores: numa restauração em aparelho novo, cada um salva a sua de novo.
 
 ### O que o transporte precisa garantir
 
@@ -43,4 +47,4 @@ cargo test
 ## Ainda não validado
 
 Android (nada foi compilado nem executado nele), rede (não há transporte) e telas (não existem).
-Iniciativa, bestiário, NPCs, diário, notas, cópia de segurança, mapa e imagens são das próximas fases.
+Mapa, pinos (inclusive de criaturas), névoa, luzes e imagens são da fase 3.

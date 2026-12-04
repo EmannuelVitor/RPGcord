@@ -8,6 +8,7 @@ use cantinho_core::{
     dice::{RollMode, RollSpec},
     env::{Entropy, Env},
     id::{Id, PlayerId},
+    note::Note,
     protocol::Outbound,
     replica::Replica,
     state::State,
@@ -96,13 +97,36 @@ impl World {
         Id::parse(&format!("{:032x}", self.issued)).unwrap()
     }
 
+    fn random_note(&mut self, rng: &mut Rng, id: Id, player: PlayerId) {
+        let other = PlayerId::from_bytes(
+            [if player.to_string().starts_with("Ag") {
+                3
+            } else {
+                2
+            }; 32],
+        );
+        let note = Note {
+            content: format!("nota {}", self.issued),
+            with_gm: rng.below(3) == 0,
+            with: (rng.below(2) == 0).then_some(other).into_iter().collect(),
+        };
+        if let Ok(t) = self.players[&player].save_note(id, note, self.issued) {
+            self.players.insert(player, t.next);
+            self.post(player, t.outbound);
+        }
+    }
+
     fn random_command(&mut self, rng: &mut Rng) {
         let id = self.command_id();
         let players: Vec<PlayerId> = self.players.keys().copied().collect();
         let player = players[rng.below(players.len())];
         let character = Id::parse(&format!("{:032x}", 500 + rng.below(3))).unwrap();
         let from_gm = rng.below(4) == 0;
-        let command = match rng.below(if from_gm { 7 } else { 5 }) {
+        if !from_gm && rng.below(3) == 0 {
+            self.random_note(rng, id, player);
+            return;
+        }
+        let command = match rng.below(if from_gm { 9 } else { 5 }) {
             0 => Command::Roll {
                 // o modificador marca cada rolagem enviada
                 spec: RollSpec {
@@ -129,6 +153,10 @@ impl World {
             },
             4 => Command::DeleteCharacter { id: character },
             5 => Command::RemoveMember { player },
+            6 => Command::SetJournal {
+                content: format!("dia {}", self.issued),
+            },
+            7 => Command::AdvanceInitiative { forward: true },
             _ => Command::AddMember {
                 player,
                 name: "de volta".into(),
@@ -152,7 +180,7 @@ impl World {
 
 #[test]
 fn players_converge_to_the_gm_view() {
-    for seed in 1..=200u64 {
+    for seed in 1..=600u64 {
         let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let campaign = Id::parse(&format!("{:032x}", 7)).unwrap();
         let mut state = State::new(campaign, gm(), "Mestre", "Mesa", "").unwrap();
@@ -230,6 +258,29 @@ fn players_converge_to_the_gm_view() {
                 "semente {seed}"
             );
             assert!(replica.pending().is_empty(), "semente {seed}: fila cheia");
+            // e o contrário: o que o dono vê como compartilhado chega ao mestre
+            if let Some(view) = replica.view() {
+                let note = replica.note();
+                let reaches =
+                    note.with_gm || note.with.iter().any(|p| view.members.contains_key(p));
+                assert_eq!(
+                    reaches,
+                    world.authority.state().notes.contains_key(&player),
+                    "semente {seed}: compartilhada só na tela"
+                );
+            }
+            // o que o mestre guarda de uma nota é sempre o que o dono quer compartilhar agora
+            if let Some(shared) = world.authority.state().notes.get(&player) {
+                assert!(
+                    replica.note().is_shared(),
+                    "semente {seed}: nota recolhida continua"
+                );
+                assert_eq!(
+                    shared.content,
+                    replica.note().content,
+                    "semente {seed}: nota velha"
+                );
+            }
         }
         let mut tags: Vec<i32> = world
             .authority

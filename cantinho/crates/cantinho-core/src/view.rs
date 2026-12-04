@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     id::{Id, PlayerId},
+    initiative::Initiative,
+    note::{OwnNote, Sharing},
     sheet::{shown_fields, Template},
     state::{Character, Member, Roll, State},
 };
@@ -22,6 +24,16 @@ pub struct View {
     pub template: Template,
     pub characters: BTreeMap<Id, Character>,
     pub rolls: Vec<Roll>,
+    #[serde(default)]
+    pub journal: String,
+    #[serde(default)]
+    pub initiative: Initiative,
+    /// Notas de outras pessoas compartilhadas comigo: só o texto.
+    #[serde(default)]
+    pub notes: BTreeMap<PlayerId, String>,
+    /// O que o mestre guarda da minha nota.
+    #[serde(default)]
+    pub mine: OwnNote,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -35,6 +47,15 @@ pub struct Delta {
     pub characters_removed: Vec<Id>,
     pub rolls_added: Vec<Roll>,
     pub rolls_removed: Vec<Id>,
+    #[serde(default)]
+    pub journal: Option<String>,
+    #[serde(default)]
+    pub initiative: Option<Initiative>,
+    #[serde(default)]
+    pub notes: Option<BTreeMap<PlayerId, String>>,
+    /// Vai sempre, com o valor atual.
+    #[serde(default)]
+    pub mine: OwnNote,
 }
 
 /// Quem não é membro não vê nada.
@@ -62,6 +83,23 @@ pub fn view_for(state: &State, who: PlayerId) -> Option<View> {
         template: state.template.clone(),
         characters,
         rolls: state.rolls.iter().cloned().collect(),
+        journal: state.journal.clone(),
+        mine: OwnNote {
+            seq: state.note_seq.get(&who).copied().unwrap_or(0),
+            held: state.notes.get(&who).map(|note| Sharing {
+                with_gm: note.with_gm,
+                with: note.with.clone(),
+            }),
+        },
+        initiative: state.initiative.clone(),
+        notes: state
+            .notes
+            .iter()
+            .filter(|(&author, note)| {
+                author != who && (note.with.contains(&who) || (who == state.gm && note.with_gm))
+            })
+            .map(|(&author, note)| (author, note.content.clone()))
+            .collect(),
     })
 }
 
@@ -96,6 +134,10 @@ pub fn diff(old: &View, new: &View) -> Delta {
             .cloned()
             .collect(),
         rolls_removed: old_rolls.difference(&new_rolls).copied().collect(),
+        journal: (old.journal != new.journal).then(|| new.journal.clone()),
+        mine: new.mine.clone(),
+        initiative: (old.initiative != new.initiative).then(|| new.initiative.clone()),
+        notes: (old.notes != new.notes).then(|| new.notes.clone()),
     }
 }
 
@@ -115,6 +157,16 @@ pub fn patch(view: &View, delta: &Delta) -> Option<View> {
     }
     if let Some(template) = &delta.template {
         next.template = template.clone();
+    }
+    next.mine = delta.mine.clone();
+    if let Some(journal) = &delta.journal {
+        next.journal = journal.clone();
+    }
+    if let Some(initiative) = &delta.initiative {
+        next.initiative = initiative.clone();
+    }
+    if let Some(notes) = &delta.notes {
+        next.notes = notes.clone();
     }
     for id in &delta.characters_removed {
         next.characters.remove(id);
@@ -262,6 +314,23 @@ mod tests {
             );
         }
         s.description = wide(1000);
+        s.journal = wide(20_000);
+        s.initiative.entries = (0..100)
+            .map(|n| crate::initiative::Entry {
+                id: id(n),
+                token: Some(id(n)),
+                name: wide(80),
+                value: -9999,
+            })
+            .collect();
+        for n in 20..35 {
+            let note = crate::note::Note {
+                content: wide(20_000),
+                with_gm: true,
+                with: [who(B)].into(),
+            };
+            s.notes.insert(who(n), note);
+        }
         let mut roll = s.rolls[0].clone();
         roll.player_name = wide(80);
         roll.outcome.results = vec![100; 20];

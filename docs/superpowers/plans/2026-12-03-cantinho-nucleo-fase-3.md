@@ -6,7 +6,7 @@ com commits bem divididos.
 
 ## Decisões
 
-- Um módulo só, `map.rs`: cena, pinos e cenários. Referência: `lib/types.ts`, `hooks/useGameSession.ts`,
+- Dois módulos: `map.rs` (cena e referência de imagem) e `pieces.rs` (pinos e cenários). Referência: `lib/types.ts`, `hooks/useGameSession.ts`,
   `lib/monster-sheet.ts`, `lib/scene-presence.ts`.
 - A cena é gravada inteira (`set_scene`): névoa, luzes, limites e presença não ganham comandos próprios.
 - Pino de herói só aponta para o personagem. Nome e quem controla vêm dele, sem cópia.

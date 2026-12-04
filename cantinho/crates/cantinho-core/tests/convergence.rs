@@ -116,6 +116,37 @@ impl World {
         }
     }
 
+    fn random_map_command(&mut self, rng: &mut Rng, player: PlayerId) -> Command {
+        let token = Id::parse(&format!("{:032x}", 700 + rng.below(4))).unwrap();
+        let character = Id::parse(&format!("{:032x}", 500 + rng.below(3))).unwrap();
+        fn value<T: serde::de::DeserializeOwned>(json: serde_json::Value) -> T {
+            serde_json::from_value(json).unwrap()
+        }
+        match rng.below(5) {
+            0 => Command::SetScene {
+                scene: value(
+                    json!({"excluded": if rng.below(2) == 0 { vec![player] } else { vec![] }}),
+                ),
+            },
+            1 => Command::SaveToken {
+                token: value(
+                    json!({"id": token, "x": 1, "y": 1, "hidden": rng.below(2) == 0,
+                    "kind": {"monster": {"name": "m"}}}),
+                ),
+            },
+            2 => Command::SaveToken {
+                token: value(json!({"id": token, "x": 1, "y": 1,
+                    "kind": {"hero": {"character": character}}})),
+            },
+            3 => Command::MoveToken {
+                id: token,
+                x: rng.below(100) as f64,
+                y: 5.0,
+            },
+            _ => Command::DeleteToken { id: token },
+        }
+    }
+
     fn random_command(&mut self, rng: &mut Rng) {
         let id = self.command_id();
         let players: Vec<PlayerId> = self.players.keys().copied().collect();
@@ -127,6 +158,7 @@ impl World {
             return;
         }
         let command = match rng.below(if from_gm { 9 } else { 5 }) {
+            _ if rng.below(3) == 0 => self.random_map_command(rng, player),
             0 => Command::Roll {
                 // o modificador marca cada rolagem enviada
                 spec: RollSpec {

@@ -47,4 +47,5 @@ cargo test
 ## Ainda não validado
 
 Android (nada foi compilado nem executado nele), rede (não há transporte) e telas (não existem).
-Mapa, pinos (inclusive de criaturas), névoa, luzes e imagens são da fase 3.
+Do mapa, faltam os **bytes das imagens** (gravar e transferir): cena, pinos e cenários já guardam só a
+referência.

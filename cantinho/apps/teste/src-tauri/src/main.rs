@@ -56,6 +56,18 @@ fn restore(lab: State<Shared>) -> Result<Value, String> {
 }
 
 #[tauri::command]
+fn add_image(lab: State<Shared>, data: String, width: u16, height: u16) -> Result<Value, String> {
+    let mut lab = lab.lock().map_err(|_| "storage".to_string())?;
+    lab.add_image(&data, width, height)
+}
+
+#[tauri::command]
+fn image(lab: State<Shared>, who: String, hash: String) -> Result<Option<String>, String> {
+    let lab = lab.lock().map_err(|_| "storage".to_string())?;
+    lab.image(&who, &hash)
+}
+
+#[tauri::command]
 fn reset(lab: State<Shared>) -> Result<Value, String> {
     with(lab, |lab| {
         *lab = Lab::new()?;
@@ -68,7 +80,7 @@ fn main() {
     tauri::Builder::default()
         .manage(Mutex::new(lab))
         .invoke_handler(tauri::generate_handler![
-            state, execute, save_note, set_online, backup, restore, reset
+            state, execute, save_note, set_online, backup, restore, reset, add_image, image
         ])
         .run(tauri::generate_context!())
         .expect("janela da bancada");

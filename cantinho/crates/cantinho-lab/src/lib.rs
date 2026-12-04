@@ -4,6 +4,7 @@
 
 use std::collections::VecDeque;
 
+use base64::{engine::general_purpose::STANDARD, Engine};
 use cantinho_core::{
     command::Command,
     error::ErrorCode,
@@ -144,6 +145,24 @@ impl Lab {
         }
         self.pump();
         Ok(())
+    }
+
+    /// Uma imagem já em WebP, em base64, para o mestre usar no mapa.
+    pub fn add_image(&mut self, data: &str, width: u16, height: u16) -> Result<Value, String> {
+        let bytes = STANDARD
+            .decode(data)
+            .map_err(|_| code(ErrorCode::Invalid))?;
+        let image = self.actors[GM]
+            .device
+            .add_image(&bytes, width, height)
+            .map_err(code)?;
+        Ok(json!(image))
+    }
+
+    /// A imagem como o aparelho desta pessoa a tem, se já a recebeu.
+    pub fn image(&self, who: &str, hash: &str) -> Result<Option<String>, String> {
+        let bytes = self.actors[find(who)?].device.image(hash);
+        Ok(bytes.map(|bytes| format!("data:image/webp;base64,{}", STANDARD.encode(bytes))))
     }
 
     pub fn backup(&mut self) -> Result<(), String> {
@@ -376,5 +395,27 @@ mod tests {
             .unwrap();
         lab.restore_on_new_device().unwrap();
         assert_eq!(view(&lab.state(), "ana")["journal"], json!("dia 1"));
+    }
+
+    #[test]
+    fn a_map_image_reaches_players_when_they_are_back() {
+        let mut lab = Lab::new().unwrap();
+        let webp = STANDARD.encode(b"RIFF    WEBPmapa");
+        assert_eq!(lab.add_image("@@", 8, 8), Err("invalid".into()));
+        let image = lab.add_image(&webp, 800, 600).unwrap();
+        lab.set_online("ana", false).unwrap();
+        let hash = image["hash"].as_str().unwrap().to_string();
+        lab.execute(
+            "mestre",
+            json!({"type":"set_scene","scene":{"image": image}}),
+        )
+        .unwrap();
+        assert_eq!(
+            lab.image("beto", &hash).unwrap(),
+            Some(format!("data:image/webp;base64,{webp}"))
+        );
+        assert_eq!(lab.image("ana", &hash).unwrap(), None);
+        lab.set_online("ana", true).unwrap();
+        assert!(lab.image("ana", &hash).unwrap().is_some());
     }
 }

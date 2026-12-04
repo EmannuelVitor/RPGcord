@@ -29,6 +29,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "cantinho-lab"
+version = "0.1.0"
+dependencies = [
+ "cantinho-core",
+ "cantinho-host",
+ "cantinho-store",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cantinho-store"
 version = "0.1.0"
 

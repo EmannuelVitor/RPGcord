@@ -111,8 +111,10 @@ pub struct Host<S: Storage, C: Clock, E: Entropy> {
     campaigns: BTreeMap<Id, Slot>,
     /// Imagens que já tenho, pelo conteúdo.
     images: BTreeSet<String>,
-    /// Imagens pedidas e ainda não recebidas.
-    wanted: BTreeSet<String>,
+    /// Imagens que pedi e ainda não chegaram, por campanha.
+    wanted: BTreeSet<(Id, String)>,
+    /// O que já entreguei a cada um desde a última vez que ele se apresentou.
+    handed: BTreeSet<(PlayerId, String)>,
     outbox: Vec<Outbound>,
     events: Vec<Event>,
 }
@@ -143,6 +145,7 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
             campaigns,
             images,
             wanted: BTreeSet::new(),
+            handed: BTreeSet::new(),
             outbox: Vec::new(),
             events: Vec::new(),
         })
@@ -189,6 +192,7 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
             .remove(&campaign.to_string())
             .map_err(|_| ErrorCode::Storage)?;
         self.campaigns.remove(&campaign);
+        self.wanted.retain(|(wanted, _)| *wanted != campaign);
         self.events.push(Event::Changed { campaign });
         Ok(())
     }
@@ -342,19 +346,26 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
         Ok(())
     }
 
-    /// Só entrega a quem vê algo que usa a imagem.
+    /// Só entrega a quem vê algo que usa a imagem, e uma vez: repetir o pedido não custa 3 MB.
     fn hand_out(&mut self, campaign: Id, to: PlayerId, hash: String) {
         let Some(Slot::Gm(authority)) = self.campaigns.get(&campaign) else {
             return;
         };
-        let allowed = view_for(authority.state(), to)
-            .is_some_and(|view| view.images().contains(hash.as_str()));
-        if let Some(data) = self.image(&hash).filter(|_| allowed) {
+        let key = (to, hash);
+        let allowed = !self.handed.contains(&key)
+            && view_for(authority.state(), to)
+                .is_some_and(|view| view.images().contains(key.1.as_str()));
+        if !allowed {
+            return;
+        }
+        if let Some(data) = self.image(&key.1) {
+            let hash = key.1.clone();
+            self.handed.insert(key);
             self.send(campaign, to, Body::Image { hash, data });
         }
     }
 
-    /// Aceita só uma imagem que a minha visão usa e cujo conteúdo confere.
+    /// Aceita só uma imagem que pedi ou que a minha visão usa, e cujo conteúdo confere.
     fn take_in(
         &mut self,
         campaign: Id,
@@ -371,17 +382,19 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
         let used = replica
             .view()
             .is_some_and(|view| view.images().contains(hash));
-        if !used || data.len() > MAX_IMAGE_BYTES || hash_of(data) != hash {
+        // pode ter saído da tela enquanto viajava: se pedi, ainda serve
+        let asked = self.wanted.remove(&(campaign, hash.to_string()));
+        if !(used || asked) || data.len() > MAX_IMAGE_BYTES || hash_of(data) != hash {
             return Err(ErrorCode::Protocol);
         }
         self.keep_image(hash, data)?;
-        self.wanted.remove(hash);
         self.events.push(Event::Changed { campaign });
         Ok(())
     }
 
-    /// Pede ao mestre o que a visão usa e ainda falta.
-    fn request_images(&mut self, campaign: Id) {
+    /// Pede ao mestre o que a visão usa e ainda falta. O que acabou de (re)aparecer é pedido
+    /// mesmo que um pedido antigo esteja aberto: o mestre pode tê-lo recusado enquanto oculto.
+    fn request_images(&mut self, campaign: Id, before: &BTreeSet<String>) {
         let Some(Slot::Player(replica)) = self.campaigns.get(&campaign) else {
             return;
         };
@@ -392,13 +405,24 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
         let missing: Vec<String> = view
             .images()
             .into_iter()
-            .filter(|hash| !self.images.contains(*hash) && !self.wanted.contains(*hash))
             .map(str::to_string)
+            .filter(|hash| {
+                let open = self.wanted.contains(&(campaign, hash.clone()));
+                !self.images.contains(hash) && (!open || !before.contains(hash))
+            })
             .collect();
         for hash in missing {
-            self.wanted.insert(hash.clone());
+            self.wanted.insert((campaign, hash.clone()));
             self.send(campaign, gm, Body::WantImage { hash });
         }
+    }
+
+    fn images_in_view(&self, campaign: Id) -> BTreeSet<String> {
+        let Some(Slot::Player(replica)) = self.campaigns.get(&campaign) else {
+            return BTreeSet::new();
+        };
+        let images = replica.view().map(View::images).unwrap_or_default();
+        images.into_iter().map(str::to_string).collect()
     }
 
     fn send(&mut self, campaign: Id, to: PlayerId, body: Body) {
@@ -415,6 +439,8 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
                 return Ok(());
             }
             Body::Image { hash, data } => return self.take_in(campaign, from, &hash, &data),
+            // quem se apresenta de novo pode ter perdido o que mandei
+            Body::Hello { .. } => self.handed.retain(|(peer, _)| *peer != from),
             _ => {}
         }
         match self.campaigns.get(&campaign).ok_or(ErrorCode::NotFound)? {
@@ -438,8 +464,11 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
 
     /// O transporte avisa que `peer` está alcançável.
     pub fn peer_connected(&mut self, peer: PlayerId) -> Result<(), ErrorCode> {
-        // um pedido de antes pode ter se perdido
-        self.wanted.clear();
+        // um pedido a este mestre pode ter se perdido
+        let campaigns = &self.campaigns;
+        self.wanted.retain(|(campaign, _)| {
+            !matches!(campaigns.get(campaign), Some(Slot::Player(r)) if r.gm() == peer)
+        });
         for slot in self.campaigns.values() {
             if let Slot::Player(replica) = slot {
                 self.outbox.extend(replica.connected(peer).outbound);
@@ -504,10 +533,11 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
         if changed {
             self.save(campaign, &t.next.to_bytes())?;
         }
+        let before = self.images_in_view(campaign);
         self.campaigns.insert(campaign, Slot::Player(t.next));
         self.outbox.extend(t.outbound);
         self.events.extend(t.events);
-        self.request_images(campaign);
+        self.request_images(campaign, &before);
         Ok(())
     }
 }

@@ -175,3 +175,58 @@ fn a_lost_image_is_asked_again_after_reconnecting() {
     assert_eq!(t.pump()[&image.hash], 1);
     assert!(t.ana.image(&image.hash).is_some());
 }
+
+fn deliver(from: &mut Device, to: &mut Device, who_from: u8) {
+    for m in from.take_outbox() {
+        let _ = to.receive(who(who_from), &m.bytes);
+    }
+}
+
+#[test]
+fn an_image_that_left_the_view_in_transit_is_not_lost() {
+    for arrives_late in [true, false] {
+        let mut t = Table::new();
+        let image = t.gm.add_image(&webp(7, 50), 8, 8).unwrap();
+        t.show(&image);
+        deliver(&mut t.gm, &mut t.ana, 1);
+        if arrives_late {
+            deliver(&mut t.ana, &mut t.gm, 2); // o mestre já respondeu
+        }
+        let late = t.gm.take_outbox();
+        let request = t.ana.take_outbox();
+        let empty = Command::SetScene {
+            scene: Default::default(),
+        };
+        t.gm.execute(t.campaign, empty).unwrap();
+        deliver(&mut t.gm, &mut t.ana, 1);
+        for m in request {
+            t.gm.receive(who(2), &m.bytes).unwrap(); // chega quando já não é visível
+        }
+        for m in late {
+            t.ana.receive(who(1), &m.bytes).unwrap();
+        }
+        t.show(&image);
+        t.pump();
+        assert!(t.ana.image(&image.hash).is_some(), "{arrives_late}");
+    }
+}
+
+#[test]
+fn the_same_image_is_handed_out_once_until_the_player_reconnects() {
+    let mut t = Table::new();
+    let image = t.gm.add_image(&webp(8, 50), 8, 8).unwrap();
+    t.show(&image);
+    t.pump();
+    let want = t.message(Body::WantImage {
+        hash: image.hash.clone(),
+    });
+    for _ in 0..20 {
+        t.gm.receive(who(2), &want).unwrap();
+    }
+    assert!(t.gm.take_outbox().is_empty());
+    let hello = t.message(Body::Hello { revision: 0 });
+    t.gm.receive(who(2), &hello).unwrap();
+    t.gm.take_outbox();
+    t.gm.receive(who(2), &want).unwrap();
+    assert_eq!(t.gm.take_outbox().len(), 1);
+}

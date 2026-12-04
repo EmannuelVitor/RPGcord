@@ -12,7 +12,8 @@ Uma janela com três pessoas (mestre, Ana e Beto) no mesmo processo, ligadas por
 - remover e readicionar jogadores;
 - fazer cópia de segurança e restaurar num "aparelho novo" do mestre.
 
-Nada é gravado em disco: fechar a janela apaga a mesa.
+A mesa é salva em `%APPDATA%app.yoru.cantinho.teste` e volta ao reabrir (todos voltam na rede; a cópia
+de segurança feita pelo botão não é guardada). **Recomeçar** apaga a mesa salva.
 
 ## Abrir (Windows)
 

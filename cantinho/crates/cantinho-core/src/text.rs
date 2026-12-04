@@ -9,6 +9,14 @@ fn limit(s: &str, max_chars: usize) -> String {
     s.chars().take(max_chars).collect()
 }
 
+/// Cor `#rrggbb`; qualquer outra coisa vira a padrão.
+pub fn hex_color(s: &str, default: &str) -> String {
+    let valid = s
+        .strip_prefix('#')
+        .is_some_and(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()));
+    if valid { s } else { default }.to_string()
+}
+
 /// Uma linha só: quebras viram espaço e espaços repetidos se juntam.
 pub fn clean_line(s: &str, max_chars: usize) -> String {
     let flat: String = s

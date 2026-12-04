@@ -11,6 +11,7 @@ use crate::{
     error::ErrorCode,
     id::{Id, PlayerId},
     note::{Note, MAX_NOTE_SEQ},
+    pieces::{Token, TokenKind, MAX_ASSETS, MAX_TOKENS},
     protocol::{
         decode, encode, load, save, Body, Envelope, Event, Outbound, Transition, MAX_MESSAGE_BYTES,
     },
@@ -37,6 +38,29 @@ fn cleaned(mut state: State) -> Result<State, ErrorCode> {
     };
     state.journal = clean_text(&state.journal, 20_000);
     state.initiative = state.initiative.normalized();
+    state.scene = state.scene.normalized(&state.members);
+    state.assets = state
+        .assets
+        .values()
+        .map(|a| (a.id, a.normalized()))
+        .collect();
+    let mut tokens = BTreeMap::new();
+    for token in state.tokens.values() {
+        let mut token = token.normalized()?;
+        token.locked_by = token.locked_by.filter(|p| state.members.contains_key(p));
+        let spare = match token.kind {
+            // sem personagem, ou um segundo pino do mesmo
+            TokenKind::Hero { character } => {
+                !state.characters.contains_key(&character)
+                    || tokens.values().any(|t: &Token| t.kind == token.kind)
+            }
+            TokenKind::Monster { .. } => false,
+        };
+        if !spare {
+            tokens.insert(token.id, token);
+        }
+    }
+    state.tokens = tokens;
     state.creatures = state
         .creatures
         .values()
@@ -117,7 +141,9 @@ impl Backup {
             && state.characters.len() <= MAX_CHARACTERS
             && state.rolls.len() <= MAX_ROLLS
             && state.creatures.len() <= MAX_CREATURES
-            && state.npcs.len() <= MAX_NPCS;
+            && state.npcs.len() <= MAX_NPCS
+            && state.tokens.len() <= MAX_TOKENS
+            && state.assets.len() <= MAX_ASSETS;
         if !fits {
             return Err(ErrorCode::Invalid);
         }
@@ -306,9 +332,12 @@ impl Authority {
         match envelope.body {
             Body::Hello { revision } => Ok(self.hello(from, revision)),
             Body::Command { id, command } => Ok(self.remote(from, id, &command, env)),
-            Body::View { .. } | Body::Delta { .. } | Body::Ack { .. } | Body::Removed { .. } => {
-                Err(ErrorCode::Protocol)
-            }
+            Body::View { .. }
+            | Body::Delta { .. }
+            | Body::Ack { .. }
+            | Body::Removed { .. }
+            | Body::WantImage { .. }
+            | Body::Image { .. } => Err(ErrorCode::Protocol),
         }
     }
 

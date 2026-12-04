@@ -719,3 +719,33 @@ fn a_tampered_backup_is_cleaned_before_it_is_adopted() {
         (20_000, true)
     );
 }
+
+#[test]
+fn the_map_survives_a_restore_on_a_new_device() {
+    let mut t = Table::new();
+    let campaign = t.campaign;
+    let hero = t.create(A);
+    let token = t.host(A).new_id();
+    t.run(
+        A,
+        Command::SaveToken {
+            token: serde_json::from_value(
+                json!({"id": token, "x": 4, "y": 5, "kind": {"hero": {"character": hero}}}),
+            )
+            .unwrap(),
+        },
+    );
+    t.run(
+        GM,
+        Command::SetScene {
+            scene: serde_json::from_value(json!({"fog": true, "name": "Caverna"})).unwrap(),
+        },
+    );
+    let before = t.host(B).snapshot(campaign).unwrap().view.unwrap();
+    let backup = t.host(GM).export_backup(campaign).unwrap();
+    t.hosts.insert(who(GM), open(GM, &Shared::default()));
+    t.host(GM).restore_backup(&backup, false).unwrap();
+    t.pump();
+    let after = t.host(B).snapshot(campaign).unwrap().view.unwrap();
+    assert_eq!((after.scene, after.tokens), (before.scene, before.tokens));
+}

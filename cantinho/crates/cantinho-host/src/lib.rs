@@ -13,14 +13,27 @@ use cantinho_core::{
     env::{Entropy, Env},
     error::ErrorCode,
     id::{Id, PlayerId},
+    map::ImageRef,
     note::Note,
-    protocol::{decode, Event, Outbound, Transition},
+    protocol::{decode, encode, Body, Envelope, Event, Outbound, Transition},
     replica::{Pending, Replica},
     state::State,
     view::{view_for, View},
 };
 use cantinho_store::Storage;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
+
+pub use cantinho_core::map::MAX_IMAGE_BYTES;
+
+const IMAGE_PREFIX: &str = "img-";
+
+fn hash_of(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
 
 pub trait Clock {
     fn now_ms(&self) -> u64;
@@ -96,6 +109,12 @@ pub struct Host<S: Storage, C: Clock, E: Entropy> {
     clock: C,
     entropy: E,
     campaigns: BTreeMap<Id, Slot>,
+    /// Imagens que já tenho, pelo conteúdo.
+    images: BTreeSet<String>,
+    /// Imagens que pedi e ainda não chegaram, por campanha.
+    wanted: BTreeSet<(Id, String)>,
+    /// O que já entreguei a cada um desde a última vez que ele se apresentou.
+    handed: BTreeSet<(PlayerId, String)>,
     outbox: Vec<Outbound>,
     events: Vec<Event>,
 }
@@ -103,7 +122,12 @@ pub struct Host<S: Storage, C: Clock, E: Entropy> {
 impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
     pub fn open(me: PlayerId, store: S, clock: C, entropy: E) -> Result<Self, ErrorCode> {
         let mut campaigns = BTreeMap::new();
+        let mut images = BTreeSet::new();
         for key in store.keys().map_err(|_| ErrorCode::Storage)? {
+            if let Some(hash) = key.strip_prefix(IMAGE_PREFIX) {
+                images.insert(hash.to_string());
+                continue;
+            }
             let Some(campaign) = Id::parse(&key) else {
                 continue;
             };
@@ -119,6 +143,9 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
             clock,
             entropy,
             campaigns,
+            images,
+            wanted: BTreeSet::new(),
+            handed: BTreeSet::new(),
             outbox: Vec::new(),
             events: Vec::new(),
         })
@@ -165,6 +192,7 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
             .remove(&campaign.to_string())
             .map_err(|_| ErrorCode::Storage)?;
         self.campaigns.remove(&campaign);
+        self.wanted.retain(|(wanted, _)| *wanted != campaign);
         self.events.push(Event::Changed { campaign });
         Ok(())
     }
@@ -277,9 +305,144 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
         Ok(campaign)
     }
 
+    /// Guarda uma imagem já reduzida pela interface: WebP, até 4096 px e 3 MB.
+    pub fn add_image(
+        &mut self,
+        bytes: &[u8],
+        width: u16,
+        height: u16,
+    ) -> Result<ImageRef, ErrorCode> {
+        if bytes.len() > MAX_IMAGE_BYTES {
+            return Err(ErrorCode::Full);
+        }
+        let webp = bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP");
+        if !webp || !ImageRef::side_fits(width) || !ImageRef::side_fits(height) {
+            return Err(ErrorCode::Invalid);
+        }
+        let hash = hash_of(bytes);
+        self.keep_image(&hash, bytes)?;
+        Ok(ImageRef {
+            hash,
+            width,
+            height,
+        })
+    }
+
+    pub fn image(&self, hash: &str) -> Option<Vec<u8>> {
+        if !self.images.contains(hash) {
+            return None;
+        }
+        self.store
+            .load(&format!("{IMAGE_PREFIX}{hash}"))
+            .ok()
+            .flatten()
+    }
+
+    fn keep_image(&mut self, hash: &str, bytes: &[u8]) -> Result<(), ErrorCode> {
+        self.store
+            .save(&format!("{IMAGE_PREFIX}{hash}"), bytes)
+            .map_err(|_| ErrorCode::Storage)?;
+        self.images.insert(hash.to_string());
+        Ok(())
+    }
+
+    /// Só entrega a quem vê algo que usa a imagem, e uma vez: repetir o pedido não custa 3 MB.
+    fn hand_out(&mut self, campaign: Id, to: PlayerId, hash: String) {
+        let Some(Slot::Gm(authority)) = self.campaigns.get(&campaign) else {
+            return;
+        };
+        let key = (to, hash);
+        let allowed = !self.handed.contains(&key)
+            && view_for(authority.state(), to)
+                .is_some_and(|view| view.images().contains(key.1.as_str()));
+        if !allowed {
+            return;
+        }
+        if let Some(data) = self.image(&key.1) {
+            let hash = key.1.clone();
+            self.handed.insert(key);
+            self.send(campaign, to, Body::Image { hash, data });
+        }
+    }
+
+    /// Aceita só uma imagem que pedi ou que a minha visão usa, e cujo conteúdo confere.
+    fn take_in(
+        &mut self,
+        campaign: Id,
+        from: PlayerId,
+        hash: &str,
+        data: &[u8],
+    ) -> Result<(), ErrorCode> {
+        let Some(Slot::Player(replica)) = self.campaigns.get(&campaign) else {
+            return Err(ErrorCode::Protocol);
+        };
+        if from != replica.gm() {
+            return Err(ErrorCode::Forbidden);
+        }
+        let used = replica
+            .view()
+            .is_some_and(|view| view.images().contains(hash));
+        // pode ter saído da tela enquanto viajava: se pedi, ainda serve
+        let asked = self.wanted.remove(&(campaign, hash.to_string()));
+        if !(used || asked) || data.len() > MAX_IMAGE_BYTES || hash_of(data) != hash {
+            return Err(ErrorCode::Protocol);
+        }
+        self.keep_image(hash, data)?;
+        self.events.push(Event::Changed { campaign });
+        Ok(())
+    }
+
+    /// Pede ao mestre o que a visão usa e ainda falta. O que acabou de (re)aparecer é pedido
+    /// mesmo que um pedido antigo esteja aberto: o mestre pode tê-lo recusado enquanto oculto.
+    fn request_images(&mut self, campaign: Id, before: &BTreeSet<String>) {
+        let Some(Slot::Player(replica)) = self.campaigns.get(&campaign) else {
+            return;
+        };
+        let Some(view) = replica.view() else {
+            return;
+        };
+        let gm = replica.gm();
+        let missing: Vec<String> = view
+            .images()
+            .into_iter()
+            .map(str::to_string)
+            .filter(|hash| {
+                let open = self.wanted.contains(&(campaign, hash.clone()));
+                !self.images.contains(hash) && (!open || !before.contains(hash))
+            })
+            .collect();
+        for hash in missing {
+            self.wanted.insert((campaign, hash.clone()));
+            self.send(campaign, gm, Body::WantImage { hash });
+        }
+    }
+
+    fn images_in_view(&self, campaign: Id) -> BTreeSet<String> {
+        let Some(Slot::Player(replica)) = self.campaigns.get(&campaign) else {
+            return BTreeSet::new();
+        };
+        let images = replica.view().map(View::images).unwrap_or_default();
+        images.into_iter().map(str::to_string).collect()
+    }
+
+    fn send(&mut self, campaign: Id, to: PlayerId, body: Body) {
+        let bytes = encode(&Envelope::new(campaign, body));
+        self.outbox.push(Outbound { to, bytes });
+    }
+
     /// Mensagem entregue pelo transporte, que já conferiu a identidade de `from`.
     pub fn receive(&mut self, from: PlayerId, bytes: &[u8]) -> Result<(), ErrorCode> {
-        let campaign = decode(bytes)?.campaign;
+        let Envelope { campaign, body, .. } = decode(bytes)?;
+        match body {
+            Body::WantImage { hash } => {
+                self.hand_out(campaign, from, hash);
+                return Ok(());
+            }
+            Body::Image { hash, data } => return self.take_in(campaign, from, &hash, &data),
+            // quem se apresenta de novo pode ter perdido o que mandei
+            Body::Hello { .. } => self.handed.retain(|(peer, _)| *peer != from),
+            _ => {}
+        }
         match self.campaigns.get(&campaign).ok_or(ErrorCode::NotFound)? {
             Slot::Gm(authority) => {
                 let mut env = Env {
@@ -301,6 +464,11 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
 
     /// O transporte avisa que `peer` está alcançável.
     pub fn peer_connected(&mut self, peer: PlayerId) -> Result<(), ErrorCode> {
+        // um pedido a este mestre pode ter se perdido
+        let campaigns = &self.campaigns;
+        self.wanted.retain(|(campaign, _)| {
+            !matches!(campaigns.get(campaign), Some(Slot::Player(r)) if r.gm() == peer)
+        });
         for slot in self.campaigns.values() {
             if let Slot::Player(replica) = slot {
                 self.outbox.extend(replica.connected(peer).outbound);
@@ -365,9 +533,11 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
         if changed {
             self.save(campaign, &t.next.to_bytes())?;
         }
+        let before = self.images_in_view(campaign);
         self.campaigns.insert(campaign, Slot::Player(t.next));
         self.outbox.extend(t.outbound);
         self.events.extend(t.events);
+        self.request_images(campaign, &before);
         Ok(())
     }
 }

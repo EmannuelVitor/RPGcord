@@ -10,7 +10,9 @@ use crate::{
     error::ErrorCode,
     id::{Id, PlayerId},
     initiative::Initiative,
+    map::Scene,
     note::Note,
+    pieces::{Asset, Token},
     presets::default_template,
     sheet::{FieldValue, Template},
     text::{clean_line, clean_text},
@@ -60,6 +62,12 @@ pub struct State {
     pub journal: String,
     #[serde(default)]
     pub initiative: Initiative,
+    #[serde(default)]
+    pub scene: Scene,
+    #[serde(default)]
+    pub tokens: BTreeMap<Id, Token>,
+    #[serde(default)]
+    pub assets: BTreeMap<Id, Asset>,
     /// Só do mestre.
     #[serde(default)]
     pub creatures: BTreeMap<Id, Creature>,
@@ -112,6 +120,9 @@ impl State {
             rolls: VecDeque::new(),
             journal: String::new(),
             initiative: Initiative::default(),
+            scene: Scene::default(),
+            tokens: BTreeMap::new(),
+            assets: BTreeMap::new(),
             creatures: BTreeMap::new(),
             npcs: BTreeMap::new(),
             notes: BTreeMap::new(),

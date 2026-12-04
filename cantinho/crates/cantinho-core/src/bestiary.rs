@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     id::Id,
-    text::{clean_line, clean_text},
+    text::{clean_line, clean_text, hex_color},
 };
 
 pub const MAX_CREATURES: usize = 200;
@@ -106,20 +106,12 @@ impl Creature {
             .filter_map(|word| word.chars().next())
             .collect::<String>()
             .to_uppercase();
-        let hex = self
-            .color
-            .strip_prefix('#')
-            .is_some_and(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()));
         let max_hp = self.sheet.max_hp.clamp(1, MAX_HEALTH);
         Creature {
             id: self.id,
             initials,
             name,
-            color: if hex {
-                self.color.clone()
-            } else {
-                "#b75252".into()
-            },
+            color: hex_color(&self.color, "#b75252"),
             sheet: MonsterSheet {
                 level: self.sheet.level.clamp(0, 999),
                 hp: self.sheet.hp.clamp(0, max_hp),

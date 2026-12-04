@@ -12,6 +12,7 @@ use crate::{
     error::ErrorCode,
     id::{Id, PlayerId},
     initiative::Initiative,
+    map::Scene,
     note::{Note, MAX_NOTE_SEQ},
     presets::template_from_preset,
     sheet::{clean_value, fitted_fields, json_len, normalize_template, Template, MAX_SHEET_BYTES},
@@ -66,6 +67,10 @@ pub enum Command {
     },
     DeleteRoll {
         id: Id,
+    },
+    /// A cena inteira: névoa, luzes, limites e quem está fora.
+    SetScene {
+        scene: Box<Scene>,
     },
     SetJournal {
         content: String,
@@ -126,6 +131,7 @@ fn remove_member(state: &mut State, player: PlayerId) -> Result<(), ErrorCode> {
     for character in state.characters.values_mut() {
         character.controllers.remove(&player);
     }
+    state.scene.excluded.remove(&player);
     state.notes.remove(&player);
     for note in state.notes.values_mut() {
         note.with.remove(&player);
@@ -282,6 +288,10 @@ pub fn apply(
                 .position(|roll| roll.id == *id)
                 .ok_or(ErrorCode::NotFound)?;
             next.rolls.remove(index);
+        }
+        Command::SetScene { scene } => {
+            allow(is_gm)?;
+            next.scene = scene.normalized(&next.members);
         }
         Command::SetJournal { content } => {
             allow(is_gm)?;

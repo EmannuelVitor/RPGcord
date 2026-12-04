@@ -9,6 +9,9 @@ pub mod env;
 pub mod error;
 pub mod id;
 pub mod initiative;
+pub mod map;
+#[cfg(test)]
+mod map_tests;
 pub mod note;
 #[cfg(test)]
 mod phase2_tests;

@@ -37,6 +37,7 @@ fn cleaned(mut state: State) -> Result<State, ErrorCode> {
     };
     state.journal = clean_text(&state.journal, 20_000);
     state.initiative = state.initiative.normalized();
+    state.scene = state.scene.normalized(&state.members);
     state.creatures = state
         .creatures
         .values()

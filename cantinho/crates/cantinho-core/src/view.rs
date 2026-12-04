@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     id::{Id, PlayerId},
     initiative::Initiative,
+    map::SceneView,
     note::{OwnNote, Sharing},
     sheet::{shown_fields, Template},
     state::{Character, Member, Roll, State},
@@ -34,6 +35,8 @@ pub struct View {
     /// O que o mestre guarda da minha nota.
     #[serde(default)]
     pub mine: OwnNote,
+    #[serde(default)]
+    pub scene: SceneView,
 }
 
 /// O que mudou num conjunto de coisas com ID.
@@ -95,6 +98,8 @@ pub struct Delta {
     /// Vai sempre, com o valor atual.
     #[serde(default)]
     pub mine: OwnNote,
+    #[serde(default)]
+    pub scene: Option<SceneView>,
 }
 
 /// Quem não é membro não vê nada.
@@ -131,6 +136,11 @@ pub fn view_for(state: &State, who: PlayerId) -> Option<View> {
             }),
         },
         initiative: state.initiative.clone(),
+        scene: if who != state.gm && state.scene.excluded.contains(&who) {
+            SceneView::Away
+        } else {
+            SceneView::Here(Box::new(state.scene.clone()))
+        },
         notes: state
             .notes
             .iter()
@@ -166,6 +176,7 @@ pub fn diff(old: &View, new: &View) -> Delta {
         mine: new.mine.clone(),
         initiative: (old.initiative != new.initiative).then(|| new.initiative.clone()),
         notes: (old.notes != new.notes).then(|| new.notes.clone()),
+        scene: (old.scene != new.scene).then(|| new.scene.clone()),
     }
 }
 
@@ -187,6 +198,9 @@ pub fn patch(view: &View, delta: &Delta) -> Option<View> {
         next.template = template.clone();
     }
     next.mine = delta.mine.clone();
+    if let Some(scene) = &delta.scene {
+        next.scene = scene.clone();
+    }
     if let Some(journal) = &delta.journal {
         next.journal = journal.clone();
     }

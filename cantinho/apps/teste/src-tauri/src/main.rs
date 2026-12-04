@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use cantinho_lab::Lab;
 use serde_json::Value;
-use tauri::State;
+use tauri::{Manager, State};
 
 type Shared = Mutex<Lab>;
 
@@ -69,16 +69,26 @@ fn image(lab: State<Shared>, who: String, hash: String) -> Result<Option<String>
 
 #[tauri::command]
 fn reset(lab: State<Shared>) -> Result<Value, String> {
-    with(lab, |lab| {
-        *lab = Lab::new()?;
-        Ok(())
+    with(lab, Lab::reset)
+}
+
+/// A mesa salva; se não der para abrir, uma só na memória, sem tocar nos arquivos.
+fn start(dir: std::path::PathBuf) -> Result<Lab, String> {
+    Lab::open(dir).or_else(|error| {
+        let mut lab = Lab::new()?;
+        lab.warn(&format!(
+            "a mesa salva não abriu ({error}); esta não será gravada"
+        ));
+        Ok(lab)
     })
 }
 
 fn main() {
-    let lab = Lab::new().expect("bancada inicial");
     tauri::Builder::default()
-        .manage(Mutex::new(lab))
+        .setup(|app| {
+            app.manage(Mutex::new(start(app.path().app_data_dir()?)?));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             state, execute, save_note, set_online, backup, restore, reset, add_image, image
         ])

@@ -8,11 +8,12 @@ Uma janela com três pessoas (mestre, Ana e Beto) no mesmo processo, ligadas por
 - criar e editar fichas, rolar dados, mexer na iniciativa e no diário;
 - criar criaturas e NPCs (só aparecem no mestre) e compartilhar notas;
 - usar o mapa: enviar imagem, arrastar pinos, cobrir com névoa e revelar clicando, esconder pinos e
-  cenários, travar, limitar o movimento e tirar jogadores da cena;
+  cenários, travar, limitar o movimento, pôr luzes (arraste o ☼) e tirar jogadores da cena;
 - remover e readicionar jogadores;
 - fazer cópia de segurança e restaurar num "aparelho novo" do mestre.
 
-Nada é gravado em disco: fechar a janela apaga a mesa.
+A mesa é salva em `%APPDATA%app.yoru.cantinho.teste` e volta ao reabrir (todos voltam na rede; a cópia
+de segurança feita pelo botão não é guardada). **Recomeçar** apaga a mesa salva.
 
 ## Abrir (Windows)
 

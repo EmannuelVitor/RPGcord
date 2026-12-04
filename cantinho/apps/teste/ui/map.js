@@ -40,8 +40,39 @@ function fog(who, view, scene, height) {
     svg("mask", { id: mask },
       svg("rect", { width: 100, height, fill: "white" }),
       ...scene.revealed.map((a) => hole(a.x, a.y, a.radius)),
-      ...eyes.map((t) => hole(t.x, t.y, t.vision ?? scene.vision_radius))),
+      ...eyes.map((t) => hole(t.x, t.y, t.vision ?? scene.vision_radius)),
+      ...scene.lights.filter((l) => l.enabled).map((l) => hole(l.x, l.y, l.dim))),
     svg("rect", { width: 100, height, fill: "#000", opacity: who === "mestre" ? 0.5 : 1, mask: `url(#${mask})` }));
+}
+
+/** Arrasta `node` pelo mapa e avisa onde foi solto. */
+function draggable(node, point, done) {
+  node.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    node.setPointerCapture(event.pointerId);
+    const move = (e) => place(node, point(e).x, point(e).y);
+    node.addEventListener("pointermove", move);
+    node.addEventListener("pointerup", (e) => {
+      node.removeEventListener("pointermove", move);
+      done(point(e));
+    }, { once: true });
+  });
+  node.addEventListener("click", (event) => event.stopPropagation());
+}
+
+const changeLight = (who, scene, id, change) =>
+  setScene(who, scene, { lights: scene.lights.map((l) => (l.id === id ? { ...l, ...change } : l)) });
+
+/** O brilho colorido de cada luz acesa. */
+function glows(who, scene, height) {
+  const lit = scene.lights.filter((l) => l.enabled);
+  const gradient = (l) => svg("radialGradient", { id: `glow-${who}-${l.id}` },
+    svg("stop", { offset: 0, "stop-color": l.color, "stop-opacity": l.intensity * 0.75 }),
+    svg("stop", { offset: l.bright / l.dim, "stop-color": l.color, "stop-opacity": l.intensity * 0.35 }),
+    svg("stop", { offset: 1, "stop-color": l.color, "stop-opacity": 0 }));
+  return svg("svg", { viewBox: `0 0 100 ${height}`, preserveAspectRatio: "none", class: "fog" },
+    ...lit.map(gradient),
+    ...lit.map((l) => svg("circle", { cx: l.x, cy: (l.y * height) / 100, r: l.dim, fill: `url(#glow-${who}-${l.id})` })));
 }
 
 function board(who, view, scene) {
@@ -72,17 +103,14 @@ function board(who, view, scene) {
     const node = el("div", { className: "token" + (token.hidden ? " hidden" : ""), title: name }, name.slice(0, 2).toUpperCase());
     place(node, token.x, token.y);
     node.style.background = token.color;
-    node.addEventListener("pointerdown", (event) => {
-      event.preventDefault();
-      node.setPointerCapture(event.pointerId);
-      const move = (e) => place(node, point(e).x, point(e).y);
-      node.addEventListener("pointermove", move);
-      node.addEventListener("pointerup", (e) => {
-        node.removeEventListener("pointermove", move);
-        run(who, { type: "move_token", id: token.id, ...point(e) });
-      }, { once: true });
-    });
-    node.addEventListener("click", (event) => event.stopPropagation());
+    draggable(node, point, (at) => run(who, { type: "move_token", id: token.id, ...at }));
+    return node;
+  };
+
+  const lamp = (light) => {
+    const node = el("div", { className: "lamp" + (light.enabled ? "" : " hidden"), title: light.name }, "☼");
+    place(node, light.x, light.y);
+    draggable(node, point, (at) => changeLight(who, scene, light.id, at));
     return node;
   };
 
@@ -93,6 +121,8 @@ function board(who, view, scene) {
     ...tokens.filter((t) => !t.kind.hero).map(drawToken),
     ...(scene.fog ? [fog(who, view, scene, height)] : []),
     ...assets.filter((a) => !a.fog_affected).map(draw),
+    glows(who, scene, height),
+    ...(who === "mestre" ? scene.lights.map(lamp) : []),
     ...tokens.filter((t) => t.kind.hero).map(drawToken));
   return map;
 }
@@ -131,6 +161,18 @@ function check(label, checked, onchange) {
   return el("label", {}, el("input", { type: "checkbox", checked, onchange: (e) => onchange(e.target.checked) }), " " + label);
 }
 
+function lightTools(who, scene) {
+  const add = () => setScene(who, scene, { lights: [...scene.lights,
+    { id: newId(), name: "Luz " + (scene.lights.length + 1), x: 50, y: 50, bright: 8, dim: 16, intensity: 0.85, color: "#ffd27a", enabled: true }] });
+  const radius = (light) => el("input", { type: "range", min: 3, max: 45, value: light.dim, title: "alcance",
+    onchange: (e) => changeLight(who, scene, light.id, { dim: Number(e.target.value), bright: Number(e.target.value) / 2 }) });
+  const color = (light) => el("input", { type: "color", value: light.color,
+    onchange: (e) => changeLight(who, scene, light.id, { color: e.target.value }) });
+  return [row(button("Adicionar luz", add)),
+    ...scene.lights.map((l) => row(check(l.name, l.enabled, (enabled) => changeLight(who, scene, l.id, { enabled })), radius(l), color(l),
+      button("Apagar", () => setScene(who, scene, { lights: scene.lights.filter((other) => other.id !== l.id) }))))];
+}
+
 function masterTools(who, view, scene) {
   const monster = el("input", { placeholder: "Nome da criatura" });
   const away = (name, label) => check(label + " fora da cena", scene.excluded.includes(window.ids[name]), (out) => {
@@ -155,6 +197,7 @@ function masterTools(who, view, scene) {
       check("clicar revela", revealing, (on) => (revealing = on)),
       button("Cobrir tudo", () => setScene(who, scene, { revealed: [] }))),
     row(away("ana", "Ana"), away("beto", "Beto")),
+    ...lightTools(who, scene),
     row(monster, button("Pino de criatura", addMonster)),
     ...Object.values(view.tokens).map((t) => row(tokenName(view, t),
       button(t.hidden ? "Mostrar" : "Ocultar", () => flip(t)),

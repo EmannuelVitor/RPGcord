@@ -26,3 +26,5 @@ pre { white-space: pre-wrap; word-break: break-word; max-height: 300px; overflow
 .asset[style*="url"] { background-color: transparent; }
 .hidden { opacity: 0.45; border-style: dashed; }
 .missing { outline: 2px dashed #e6d3a2; }
+.lamp { position: absolute; transform: translate(-50%, -50%); width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: #3a3020; color: #ffd27a; cursor: grab; touch-action: none; }
+input[type=color] { padding: 0; width: 34px; height: 26px; }

@@ -1,5 +1,6 @@
 [workspace]
-members = ["crates/cantinho-core", "crates/cantinho-store", "crates/cantinho-host"]
+members = ["crates/cantinho-core", "crates/cantinho-store", "crates/cantinho-host", "crates/cantinho-lab"]
+exclude = ["apps"]
 resolver = "2"
 
 [workspace.package]

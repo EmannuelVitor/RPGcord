@@ -146,6 +146,7 @@ function actor(who, data, presets) {
   box.append(
     el("div", { className: "muted" }, `${view.name} · revisão ${view.revision} · ${view.template.systemName}`),
     ...(gm ? gmSection(who, view, snapshot.secrets, presets) : journal),
+    ...mapSection(who, view),
     el("h3", {}, "Personagens"),
     ...Object.values(view.characters).map((c) => sheet(who, view, c)),
     button("Criar personagem", () => run(who, { type: "create_character", id: "new", owner: null, name: "Personagem de " + NAMES[who], fields: {} })),

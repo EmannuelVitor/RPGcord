@@ -9,6 +9,7 @@ use crate::{
     initiative::Initiative,
     map::SceneView,
     note::{OwnNote, Sharing},
+    pieces::{visible_assets, visible_tokens, Asset, Token},
     sheet::{shown_fields, Template},
     state::{Character, Member, Roll, State},
 };
@@ -37,6 +38,10 @@ pub struct View {
     pub mine: OwnNote,
     #[serde(default)]
     pub scene: SceneView,
+    #[serde(default)]
+    pub tokens: BTreeMap<Id, Token>,
+    #[serde(default)]
+    pub assets: BTreeMap<Id, Asset>,
 }
 
 /// O que mudou num conjunto de coisas com ID.
@@ -100,6 +105,10 @@ pub struct Delta {
     pub mine: OwnNote,
     #[serde(default)]
     pub scene: Option<SceneView>,
+    #[serde(default)]
+    pub tokens: Changes<Token>,
+    #[serde(default)]
+    pub assets: Changes<Asset>,
 }
 
 /// Quem não é membro não vê nada.
@@ -135,7 +144,9 @@ pub fn view_for(state: &State, who: PlayerId) -> Option<View> {
                 with: note.with.clone(),
             }),
         },
-        initiative: state.initiative.clone(),
+        initiative: visible_initiative(state, who),
+        tokens: visible_tokens(state, who),
+        assets: visible_assets(state, who),
         scene: if who != state.gm && state.scene.excluded.contains(&who) {
             SceneView::Away
         } else {
@@ -150,6 +161,21 @@ pub fn view_for(state: &State, who: PlayerId) -> Option<View> {
             .map(|(&author, note)| (author, note.content.clone()))
             .collect(),
     })
+}
+
+/// Para jogadores, sem as entradas ligadas a pinos ocultos: o nome já entregaria a surpresa.
+fn visible_initiative(state: &State, who: PlayerId) -> Initiative {
+    let mut initiative = state.initiative.clone();
+    if who != state.gm {
+        initiative.entries.retain(|entry| {
+            let token = entry.token.and_then(|id| state.tokens.get(&id));
+            token.is_none_or(|token| !token.hidden)
+        });
+        initiative.active = initiative
+            .active
+            .filter(|id| initiative.entries.iter().any(|e| e.id == *id));
+    }
+    initiative
 }
 
 /// Só o que mudou de `old` para `new`, duas visões da mesma pessoa.
@@ -177,6 +203,8 @@ pub fn diff(old: &View, new: &View) -> Delta {
         initiative: (old.initiative != new.initiative).then(|| new.initiative.clone()),
         notes: (old.notes != new.notes).then(|| new.notes.clone()),
         scene: (old.scene != new.scene).then(|| new.scene.clone()),
+        tokens: Changes::between(&old.tokens, &new.tokens),
+        assets: Changes::between(&old.assets, &new.assets),
     }
 }
 
@@ -198,6 +226,8 @@ pub fn patch(view: &View, delta: &Delta) -> Option<View> {
         next.template = template.clone();
     }
     next.mine = delta.mine.clone();
+    delta.tokens.apply(&mut next.tokens);
+    delta.assets.apply(&mut next.assets);
     if let Some(scene) = &delta.scene {
         next.scene = scene.clone();
     }
@@ -380,6 +410,32 @@ mod tests {
                     character: Some(id(1)),
                 },
             );
+        }
+        for n in 0..100 {
+            let detail = |i: u8| crate::bestiary::Detail {
+                id: i.to_string(),
+                label: wide(80),
+                value: wide(400),
+            };
+            let token = Token {
+                id: id(n),
+                x: 1.0,
+                y: 1.0,
+                color: wide(7),
+                hidden: false,
+                locked_by: Some(who(B)),
+                vision: Some(45.0),
+                kind: crate::pieces::TokenKind::Monster {
+                    name: wide(100),
+                    image: None,
+                    revealed: (0..7).map(|i| format!("attribute:{i}")).collect(),
+                    sheet: crate::bestiary::MonsterSheet {
+                        attributes: (0..7).map(detail).collect(),
+                        ..Default::default()
+                    },
+                },
+            };
+            s.tokens.insert(id(n), token);
         }
         let view = views(&s, B);
         // as fichas vão cheias até perto do teto, senão o teste não mede o pior caso

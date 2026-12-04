@@ -15,6 +15,7 @@ mod map_tests;
 pub mod note;
 #[cfg(test)]
 mod phase2_tests;
+pub mod pieces;
 pub mod presets;
 pub mod protocol;
 pub mod replica;

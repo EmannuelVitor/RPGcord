@@ -1,4 +1,4 @@
-//! O mapa: a cena ativa. Posições são porcentagens do mapa, de 0 a 100.
+//! O mapa: a cena ativa e as imagens. Posições são porcentagens do mapa, de 0 a 100.
 
 use std::collections::{BTreeMap, BTreeSet};
 

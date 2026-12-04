@@ -276,6 +276,7 @@ dependencies = [
 name = "cantinho-lab"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "cantinho-core",
  "cantinho-host",
  "cantinho-store",

@@ -11,14 +11,76 @@ use crate::{
     error::ErrorCode,
     id::{Id, PlayerId},
     note::{Note, MAX_NOTE_SEQ},
-    protocol::{decode, encode, load, save, Body, Envelope, Event, Outbound, Transition},
-    state::{State, MAX_CHARACTERS, MAX_MEMBERS, MAX_ROLLS},
+    protocol::{
+        decode, encode, load, save, Body, Envelope, Event, Outbound, Transition, MAX_MESSAGE_BYTES,
+    },
+    sheet::{normalize_template, Template},
+    state::{campaign_texts, required_name, State, MAX_CHARACTERS, MAX_MEMBERS, MAX_ROLLS},
+    text::{clean_line, clean_text},
     view::{diff, view_for},
 };
 
 pub const REMEMBERED_COMMANDS: usize = 500;
 const KIND: &str = "authority";
 const BACKUP: &str = "backup";
+
+/// Folga de sobra para uma revisão nunca estourar.
+const MAX_REVISION: u64 = u64::MAX / 4;
+
+/// Passa o que veio de um arquivo pelas mesmas limpezas dos comandos.
+fn cleaned(mut state: State) -> Result<State, ErrorCode> {
+    (state.name, state.description) = campaign_texts(&state.name, &state.description)?;
+    let raw = serde_json::to_value(&state.template).map_err(|_| ErrorCode::Invalid)?;
+    state.template = Template {
+        version: state.template.version,
+        ..normalize_template(&raw)?
+    };
+    state.journal = clean_text(&state.journal, 20_000);
+    state.initiative = state.initiative.normalized();
+    state.creatures = state
+        .creatures
+        .values()
+        .map(|c| (c.id, c.normalized()))
+        .collect();
+    state.npcs = state
+        .npcs
+        .values()
+        .map(|n| (n.id, n.normalized(n.created_at, n.updated_at)))
+        .collect();
+    for member in state.members.values_mut() {
+        member.name = required_name(&member.name, 80)?;
+        member.character = member
+            .character
+            .filter(|id| state.characters.contains_key(id));
+    }
+    for (id, character) in &mut state.characters {
+        character.id = *id;
+        character.name = clean_line(&character.name, 100);
+        character
+            .controllers
+            .retain(|p| state.members.contains_key(p));
+    }
+    for roll in &mut state.rolls {
+        roll.player_name = clean_line(&roll.player_name, 80);
+        roll.outcome.results.truncate(20);
+    }
+    let (gm, members) = (state.gm, &state.members);
+    state.notes.retain(|author, note| {
+        *note = note.cleaned();
+        note.with.retain(|p| members.contains_key(p));
+        *author == gm && note.is_shared()
+    });
+    // o que não couber numa mensagem deixaria os jogadores sem sincronizar para sempre
+    let fits = state.members.keys().all(|&player| {
+        view_for(&state, player).is_some_and(|view| {
+            encode(&Envelope::new(state.id, Body::View { view })).len() <= MAX_MESSAGE_BYTES
+        })
+    });
+    if !fits {
+        return Err(ErrorCode::Invalid);
+    }
+    Ok(state)
+}
 
 type Memory = VecDeque<(Id, Option<ErrorCode>)>;
 
@@ -49,7 +111,7 @@ impl Backup {
         }
         let fits = state.members.contains_key(&me)
             // uma revisão absurda estouraria na próxima mudança
-            && state.revision <= u64::MAX / 2
+            && state.revision <= MAX_REVISION
             && state.note_seq.values().all(|&seq| seq <= MAX_NOTE_SEQ)
             && state.members.len() <= MAX_MEMBERS
             && state.characters.len() <= MAX_CHARACTERS
@@ -59,7 +121,11 @@ impl Backup {
         if !fits {
             return Err(ErrorCode::Invalid);
         }
-        Ok(backup)
+        let Backup { state, note } = backup;
+        Ok(Backup {
+            state: cleaned(state)?,
+            note: note.cleaned(),
+        })
     }
 
     pub fn campaign(&self) -> Id {
@@ -238,17 +304,32 @@ impl Authority {
             return Err(ErrorCode::Protocol);
         }
         match envelope.body {
-            Body::Hello { .. } => {
-                let body = self.full(from);
-                let mut transition = Transition::quiet(self.clone());
-                transition.outbound.push(self.message(from, body));
-                Ok(transition)
-            }
+            Body::Hello { revision } => Ok(self.hello(from, revision)),
             Body::Command { id, command } => Ok(self.remote(from, id, &command, env)),
             Body::View { .. } | Body::Delta { .. } | Body::Ack { .. } | Body::Removed { .. } => {
                 Err(ErrorCode::Protocol)
             }
         }
+    }
+
+    fn hello(&self, from: PlayerId, seen: u64) -> Transition<Authority> {
+        let mut next = self.clone();
+        let ahead = seen > self.state.revision && seen <= MAX_REVISION;
+        let member = self.state.members.contains_key(&from);
+        // quem viu mais que eu (restauração com relógio atrasado) ignoraria tudo o que mando
+        if ahead && member {
+            next.state.revision = seen + 1;
+        }
+        let mut body = next.full(from);
+        if let Body::Removed { revision } = &mut body {
+            if ahead {
+                *revision = seen;
+            }
+        }
+        let message = next.message(from, body);
+        let mut transition = Transition::quiet(next);
+        transition.outbound.push(message);
+        transition
     }
 
     fn remote(

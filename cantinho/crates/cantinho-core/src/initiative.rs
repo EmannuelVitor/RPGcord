@@ -75,7 +75,7 @@ impl Initiative {
             (None, true) => 0,
             (Some(i), true) if i < last => i + 1,
             (Some(_), true) => {
-                round = (round + 1).min(MAX_ROUND);
+                round = round.saturating_add(1).min(MAX_ROUND);
                 0
             }
             (Some(i), false) if i > 0 => i - 1,

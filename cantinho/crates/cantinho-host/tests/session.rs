@@ -578,3 +578,144 @@ fn absurd_numbers_in_a_backup_or_a_note_do_not_panic() {
     t.pump();
     write_note(&mut t, A, "depois", true, &[]);
 }
+
+/// Como `pump`, mas desiste em vez de girar para sempre.
+fn pump_bounded(t: &mut Table) {
+    for _ in 0..200 {
+        let mut queue = Vec::new();
+        for (&from, host) in &mut t.hosts {
+            queue.extend(host.take_outbox().into_iter().map(|o| (from, o)));
+        }
+        if queue.is_empty() {
+            return;
+        }
+        for (from, message) in queue {
+            if !t.offline.contains(&from) && !t.offline.contains(&message.to) {
+                let _ = t
+                    .hosts
+                    .get_mut(&message.to)
+                    .unwrap()
+                    .receive(from, &message.bytes);
+            }
+        }
+    }
+    panic!("as mensagens não param");
+}
+
+#[test]
+fn note_edit_after_a_lost_removal_does_not_loop() {
+    let mut t = Table::new();
+    write_note(&mut t, A, "um", true, &[]);
+    t.pump();
+    t.offline.push(who(A));
+    t.run(GM, Command::RemoveMember { player: who(A) });
+    t.offline.clear();
+    write_note(&mut t, A, "dois", true, &[]);
+    pump_bounded(&mut t);
+}
+
+#[test]
+fn shared_note_comes_back_after_removal_and_re_adding() {
+    let mut t = Table::new();
+    write_note(&mut t, A, "para o Beto", false, &[B]);
+    t.pump();
+    for gone in [A, B] {
+        t.run(GM, Command::RemoveMember { player: who(gone) });
+        t.run(
+            GM,
+            Command::AddMember {
+                player: who(gone),
+                name: "de volta".into(),
+            },
+        );
+        t.connect(gone);
+        t.connect(A);
+        assert_eq!(
+            note_of(&mut t, B, A).as_deref(),
+            Some("para o Beto"),
+            "{gone}"
+        );
+    }
+}
+
+#[test]
+fn players_notes_come_back_after_restoring_on_a_new_device() {
+    let mut t = Table::new();
+    let campaign = t.campaign;
+    write_note(&mut t, A, "da Ana", true, &[]);
+    t.pump();
+    let backup = t.host(GM).export_backup(campaign).unwrap();
+    t.hosts.insert(who(GM), open(GM, &Shared::default()));
+    t.host(GM).restore_backup(&backup, false).unwrap();
+    t.pump();
+    assert_eq!(note_of(&mut t, GM, A).as_deref(), Some("da Ana"));
+}
+
+#[test]
+fn a_full_queue_never_blocks_taking_a_note_back() {
+    let mut t = Table::new();
+    let campaign = t.campaign;
+    write_note(&mut t, A, "segredo", true, &[]);
+    t.pump();
+    t.offline.push(who(A));
+    for _ in 0..200 {
+        t.run(A, d20());
+    }
+    write_note(&mut t, A, "guardada", false, &[]);
+    assert_eq!(
+        t.host(A).snapshot(campaign).unwrap().note.content,
+        "guardada"
+    );
+    t.pump();
+    t.connect(A);
+    assert_eq!(note_of(&mut t, GM, A), None);
+}
+
+#[test]
+fn players_catch_up_with_a_master_whose_revision_went_back() {
+    let mut t = Table::new();
+    let campaign = t.campaign;
+    let mut raw: serde_json::Value =
+        serde_json::from_slice(&t.host(GM).export_backup(campaign).unwrap()).unwrap();
+    raw["data"]["state"]["revision"] = json!(9_000_000_000_000u64);
+    let future = serde_json::to_vec(&raw).unwrap();
+    t.host(GM).restore_backup(&future, true).unwrap();
+    t.pump();
+    // outro aparelho, sem a campanha, e uma cópia mais antiga: a revisão volta atrás
+    raw["data"]["state"]["revision"] = json!(5);
+    let old = serde_json::to_vec(&raw).unwrap();
+    t.hosts.insert(who(GM), open(GM, &Shared::default()));
+    t.host(GM).restore_backup(&old, false).unwrap();
+    t.pump();
+    t.run(
+        GM,
+        Command::SetJournal {
+            content: "depois".into(),
+        },
+    );
+    t.connect(A);
+    let view = t.host(A).snapshot(campaign).unwrap().view.unwrap();
+    assert_eq!(view.journal, "depois");
+    t.run(GM, Command::RemoveMember { player: who(A) });
+    assert!(t.host(A).snapshot(campaign).unwrap().view.is_none());
+}
+
+#[test]
+fn a_tampered_backup_is_cleaned_before_it_is_adopted() {
+    let mut t = Table::new();
+    let campaign = t.campaign;
+    let mut raw: serde_json::Value =
+        serde_json::from_slice(&t.host(GM).export_backup(campaign).unwrap()).unwrap();
+    raw["data"]["state"]["journal"] = json!("a".repeat(5_000_000));
+    raw["data"]["state"]["initiative"] = json!({"entries":[{"id":"0".repeat(32),"token":null,"name":"x","value":1}],
+        "active":"0".repeat(32),"round":u32::MAX,"running":true});
+    let bytes = serde_json::to_vec(&raw).unwrap();
+    t.host(GM).restore_backup(&bytes, true).unwrap();
+    t.pump();
+    t.run(GM, Command::AdvanceInitiative { forward: true });
+    let view = t.host(A).snapshot(campaign).unwrap().view.unwrap();
+    assert_eq!(
+        (view.journal.len(), view.initiative.round <= 9999),
+        (20_000, true)
+    );
+}

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     id::{Id, PlayerId},
     initiative::Initiative,
+    note::{OwnNote, Sharing},
     sheet::{shown_fields, Template},
     state::{Character, Member, Roll, State},
 };
@@ -30,9 +31,9 @@ pub struct View {
     /// Notas de outras pessoas compartilhadas comigo: só o texto.
     #[serde(default)]
     pub notes: BTreeMap<PlayerId, String>,
-    /// Qual publicação da minha nota o mestre guarda, se guarda alguma.
+    /// O que o mestre guarda da minha nota.
     #[serde(default)]
-    pub own_note: Option<u64>,
+    pub mine: OwnNote,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -54,7 +55,7 @@ pub struct Delta {
     pub notes: Option<BTreeMap<PlayerId, String>>,
     /// Vai sempre, com o valor atual.
     #[serde(default)]
-    pub own_note: Option<u64>,
+    pub mine: OwnNote,
 }
 
 /// Quem não é membro não vê nada.
@@ -83,10 +84,13 @@ pub fn view_for(state: &State, who: PlayerId) -> Option<View> {
         characters,
         rolls: state.rolls.iter().cloned().collect(),
         journal: state.journal.clone(),
-        own_note: state
-            .notes
-            .contains_key(&who)
-            .then(|| state.note_seq.get(&who).copied().unwrap_or(0)),
+        mine: OwnNote {
+            seq: state.note_seq.get(&who).copied().unwrap_or(0),
+            held: state.notes.get(&who).map(|note| Sharing {
+                with_gm: note.with_gm,
+                with: note.with.clone(),
+            }),
+        },
         initiative: state.initiative.clone(),
         notes: state
             .notes
@@ -131,7 +135,7 @@ pub fn diff(old: &View, new: &View) -> Delta {
             .collect(),
         rolls_removed: old_rolls.difference(&new_rolls).copied().collect(),
         journal: (old.journal != new.journal).then(|| new.journal.clone()),
-        own_note: new.own_note,
+        mine: new.mine.clone(),
         initiative: (old.initiative != new.initiative).then(|| new.initiative.clone()),
         notes: (old.notes != new.notes).then(|| new.notes.clone()),
     }
@@ -154,7 +158,7 @@ pub fn patch(view: &View, delta: &Delta) -> Option<View> {
     if let Some(template) = &delta.template {
         next.template = template.clone();
     }
-    next.own_note = delta.own_note;
+    next.mine = delta.mine.clone();
     if let Some(journal) = &delta.journal {
         next.journal = journal.clone();
     }

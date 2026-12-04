@@ -258,6 +258,17 @@ fn players_converge_to_the_gm_view() {
                 "semente {seed}"
             );
             assert!(replica.pending().is_empty(), "semente {seed}: fila cheia");
+            // e o contrário: o que o dono vê como compartilhado chega ao mestre
+            if let Some(view) = replica.view() {
+                let note = replica.note();
+                let reaches =
+                    note.with_gm || note.with.iter().any(|p| view.members.contains_key(p));
+                assert_eq!(
+                    reaches,
+                    world.authority.state().notes.contains_key(&player),
+                    "semente {seed}: compartilhada só na tela"
+                );
+            }
             // o que o mestre guarda de uma nota é sempre o que o dono quer compartilhar agora
             if let Some(shared) = world.authority.state().notes.get(&player) {
                 assert!(

@@ -311,3 +311,57 @@ fn board_limits_and_changes_roundtrip() {
     assert_eq!(delta.tokens.set.len(), 1);
     assert_eq!(patch(&old, &delta), Some(new));
 }
+
+#[test]
+fn the_owner_keeps_their_token_even_without_control() {
+    let s = run(
+        &board(),
+        GM,
+        Command::LinkCharacter {
+            player: who(A),
+            character: None,
+        },
+    )
+    .unwrap();
+    assert!(run(&s, A, go(20, 1.0, 1.0)).is_ok());
+    assert!(run(&s, A, Command::DeleteToken { id: id(20) }).is_ok());
+}
+
+#[test]
+fn only_the_owner_or_the_sole_controller_removes_a_token() {
+    let link = Command::LinkCharacter {
+        player: who(B),
+        character: Some(id(10)),
+    };
+    let s = run(&board(), GM, link).unwrap();
+    assert!(run(&s, B, go(20, 1.0, 1.0)).is_ok());
+    assert_eq!(
+        run(&s, B, Command::DeleteToken { id: id(20) }).unwrap_err(),
+        Forbidden
+    );
+    assert!(run(&s, A, Command::DeleteToken { id: id(20) }).is_ok());
+}
+
+#[test]
+fn the_initiative_does_not_tell_hidden_from_removed() {
+    let entry = Entry {
+        id: id(50),
+        token: Some(id(30)),
+        name: "Lobo".into(),
+        value: 3,
+    };
+    let initiative = Initiative {
+        entries: vec![entry],
+        active: None,
+        round: 1,
+        running: true,
+    };
+    let s = run(&board(), GM, Command::SetInitiative { initiative }).unwrap();
+    let mut hidden = monster(30, &[]);
+    hidden.hidden = true;
+    let hidden = run(&s, GM, save(hidden)).unwrap();
+    let removed = run(&s, GM, Command::DeleteToken { id: id(30) }).unwrap();
+    for s in [&hidden, &removed] {
+        assert!(view_for(s, who(A)).unwrap().initiative.entries.is_empty());
+    }
+}

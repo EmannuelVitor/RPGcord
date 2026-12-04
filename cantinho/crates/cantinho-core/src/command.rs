@@ -270,8 +270,9 @@ pub fn apply(
             let character = next.characters.get(id).ok_or(ErrorCode::NotFound)?;
             allow(is_gm || character.owner == author)?;
             next.characters.remove(id);
-            next.tokens
-                .retain(|_, token| token.kind != TokenKind::Hero { character: *id });
+            pieces::remove_tokens(&mut next, |token| {
+                token.kind == TokenKind::Hero { character: *id }
+            });
             for member in next.members.values_mut() {
                 if member.character == Some(*id) {
                     member.character = None;

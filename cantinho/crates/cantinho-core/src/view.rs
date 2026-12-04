@@ -461,6 +461,49 @@ mod tests {
             };
             s.tokens.insert(id(n), token);
         }
+        let image = crate::map::ImageRef {
+            hash: "a".repeat(64),
+            width: 4096,
+            height: 4096,
+        };
+        for n in 0..100 {
+            let asset = Asset {
+                id: id(n),
+                name: wide(100),
+                image: Some(image.clone()),
+                kind: Default::default(),
+                x: 99.123456789,
+                y: 99.123456789,
+                width: 59.123456789,
+                rotation: -179.123456789,
+                layer: 20,
+                hidden: false,
+                fog_affected: true,
+                locked: true,
+            };
+            s.assets.insert(id(n), asset);
+        }
+        s.scene.image = Some(image);
+        s.scene.revealed = (0..240)
+            .map(|_| crate::map::Area {
+                x: 99.123456789,
+                y: 99.123456789,
+                radius: 99.123456789,
+            })
+            .collect();
+        s.scene.lights = (0..40)
+            .map(|n| crate::map::Light {
+                id: id(n),
+                name: wide(80),
+                x: 99.123456789,
+                y: 99.123456789,
+                bright: 44.123456789,
+                dim: 44.123456789,
+                intensity: 0.123456789,
+                color: "#ffd27a".into(),
+                enabled: true,
+            })
+            .collect();
         let view = views(&s, B);
         // as fichas vão cheias até perto do teto, senão o teste não mede o pior caso
         assert!(json_len(&view.characters[&id(0)].fields) > MAX_SHEET_BYTES - 1000);

@@ -163,13 +163,13 @@ impl Token {
     }
 }
 
-/// O pino é de um personagem que `who` controla.
+/// O pino é de um personagem que é de `who` ou que `who` controla.
 fn controls(state: &State, who: PlayerId, token: &Token) -> bool {
     match &token.kind {
         TokenKind::Hero { character } => state
             .characters
             .get(character)
-            .is_some_and(|c| c.controllers.contains(&who)),
+            .is_some_and(|c| c.owner == who || c.controllers.contains(&who)),
         TokenKind::Monster { .. } => false,
     }
 }
@@ -310,7 +310,39 @@ pub fn lock_token(state: &mut State, who: PlayerId, id: Id, locked: bool) -> Res
 }
 
 pub fn delete_token(state: &mut State, who: PlayerId, id: Id) -> Result<(), ErrorCode> {
-    handled(state, who, id)?;
-    state.tokens.remove(&id);
+    let token = handled(state, who, id)?;
+    // quem divide o personagem move o pino, mas não o tira dos outros
+    if who != state.gm && !may_remove(state, who, token) {
+        return Err(ErrorCode::Forbidden);
+    }
+    remove_tokens(state, |token| token.id == id);
     Ok(())
+}
+
+fn may_remove(state: &State, who: PlayerId, token: &Token) -> bool {
+    let TokenKind::Hero { character } = &token.kind else {
+        return false;
+    };
+    state
+        .characters
+        .get(character)
+        .is_some_and(|c| c.owner == who || c.controllers.iter().eq([&who]))
+}
+
+/// Tira pinos e, junto, os turnos deles: um turno sem pino denunciaria os que só foram ocultos.
+pub fn remove_tokens(state: &mut State, gone: impl Fn(&Token) -> bool) {
+    let ids: BTreeSet<Id> = state
+        .tokens
+        .values()
+        .filter(|token| gone(token))
+        .map(|token| token.id)
+        .collect();
+    state.tokens.retain(|id, _| !ids.contains(id));
+    let initiative = &mut state.initiative;
+    initiative
+        .entries
+        .retain(|entry| entry.token.is_none_or(|id| !ids.contains(&id)));
+    initiative.active = initiative
+        .active
+        .filter(|id| initiative.entries.iter().any(|e| e.id == *id));
 }

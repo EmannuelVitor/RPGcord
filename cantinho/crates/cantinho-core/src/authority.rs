@@ -11,7 +11,7 @@ use crate::{
     error::ErrorCode,
     id::{Id, PlayerId},
     note::{Note, MAX_NOTE_SEQ},
-    pieces::{TokenKind, MAX_ASSETS, MAX_TOKENS},
+    pieces::{Token, TokenKind, MAX_ASSETS, MAX_TOKENS},
     protocol::{
         decode, encode, load, save, Body, Envelope, Event, Outbound, Transition, MAX_MESSAGE_BYTES,
     },
@@ -48,9 +48,15 @@ fn cleaned(mut state: State) -> Result<State, ErrorCode> {
     for token in state.tokens.values() {
         let mut token = token.normalized()?;
         token.locked_by = token.locked_by.filter(|p| state.members.contains_key(p));
-        let orphan = matches!(token.kind, TokenKind::Hero { character }
-            if !state.characters.contains_key(&character));
-        if !orphan {
+        let spare = match token.kind {
+            // sem personagem, ou um segundo pino do mesmo
+            TokenKind::Hero { character } => {
+                !state.characters.contains_key(&character)
+                    || tokens.values().any(|t: &Token| t.kind == token.kind)
+            }
+            TokenKind::Monster { .. } => false,
+        };
+        if !spare {
             tokens.insert(token.id, token);
         }
     }

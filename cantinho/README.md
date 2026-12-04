@@ -47,5 +47,11 @@ cargo test
 ## Ainda não validado
 
 Android (nada foi compilado nem executado nele), rede (não há transporte) e telas (não existem).
-Do mapa, faltam os **bytes das imagens** (gravar e transferir): cena, pinos e cenários já guardam só a
-referência.
+### Imagens
+
+A interface reduz a imagem (WebP, até 4096 px e 3 MB) e a entrega a `add_image`, que devolve a
+referência para usar na cena, no pino ou no cenário. O host do jogador pede sozinho o que falta na
+visão dele e confere o conteúdo pelo SHA-256; `image(hash)` devolve os bytes.
+
+Limites conhecidos: a cópia de segurança **não leva as imagens**; apagar uma campanha não apaga as
+imagens guardadas; um pedido perdido só é repetido ao reconectar.

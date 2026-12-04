@@ -1,0 +1,16 @@
+[workspace]
+members = ["crates/cantinho-core", "crates/cantinho-store", "crates/cantinho-host"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+base64 = "0.22"
+
+[profile.dev]
+debug = "line-tables-only"

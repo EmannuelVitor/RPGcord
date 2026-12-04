@@ -1,0 +1,96 @@
+//! Estado oficial de uma campanha.
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    dice::{Outcome, RollSpec},
+    error::ErrorCode,
+    id::{Id, PlayerId},
+    presets::default_template,
+    sheet::{FieldValue, Template},
+    text::{clean_line, clean_text},
+};
+
+pub const MAX_MEMBERS: usize = 16;
+pub const MAX_CHARACTERS: usize = 100;
+pub const MAX_ROLLS: usize = 200;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Member {
+    pub name: String,
+    pub character: Option<Id>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Character {
+    pub id: Id,
+    pub owner: PlayerId,
+    pub controllers: BTreeSet<PlayerId>,
+    pub name: String,
+    pub fields: BTreeMap<String, FieldValue>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Roll {
+    pub id: Id,
+    pub player: PlayerId,
+    pub player_name: String,
+    pub spec: RollSpec,
+    pub outcome: Outcome,
+    pub created_at: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct State {
+    pub id: Id,
+    pub name: String,
+    pub description: String,
+    pub gm: PlayerId,
+    pub revision: u64,
+    pub members: BTreeMap<PlayerId, Member>,
+    pub template: Template,
+    pub characters: BTreeMap<Id, Character>,
+    pub rolls: VecDeque<Roll>,
+}
+
+/// Nome obrigatório: vazio depois de limpo é recusado.
+pub(crate) fn required_name(raw: &str, max: usize) -> Result<String, ErrorCode> {
+    let name = clean_line(raw, max);
+    if name.is_empty() {
+        return Err(ErrorCode::Invalid);
+    }
+    Ok(name)
+}
+
+pub(crate) fn campaign_texts(name: &str, description: &str) -> Result<(String, String), ErrorCode> {
+    Ok((required_name(name, 80)?, clean_text(description, 1000)))
+}
+
+impl State {
+    pub fn new(
+        id: Id,
+        gm: PlayerId,
+        gm_name: &str,
+        name: &str,
+        description: &str,
+    ) -> Result<State, ErrorCode> {
+        let (name, description) = campaign_texts(name, description)?;
+        let member = Member {
+            name: required_name(gm_name, 80)?,
+            character: None,
+        };
+        Ok(State {
+            id,
+            name,
+            description,
+            gm,
+            revision: 1,
+            members: BTreeMap::from([(gm, member)]),
+            template: default_template(),
+            characters: BTreeMap::new(),
+            rolls: VecDeque::new(),
+        })
+    }
+}

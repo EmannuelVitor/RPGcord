@@ -36,6 +36,46 @@ pub struct View {
     pub mine: OwnNote,
 }
 
+/// O que mudou num conjunto de coisas com ID.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Changes<T> {
+    pub set: Vec<(Id, T)>,
+    pub removed: Vec<Id>,
+}
+
+impl<T> Default for Changes<T> {
+    fn default() -> Self {
+        Changes {
+            set: Vec::new(),
+            removed: Vec::new(),
+        }
+    }
+}
+
+impl<T: Clone + PartialEq> Changes<T> {
+    pub fn between(old: &BTreeMap<Id, T>, new: &BTreeMap<Id, T>) -> Changes<T> {
+        Changes {
+            set: new
+                .iter()
+                .filter(|(id, value)| old.get(id) != Some(value))
+                .map(|(id, value)| (*id, value.clone()))
+                .collect(),
+            removed: old
+                .keys()
+                .filter(|id| !new.contains_key(id))
+                .copied()
+                .collect(),
+        }
+    }
+
+    pub fn apply(&self, target: &mut BTreeMap<Id, T>) {
+        for id in &self.removed {
+            target.remove(id);
+        }
+        target.extend(self.set.iter().cloned());
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Delta {
     pub base: u64,
@@ -43,8 +83,7 @@ pub struct Delta {
     pub meta: Option<(String, String)>,
     pub members: Option<BTreeMap<PlayerId, Member>>,
     pub template: Option<Template>,
-    pub characters_set: Vec<Character>,
-    pub characters_removed: Vec<Id>,
+    pub characters: Changes<Character>,
     pub rolls_added: Vec<Roll>,
     pub rolls_removed: Vec<Id>,
     #[serde(default)]
@@ -115,18 +154,7 @@ pub fn diff(old: &View, new: &View) -> Delta {
         meta,
         members: (old.members != new.members).then(|| new.members.clone()),
         template: (old.template != new.template).then(|| new.template.clone()),
-        characters_set: new
-            .characters
-            .iter()
-            .filter(|(id, character)| old.characters.get(id) != Some(character))
-            .map(|(_, character)| character.clone())
-            .collect(),
-        characters_removed: old
-            .characters
-            .keys()
-            .filter(|id| !new.characters.contains_key(id))
-            .copied()
-            .collect(),
+        characters: Changes::between(&old.characters, &new.characters),
         rolls_added: new
             .rolls
             .iter()
@@ -168,12 +196,7 @@ pub fn patch(view: &View, delta: &Delta) -> Option<View> {
     if let Some(notes) = &delta.notes {
         next.notes = notes.clone();
     }
-    for id in &delta.characters_removed {
-        next.characters.remove(id);
-    }
-    for character in &delta.characters_set {
-        next.characters.insert(character.id, character.clone());
-    }
+    delta.characters.apply(&mut next.characters);
     next.rolls.retain(|r| !delta.rolls_removed.contains(&r.id));
     next.rolls.extend(delta.rolls_added.iter().cloned());
     Some(next)
@@ -419,8 +442,8 @@ mod tests {
         let next = run(&s, A, update(10, &[("legacy-level", json!(7))])).unwrap();
         let d = diff(&views(&s, B), &views(&next, B));
         assert!(d.meta.is_none() && d.members.is_none() && d.template.is_none());
-        assert_eq!((d.characters_set.len(), d.rolls_added.len()), (1, 0));
-        assert!(d.characters_removed.is_empty() && d.rolls_removed.is_empty());
+        assert_eq!((d.characters.set.len(), d.rolls_added.len()), (1, 0));
+        assert!(d.characters.removed.is_empty() && d.rolls_removed.is_empty());
     }
 
     #[test]

@@ -87,6 +87,8 @@ impl Replica {
         // o que o mestre não conseguiria ler travaria a fila para sempre
         decode(&message.bytes).map_err(|_| ErrorCode::Invalid)?;
         next.pending.push(Pending { id, command });
+        // nem entra na fila o que, gravado, não abriria de novo
+        Replica::from_bytes(&next.to_bytes()).map_err(|_| ErrorCode::Invalid)?;
         let outbound = if self.pending.is_empty() {
             next.head()
         } else {
@@ -155,12 +157,15 @@ impl Replica {
             }
             Body::Removed { revision: at } => {
                 if at >= revision && at >= self.removed_at {
+                    // quem ainda não tinha nada não perdeu nada
+                    if self.view.is_some() || !self.pending.is_empty() {
+                        t.events.push(Event::Removed {
+                            campaign: self.campaign,
+                        });
+                    }
                     t.next.view = None;
                     t.next.pending.clear();
                     t.next.removed_at = at;
-                    t.events.push(Event::Removed {
-                        campaign: self.campaign,
-                    });
                 }
             }
             Body::Hello { .. } | Body::Command { .. } => return Err(ErrorCode::Protocol),
@@ -314,6 +319,32 @@ mod tests {
         }
         let deep = Command::SetTemplate { template };
         assert_eq!(new().local(id(1), deep).err(), Some(ErrorCode::Invalid));
+    }
+
+    #[test]
+    fn whatever_is_queued_can_be_loaded_again() {
+        // o arquivo gravado aninha o comando um nível a mais que a mensagem
+        for depth in 100..140 {
+            let mut value = serde_json::json!(1);
+            for _ in 0..depth {
+                value = serde_json::json!([value]);
+            }
+            let command = Command::CreateCharacter {
+                id: id(5),
+                owner: None,
+                name: "p".into(),
+                fields: [("x".to_string(), value)].into(),
+            };
+            if let Ok(t) = new().local(id(1), command) {
+                assert!(Replica::from_bytes(&t.next.to_bytes()).is_ok(), "{depth}");
+            }
+        }
+    }
+
+    #[test]
+    fn removal_of_someone_with_nothing_to_lose_is_silent() {
+        let t = feed(&new(), Body::Removed { revision: 3 });
+        assert!(t.events.is_empty());
     }
 
     #[test]

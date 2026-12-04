@@ -143,6 +143,8 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
         }
         let replica = Replica::new(campaign, self.me, gm);
         self.save(campaign, &replica.to_bytes())?;
+        // o transporte pode já estar ligado: pede a mesa agora
+        self.outbox.extend(replica.connected(gm).outbound);
         self.campaigns.insert(campaign, Slot::Player(replica));
         self.events.push(Event::Changed { campaign });
         Ok(())

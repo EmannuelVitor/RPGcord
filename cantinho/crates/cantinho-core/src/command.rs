@@ -11,7 +11,7 @@ use crate::{
     error::ErrorCode,
     id::{Id, PlayerId},
     presets::template_from_preset,
-    sheet::{clean_value, normalize_template, Template, MAX_SHEET_BYTES},
+    sheet::{clean_value, fitted_fields, json_len, normalize_template, Template, MAX_SHEET_BYTES},
     state::{
         campaign_texts, required_name, Character, Member, Roll, State, MAX_CHARACTERS, MAX_MEMBERS,
         MAX_ROLLS,
@@ -67,12 +67,14 @@ pub enum Command {
 }
 
 /// Grava só os campos do modelo atual com valor válido; o resto é ignorado.
-/// O tamanho conta apenas o que o modelo atual mostra.
+/// O tamanho conta apenas o que o modelo atual mostra. Uma ficha que uma troca de modelo
+/// deixou acima do teto ainda aceita edições que não a aumentem.
 fn write_fields(
     character: &mut Character,
     template: &Template,
     changes: &BTreeMap<String, Value>,
 ) -> Result<(), ErrorCode> {
+    let before = json_len(&fitted_fields(template, &character.fields));
     for field in &template.fields {
         if let Some(value) = changes
             .get(&field.id)
@@ -81,13 +83,8 @@ fn write_fields(
             character.fields.insert(field.id.clone(), value);
         }
     }
-    let visible: BTreeMap<_, _> = template
-        .fields
-        .iter()
-        .filter_map(|field| character.fields.get_key_value(&field.id))
-        .collect();
-    let size = serde_json::to_vec(&visible).map_err(|_| ErrorCode::Invalid)?;
-    if size.len() > MAX_SHEET_BYTES {
+    let size = json_len(&fitted_fields(template, &character.fields));
+    if size > MAX_SHEET_BYTES && size > before {
         return Err(ErrorCode::Full);
     }
     Ok(())

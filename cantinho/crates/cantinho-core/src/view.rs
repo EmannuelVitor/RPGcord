@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     id::{Id, PlayerId},
-    sheet::Template,
+    sheet::{shown_fields, Template},
     state::{Character, Member, Roll, State},
 };
 
@@ -42,20 +42,12 @@ pub fn view_for(state: &State, who: PlayerId) -> Option<View> {
     if !state.members.contains_key(&who) {
         return None;
     }
-    let shown: BTreeSet<&str> = state
-        .template
-        .fields
-        .iter()
-        .map(|f| f.id.as_str())
-        .collect();
     let characters = state
         .characters
         .iter()
         .map(|(id, character)| {
             let mut character = character.clone();
-            character
-                .fields
-                .retain(|key, _| shown.contains(key.as_str()));
+            character.fields = shown_fields(&state.template, &character.fields);
             (*id, character)
         })
         .collect();
@@ -142,6 +134,9 @@ mod tests {
     use super::*;
     use crate::command::tests::*;
     use crate::command::Command;
+    use crate::error::ErrorCode;
+    use crate::protocol::{encode, Body, Envelope, MAX_MESSAGE_BYTES};
+    use crate::sheet::{json_len, FieldValue, MAX_SHEET_BYTES};
 
     fn views(s: &State, who_n: u8) -> View {
         view_for(s, who(who_n)).unwrap()
@@ -160,6 +155,131 @@ mod tests {
         s = run(&s, GM, Command::SetTemplate { template }).unwrap();
         assert!(views(&s, B).characters[&id(10)].fields.is_empty());
         assert!(!s.characters[&id(10)].fields.is_empty());
+    }
+
+    fn one_field(kind: &str) -> Command {
+        Command::SetTemplate {
+            template: json!({"fields":[
+                {"id":"x","category":"skills","label":"X","type":kind,"min":0,"max":10}]}),
+        }
+    }
+
+    #[test]
+    fn view_never_shows_a_value_of_another_type() {
+        let mut s = run(&table(), GM, one_field("richtext")).unwrap();
+        s = run(&s, A, update(10, &[("x", json!("a\n".repeat(900)))])).unwrap();
+        let as_text = run(&s, GM, one_field("text")).unwrap();
+        let Some(FieldValue::Text(line)) = views(&as_text, B).characters[&id(10)]
+            .fields
+            .get("x")
+            .cloned()
+        else {
+            panic!("texto esperado")
+        };
+        assert_eq!((line.chars().count(), line.contains('\n')), (500, false));
+        let as_number = run(&s, GM, one_field("number")).unwrap();
+        assert!(views(&as_number, B).characters[&id(10)].fields.is_empty());
+        // o valor antigo continua guardado
+        assert!(!as_number.characters[&id(10)].fields.is_empty());
+    }
+
+    /// Troca de modelos até o personagem 10 ter mais texto visível do que cabe numa ficha.
+    fn oversized() -> State {
+        let fields = |from: u8, to: u8| {
+            let list: Vec<_> = (from..to)
+                .map(|i| json!({"id":format!("r{i}"),"category":"skills","label":"x","type":"richtext"}))
+                .collect();
+            Command::SetTemplate {
+                template: json!({ "fields": list }),
+            }
+        };
+        let mut s = table();
+        let big = json!("a".repeat(20_000));
+        for (from, to) in [(0, 3), (3, 6)] {
+            s = run(&s, GM, fields(from, to)).unwrap();
+            for i in from..to {
+                s = run(&s, A, update(10, &[(&format!("r{i}"), big.clone())])).unwrap();
+            }
+        }
+        run(&s, GM, fields(0, 6)).unwrap()
+    }
+
+    #[test]
+    fn visible_sheet_never_exceeds_the_limit() {
+        let sheet = &views(&oversized(), B).characters[&id(10)].fields;
+        let size = serde_json::to_vec(sheet).unwrap().len();
+        assert!(size <= MAX_SHEET_BYTES, "{size}");
+        assert_eq!(sheet.len(), 3);
+    }
+
+    #[test]
+    fn oversized_sheet_can_still_shrink_but_not_grow() {
+        let s = oversized();
+        let smaller = run(&s, A, update(10, &[("r0", json!("a"))])).unwrap();
+        assert_eq!(
+            smaller.characters[&id(10)].fields["r0"],
+            FieldValue::Text("a".into())
+        );
+        let name_only = update(10, &[]);
+        assert!(run(&s, A, name_only).is_ok());
+        let grown = run(
+            &smaller,
+            A,
+            update(10, &[("r0", json!("a".repeat(20_000)))]),
+        );
+        assert_eq!(grown.unwrap_err(), ErrorCode::Full);
+    }
+
+    #[test]
+    fn largest_possible_view_fits_in_a_message() {
+        let wide = |n: usize| "\u{10348}".repeat(n);
+        let list: Vec<_> = (0..120)
+            .map(|i| json!({"id":format!("{i:03}{}", wide(97)),"category":"skills","label":wide(100),
+                "type":"richtext","placeholder":wide(240),"formula":wide(500),"defaultValue":wide(2000)}))
+            .collect();
+        let mut s = run(
+            &table(),
+            GM,
+            Command::SetTemplate {
+                template: json!({ "fields": list }),
+            },
+        )
+        .unwrap();
+        let mut full = s.characters[&id(10)].clone();
+        full.name = wide(100);
+        full.controllers = (20..36).map(who).collect();
+        for field in &s.template.fields {
+            full.fields
+                .insert(field.id.clone(), FieldValue::Text(wide(130)));
+        }
+        for n in 0..100 {
+            s.characters.insert(
+                id(n),
+                Character {
+                    id: id(n),
+                    ..full.clone()
+                },
+            );
+        }
+        s.description = wide(1000);
+        let mut roll = s.rolls[0].clone();
+        roll.player_name = wide(80);
+        roll.outcome.results = vec![100; 20];
+        s.rolls = (0..200).map(|_| roll.clone()).collect();
+        for n in 20..34 {
+            s.members.insert(
+                who(n),
+                Member {
+                    name: wide(80),
+                    character: Some(id(1)),
+                },
+            );
+        }
+        let view = views(&s, B);
+        // as fichas vão cheias até perto do teto, senão o teste não mede o pior caso
+        assert!(json_len(&view.characters[&id(0)].fields) > MAX_SHEET_BYTES - 1000);
+        let bytes = encode(&Envelope::new(view.campaign, Body::View { view }));
+        assert!(bytes.len() <= MAX_MESSAGE_BYTES, "{}", bytes.len());
     }
 
     #[test]

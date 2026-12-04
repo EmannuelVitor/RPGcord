@@ -1,6 +1,6 @@
 //! Modelo de ficha e validação dos valores.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -201,6 +201,50 @@ pub fn clean_value(field: &Field, raw: &Value) -> Option<FieldValue> {
         FieldType::Text => FieldValue::Text(clean_line(raw.as_str()?, 500)),
         FieldType::Richtext => FieldValue::Text(clean_text(raw.as_str()?, 20_000)),
     })
+}
+
+/// Valores guardados que o modelo atual mostra, ajustados ao tipo e aos limites de agora.
+pub fn fitted_fields(
+    template: &Template,
+    stored: &BTreeMap<String, FieldValue>,
+) -> BTreeMap<String, FieldValue> {
+    template
+        .fields
+        .iter()
+        .filter_map(|field| {
+            let raw = serde_json::to_value(stored.get(&field.id)?).ok()?;
+            Some((field.id.clone(), clean_value(field, &raw)?))
+        })
+        .collect()
+}
+
+/// Tamanho em JSON.
+pub fn json_len<T: Serialize + ?Sized>(value: &T) -> usize {
+    // estes tipos sempre serializam; se um dia não, contam como grandes demais
+    serde_json::to_vec(value).map_or(usize::MAX, |bytes| bytes.len())
+}
+
+/// O que cabe de uma ficha numa visão: os campos na ordem do modelo, até `MAX_SHEET_BYTES`.
+pub fn shown_fields(
+    template: &Template,
+    stored: &BTreeMap<String, FieldValue>,
+) -> BTreeMap<String, FieldValue> {
+    let mut fitted = fitted_fields(template, stored);
+    // chaves do objeto, menos a vírgula que o primeiro campo não tem
+    let mut used = 1;
+    template
+        .fields
+        .iter()
+        .filter_map(|field| {
+            let value = fitted.remove(&field.id)?;
+            let size = json_len(&field.id) + json_len(&value) + 2;
+            if used + size > MAX_SHEET_BYTES {
+                return None;
+            }
+            used += size;
+            Some((field.id.clone(), value))
+        })
+        .collect()
 }
 
 #[cfg(test)]

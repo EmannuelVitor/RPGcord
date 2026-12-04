@@ -290,6 +290,26 @@ fn file_of_another_identity_is_not_adopted() {
 }
 
 #[test]
+fn joining_while_connected_brings_the_table() {
+    let (mut gm, mut a) = (open(GM, &Shared::default()), open(A, &Shared::default()));
+    let campaign = gm.create_campaign("Mestre", "Mesa", "").unwrap();
+    let add = Command::AddMember {
+        player: who(A),
+        name: "Ana".into(),
+    };
+    gm.execute(campaign, add).unwrap();
+    gm.take_outbox(); // chegou antes de A entrar na campanha, e se perdeu
+    a.join_campaign(campaign, who(GM)).unwrap();
+    for message in a.take_outbox() {
+        gm.receive(who(A), &message.bytes).unwrap();
+    }
+    for message in gm.take_outbox() {
+        a.receive(who(GM), &message.bytes).unwrap();
+    }
+    assert!(a.snapshot(campaign).unwrap().view.is_some());
+}
+
+#[test]
 fn removed_player_loses_shared_view() {
     let mut t = Table::new();
     let campaign = t.campaign;

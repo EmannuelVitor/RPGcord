@@ -6,17 +6,20 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
+    bestiary::{Creature, Npc, MAX_CREATURES, MAX_NPCS},
     dice::{self, RollSpec},
     env::Env,
     error::ErrorCode,
     id::{Id, PlayerId},
+    initiative::Initiative,
+    note::{Note, MAX_NOTE_SEQ},
     presets::template_from_preset,
     sheet::{clean_value, fitted_fields, json_len, normalize_template, Template, MAX_SHEET_BYTES},
     state::{
         campaign_texts, required_name, Character, Member, Roll, State, MAX_CHARACTERS, MAX_MEMBERS,
         MAX_ROLLS,
     },
-    text::clean_line,
+    text::{clean_line, clean_text},
 };
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -64,6 +67,34 @@ pub enum Command {
     DeleteRoll {
         id: Id,
     },
+    SetJournal {
+        content: String,
+    },
+    SetInitiative {
+        initiative: Initiative,
+    },
+    AdvanceInitiative {
+        forward: bool,
+    },
+    SaveCreature {
+        creature: Creature,
+    },
+    DeleteCreature {
+        id: Id,
+    },
+    SaveNpc {
+        npc: Npc,
+    },
+    DeleteNpc {
+        id: Id,
+    },
+    /// Enviado por `save_note`; não é um comando das telas.
+    PublishNote {
+        seq: u64,
+        content: String,
+        with_gm: bool,
+        with: BTreeSet<PlayerId>,
+    },
 }
 
 /// Grava só os campos do modelo atual com valor válido; o resto é ignorado.
@@ -95,6 +126,11 @@ fn remove_member(state: &mut State, player: PlayerId) -> Result<(), ErrorCode> {
     for character in state.characters.values_mut() {
         character.controllers.remove(&player);
     }
+    state.notes.remove(&player);
+    for note in state.notes.values_mut() {
+        note.with.remove(&player);
+    }
+    state.notes.retain(|_, note| note.is_shared());
     Ok(())
 }
 
@@ -246,6 +282,72 @@ pub fn apply(
                 .position(|roll| roll.id == *id)
                 .ok_or(ErrorCode::NotFound)?;
             next.rolls.remove(index);
+        }
+        Command::SetJournal { content } => {
+            allow(is_gm)?;
+            next.journal = clean_text(content, 20_000);
+        }
+        Command::SetInitiative { initiative } => {
+            allow(is_gm)?;
+            next.initiative = initiative.normalized();
+        }
+        Command::AdvanceInitiative { forward } => {
+            allow(is_gm)?;
+            next.initiative = next.initiative.advanced(*forward);
+        }
+        Command::SaveCreature { creature } => {
+            allow(is_gm)?;
+            if !next.creatures.contains_key(&creature.id) && next.creatures.len() >= MAX_CREATURES {
+                return Err(ErrorCode::Full);
+            }
+            next.creatures.insert(creature.id, creature.normalized());
+        }
+        Command::DeleteCreature { id } => {
+            allow(is_gm)?;
+            next.creatures.remove(id).ok_or(ErrorCode::NotFound)?;
+        }
+        Command::SaveNpc { npc } => {
+            allow(is_gm)?;
+            let created = match next.npcs.get(&npc.id) {
+                Some(existing) => existing.created_at,
+                None if next.npcs.len() >= MAX_NPCS => return Err(ErrorCode::Full),
+                None => env.now_ms,
+            };
+            next.npcs
+                .insert(npc.id, npc.normalized(created, env.now_ms));
+        }
+        Command::DeleteNpc { id } => {
+            allow(is_gm)?;
+            next.npcs.remove(id).ok_or(ErrorCode::NotFound)?;
+        }
+        Command::PublishNote {
+            seq,
+            content,
+            with_gm,
+            with,
+        } => {
+            if *seq > MAX_NOTE_SEQ {
+                return Err(ErrorCode::Invalid);
+            }
+            // uma publicação atrasada não desfaz a que veio depois dela
+            if *seq > next.note_seq.get(&author).copied().unwrap_or(0) {
+                next.note_seq.insert(author, *seq);
+                let mut note = Note {
+                    content: content.clone(),
+                    with_gm: *with_gm && !is_gm,
+                    with: with
+                        .iter()
+                        .filter(|p| **p != author && next.members.contains_key(p))
+                        .copied()
+                        .collect(),
+                };
+                note = note.cleaned();
+                if note.is_shared() {
+                    next.notes.insert(author, note);
+                } else {
+                    next.notes.remove(&author);
+                }
+            }
         }
     }
 

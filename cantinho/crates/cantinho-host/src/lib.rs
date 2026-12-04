@@ -2,16 +2,18 @@
 #![forbid(unsafe_code)]
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use cantinho_core::{
-    authority::Authority,
+    authority::{Authority, Backup},
+    bestiary::Secrets,
     command::Command,
     env::{Entropy, Env},
     error::ErrorCode,
     id::{Id, PlayerId},
+    note::Note,
     protocol::{decode, Event, Outbound, Transition},
     replica::{Pending, Replica},
     state::State,
@@ -58,6 +60,10 @@ pub struct Summary {
 pub struct Snapshot {
     pub view: Option<View>,
     pub pending: Vec<Pending>,
+    /// A minha nota, compartilhada ou não.
+    pub note: Note,
+    /// Bestiário e NPCs: só no aparelho do mestre.
+    pub secrets: Option<Secrets>,
 }
 
 enum Slot {
@@ -184,6 +190,10 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
     }
 
     pub fn execute(&mut self, campaign: Id, command: Command) -> Result<Id, ErrorCode> {
+        // a nota só sai por `save_note`, que guarda o que não é compartilhado
+        if matches!(command, Command::PublishNote { .. }) {
+            return Err(ErrorCode::Invalid);
+        }
         let id = self.new_id();
         match self.campaigns.get(&campaign).ok_or(ErrorCode::NotFound)? {
             Slot::Gm(authority) => {
@@ -202,6 +212,69 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
             Slot::Damaged => return Err(ErrorCode::Storage),
         }
         Ok(id)
+    }
+
+    pub fn save_note(
+        &mut self,
+        campaign: Id,
+        content: &str,
+        with_gm: bool,
+        with: BTreeSet<PlayerId>,
+    ) -> Result<(), ErrorCode> {
+        let id = self.new_id();
+        let note = Note {
+            content: content.to_string(),
+            with_gm,
+            with,
+        };
+        let now_ms = self.clock.now_ms();
+        match self.campaigns.get(&campaign).ok_or(ErrorCode::NotFound)? {
+            Slot::Gm(authority) => {
+                let mut env = Env {
+                    now_ms,
+                    entropy: &mut self.entropy,
+                };
+                let transition = authority.save_note(id, note, &mut env)?;
+                let changed = transition.next != *authority;
+                self.commit_gm(campaign, transition, changed)
+            }
+            Slot::Player(replica) => {
+                let transition = replica.save_note(id, note, now_ms)?;
+                let changed = transition.next != *replica;
+                self.commit_player(campaign, transition, changed)
+            }
+            Slot::Damaged => Err(ErrorCode::Storage),
+        }
+    }
+
+    /// Cópia de segurança da campanha, com os segredos do mestre. O arquivo não é cifrado.
+    pub fn export_backup(&self, campaign: Id) -> Result<Vec<u8>, ErrorCode> {
+        match self.campaigns.get(&campaign).ok_or(ErrorCode::NotFound)? {
+            Slot::Gm(authority) => Ok(authority.backup()),
+            Slot::Player(_) => Err(ErrorCode::Forbidden),
+            Slot::Damaged => Err(ErrorCode::Storage),
+        }
+    }
+
+    /// Substituir uma campanha que já existe, mesmo danificada, exige `replace`.
+    pub fn restore_backup(&mut self, bytes: &[u8], replace: bool) -> Result<Id, ErrorCode> {
+        let backup = Backup::read(bytes, self.me)?;
+        let campaign = backup.campaign();
+        let existing = self.campaigns.get(&campaign);
+        if existing.is_some() && !replace {
+            return Err(ErrorCode::Invalid);
+        }
+        let current = match existing {
+            Some(Slot::Gm(authority)) => Some(authority),
+            _ => None,
+        };
+        let mut env = Env {
+            now_ms: self.clock.now_ms(),
+            entropy: &mut self.entropy,
+        };
+        let transition = Authority::restore(backup, current, &mut env);
+        self.commit_gm(campaign, transition, true)?;
+        Ok(campaign)
     }
 
     /// Mensagem entregue pelo transporte, que já conferiu a identidade de `from`.
@@ -241,10 +314,14 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
             Slot::Gm(a) => Some(Snapshot {
                 view: view_for(a.state(), self.me),
                 pending: Vec::new(),
+                note: a.note().clone(),
+                secrets: Some(a.secrets()),
             }),
             Slot::Player(r) => Some(Snapshot {
                 view: r.view().cloned(),
                 pending: r.pending().to_vec(),
+                note: r.note().clone(),
+                secrets: None,
             }),
             Slot::Damaged => None,
         }

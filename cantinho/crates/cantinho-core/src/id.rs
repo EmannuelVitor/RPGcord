@@ -27,6 +27,10 @@ impl Id {
         Some(Id(out))
     }
 
+    pub(crate) fn from_u128(value: u128) -> Id {
+        Id(value.to_be_bytes())
+    }
+
     pub fn random(entropy: &mut dyn Entropy) -> Id {
         let mut out = [0; 16];
         entropy.fill(&mut out);

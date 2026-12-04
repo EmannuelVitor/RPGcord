@@ -12,6 +12,8 @@ use crate::{
 
 const MAX_LIGHTS: usize = 40;
 const MAX_AREAS: usize = 240;
+pub const MAX_IMAGE_BYTES: usize = 3 * 1024 * 1024;
+pub const MAX_IMAGE_SIDE: u16 = 4096;
 
 /// Referência a uma imagem, guardada à parte pelo conteúdo.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,6 +25,10 @@ pub struct ImageRef {
 }
 
 impl ImageRef {
+    pub fn side_fits(side: u16) -> bool {
+        (1..=MAX_IMAGE_SIDE).contains(&side)
+    }
+
     /// Descarta o que não pode ser uma imagem das nossas.
     pub fn checked(image: &Option<ImageRef>) -> Option<ImageRef> {
         image.clone().filter(|i| {
@@ -30,8 +36,8 @@ impl ImageRef {
                 && i.hash
                     .bytes()
                     .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-                && (1..=4096).contains(&i.width)
-                && (1..=4096).contains(&i.height)
+                && Self::side_fits(i.width)
+                && Self::side_fits(i.height)
         })
     }
 }

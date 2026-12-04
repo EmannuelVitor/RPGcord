@@ -326,9 +326,12 @@ impl Authority {
         match envelope.body {
             Body::Hello { revision } => Ok(self.hello(from, revision)),
             Body::Command { id, command } => Ok(self.remote(from, id, &command, env)),
-            Body::View { .. } | Body::Delta { .. } | Body::Ack { .. } | Body::Removed { .. } => {
-                Err(ErrorCode::Protocol)
-            }
+            Body::View { .. }
+            | Body::Delta { .. }
+            | Body::Ack { .. }
+            | Body::Removed { .. }
+            | Body::WantImage { .. }
+            | Body::Image { .. } => Err(ErrorCode::Protocol),
         }
     }
 

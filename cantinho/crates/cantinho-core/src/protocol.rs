@@ -23,12 +23,50 @@ pub struct Envelope {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Body {
-    Hello { revision: u64 },
-    Command { id: Id, command: Command },
-    View { view: View },
-    Delta { delta: Delta },
-    Ack { id: Id, error: Option<ErrorCode> },
-    Removed { revision: u64 },
+    Hello {
+        revision: u64,
+    },
+    Command {
+        id: Id,
+        command: Command,
+    },
+    View {
+        view: View,
+    },
+    Delta {
+        delta: Delta,
+    },
+    Ack {
+        id: Id,
+        error: Option<ErrorCode>,
+    },
+    Removed {
+        revision: u64,
+    },
+    /// As imagens são tratadas por quem guarda arquivos, fora da autoridade e da réplica.
+    WantImage {
+        hash: String,
+    },
+    Image {
+        hash: String,
+        #[serde(with = "base64_bytes")]
+        data: Vec<u8>,
+    },
+}
+
+mod base64_bytes {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use serde::{de::Error, Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(bytes: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&STANDARD.encode(bytes))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        STANDARD
+            .decode(String::deserialize(d)?)
+            .map_err(D::Error::custom)
+    }
 }
 
 impl Envelope {

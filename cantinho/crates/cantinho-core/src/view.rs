@@ -9,7 +9,7 @@ use crate::{
     initiative::Initiative,
     map::SceneView,
     note::{OwnNote, Sharing},
-    pieces::{visible_assets, visible_tokens, Asset, Token},
+    pieces::{visible_assets, visible_tokens, Asset, Token, TokenKind},
     sheet::{shown_fields, Template},
     state::{Character, Member, Roll, State},
 };
@@ -42,6 +42,30 @@ pub struct View {
     pub tokens: BTreeMap<Id, Token>,
     #[serde(default)]
     pub assets: BTreeMap<Id, Asset>,
+}
+
+impl View {
+    /// As imagens que esta pessoa precisa ter para desenhar o que vê.
+    pub fn images(&self) -> BTreeSet<&str> {
+        let scene = match &self.scene {
+            SceneView::Here(scene) => scene.image.as_ref(),
+            SceneView::Away => None,
+        };
+        let tokens = self.tokens.values().filter_map(|token| match &token.kind {
+            TokenKind::Monster { image, .. } => image.as_ref(),
+            TokenKind::Hero { .. } => None,
+        });
+        let assets = self
+            .assets
+            .values()
+            .filter_map(|asset| asset.image.as_ref());
+        scene
+            .into_iter()
+            .chain(tokens)
+            .chain(assets)
+            .map(|image| image.hash.as_str())
+            .collect()
+    }
 }
 
 /// O que mudou num conjunto de coisas com ID.

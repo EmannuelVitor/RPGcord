@@ -7,6 +7,8 @@ Uma janela com três pessoas (mestre, Ana e Beto) no mesmo processo, ligadas por
 - tirar qualquer um da rede e ver a fila e a volta;
 - criar e editar fichas, rolar dados, mexer na iniciativa e no diário;
 - criar criaturas e NPCs (só aparecem no mestre) e compartilhar notas;
+- usar o mapa: enviar imagem, arrastar pinos, cobrir com névoa e revelar clicando, esconder pinos e
+  cenários, travar, limitar o movimento e tirar jogadores da cena;
 - remover e readicionar jogadores;
 - fazer cópia de segurança e restaurar num "aparelho novo" do mestre.
 

@@ -2,10 +2,17 @@
 
 mod common;
 
-use std::net::TcpListener;
+use std::{
+    net::TcpListener,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
 
 use cantinho_core::command::Command;
-use cantinho_lan::{LanError, Master, Status};
+use cantinho_lan::{silent, LanError, Limits, Master, Notify, Status};
 use common::*;
 use serde_json::json;
 
@@ -107,6 +114,7 @@ fn the_player_survives_a_master_restart_on_the_same_port() {
         "Mestre",
         local(port),
         limits(),
+        silent(),
     )
     .unwrap();
     t.master = Some(master);
@@ -142,6 +150,7 @@ fn a_busy_port_is_reported() {
         "Mestre",
         local(port),
         limits(),
+        silent(),
     );
     assert_eq!(got.err(), Some(LanError::Busy));
 }
@@ -157,6 +166,7 @@ fn only_the_campaign_owner_opens_it_and_only_good_codes_join() {
         "Ana",
         local(0),
         limits(),
+        silent(),
     );
     assert_eq!(got.err(), Some(LanError::Invalid));
     let public = cantinho_lan::code::Code {
@@ -170,7 +180,92 @@ fn only_the_campaign_owner_opens_it_and_only_good_codes_join() {
             "Ana",
             &code,
             limits(),
+            silent(),
         );
         assert_eq!(got.err(), Some(LanError::Invalid));
     }
+}
+
+/// Um aviso que só conta, e o contador.
+fn counting() -> (Notify, Arc<AtomicUsize>) {
+    let count = Arc::new(AtomicUsize::new(0));
+    let seen = count.clone();
+    let notify: Notify = Arc::new(move || {
+        seen.fetch_add(1, Ordering::SeqCst);
+    });
+    (notify, count)
+}
+
+/// Roda a ação e espera os dois lados pararem de avisar antes de voltar.
+fn rises(what: &str, counter: &AtomicUsize, act: impl FnOnce()) {
+    std::thread::sleep(Duration::from_millis(200));
+    let before = counter.load(Ordering::SeqCst);
+    act();
+    until(what, || counter.load(Ordering::SeqCst) > before);
+}
+
+#[test]
+fn the_screen_is_told_when_the_table_changes() {
+    let (gm_notice, gm) = counting();
+    let (guest_notice, guest) = counting();
+    let t = Table::notifying(gm_notice);
+    let mut ana = None;
+    rises("pedido no mestre", &gm, || {
+        ana = Some(Seat::notifying("Ana", &t.code(), guest_notice));
+    });
+    let ana = ana.unwrap();
+    ana.wait_for(Status::Waiting);
+    rises("aceitação no jogador", &guest, || {
+        t.master().accept(ana.identity.id()).unwrap();
+    });
+    until("sincronizar", || view(&ana.host, t.campaign).is_some());
+    rises("rolagem no mestre", &gm, || ana.run(t.campaign, d20()));
+    rises("rolagem no jogador", &guest, || t.run(d20()));
+    rises("saída no mestre", &gm, move || drop(ana));
+}
+
+#[test]
+fn a_refusal_and_an_expiry_are_told() {
+    let (notice, gm) = counting();
+    let t = Table::with_notice(
+        Limits {
+            waiting: Duration::from_millis(600),
+            ..limits()
+        },
+        notice,
+    );
+    let ana = t.knock("Ana");
+    rises("recusa", &gm, || {
+        t.master().reject(ana.identity.id()).unwrap()
+    });
+    let _beto = t.knock("Beto");
+    rises("expiração", &gm, || {});
+}
+
+#[test]
+fn a_notice_may_read_the_host() {
+    let t = Table::new();
+    let identity = Arc::new(cantinho_lan::identity::Identity::temporary());
+    let host = device(&identity);
+    let reader = host.clone();
+    let notice: Notify = Arc::new(move || {
+        let _ = reader.lock().unwrap().campaigns();
+    });
+    let player = cantinho_lan::Player::join_with(
+        host.clone(),
+        identity.clone(),
+        "Ana",
+        &t.code(),
+        limits(),
+        notice,
+    )
+    .unwrap();
+    until("pedido", || !t.master().waiting().is_empty());
+    t.master().accept(identity.id()).unwrap();
+    until("sincronizar", || view(&host, t.campaign).is_some());
+    t.run(d20());
+    until("rolagem", || {
+        view(&host, t.campaign).unwrap().rolls.len() == 1
+    });
+    drop(player);
 }

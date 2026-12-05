@@ -25,7 +25,7 @@ use crate::{
     identity::Identity,
     is_local,
     link::Link,
-    lock, Entropy, LanError, Limits, Shared, WAITING_FRAME,
+    lock, silent, Entropy, LanError, Limits, Notify, Shared, WAITING_FRAME,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -61,6 +61,7 @@ struct Inner<S: Storage, C: Clock, E: Entropy> {
     /// A conexão atual e quem é o mestre nela.
     link: Mutex<Option<(PlayerId, Link)>>,
     status: Mutex<Status>,
+    notify: Notify,
     stopped: AtomicBool,
 }
 
@@ -81,7 +82,7 @@ where
         name: &str,
         code: &str,
     ) -> Result<Self, LanError> {
-        Self::join_with(host, me, name, code, Limits::default())
+        Self::join_with(host, me, name, code, Limits::default(), silent())
     }
 
     pub fn join_with(
@@ -90,6 +91,7 @@ where
         name: &str,
         code: &str,
         limits: Limits,
+        notify: Notify,
     ) -> Result<Self, LanError> {
         let code = Code::parse(code)?;
         if !is_local(*code.addr.ip()) {
@@ -103,6 +105,7 @@ where
             limits,
             link: Mutex::new(None),
             status: Mutex::new(Status::Connecting),
+            notify,
             stopped: AtomicBool::new(false),
         });
         let shared = inner.clone();
@@ -141,7 +144,17 @@ impl<S: Storage, C: Clock, E: Entropy> Inner<S, C, E> {
     }
 
     fn set(&self, status: Status) {
-        *lock(&self.status) = status;
+        let changed = std::mem::replace(&mut *lock(&self.status), status) != status;
+        if changed {
+            self.tell();
+        }
+    }
+
+    /// Quem está fechando a conexão não precisa ser avisado.
+    fn tell(&self) {
+        if !self.stopped() {
+            (self.notify)();
+        }
     }
 
     fn run(&self) {
@@ -202,6 +215,7 @@ impl<S: Storage, C: Clock, E: Entropy> Inner<S, C, E> {
                     let mut host = lock(&self.host);
                     enter(&mut host, welcome, master.id)?;
                     self.deliver(&mut host);
+                    drop(host);
                     campaign = Some(welcome);
                     self.set(Status::Online { campaign: welcome });
                 }
@@ -215,7 +229,10 @@ impl<S: Storage, C: Clock, E: Entropy> Inner<S, C, E> {
                     // uma recusa do motor não derruba a conexão com o próprio mestre
                     let _ = host.receive(master.id, &bytes);
                     self.deliver(&mut host);
-                    if seen && !has_view(&host, welcomed) {
+                    let removed = seen && !has_view(&host, welcomed);
+                    drop(host);
+                    self.tell();
+                    if removed {
                         return Ok(End::Final(Status::Rejected));
                     }
                 }

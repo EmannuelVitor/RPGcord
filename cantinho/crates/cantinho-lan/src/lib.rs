@@ -12,7 +12,7 @@ mod master;
 mod player;
 
 use std::{
-    net::Ipv4Addr,
+    net::{IpAddr, Ipv4Addr, UdpSocket},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
@@ -76,6 +76,26 @@ pub fn is_local(ip: Ipv4Addr) -> bool {
 /// Uma thread que morreu com a trava não pode parar as outras.
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// O endereço deste PC na rede local, sem enviar nada; sem rede, só ele mesmo.
+pub fn local_address() -> Ipv4Addr {
+    let found = UdpSocket::bind("0.0.0.0:0").and_then(|socket| {
+        socket.connect("10.254.254.254:9")?;
+        socket.local_addr()
+    });
+    match found.map(|address| address.ip()) {
+        Ok(IpAddr::V4(ip)) if is_local(ip) => ip,
+        _ => Ipv4Addr::LOCALHOST,
+    }
+}
+
+/// Chamado quando algo muda na mesa, para a tela buscar o estado. Nunca com uma trava na mão.
+pub type Notify = Arc<dyn Fn() + Send + Sync>;
+
+/// Para quem não precisa de aviso.
+pub fn silent() -> Notify {
+    Arc::new(|| {})
 }
 
 /// Códigos estáveis, como os do motor.

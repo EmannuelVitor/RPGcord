@@ -175,9 +175,9 @@ function lightTools(who, scene) {
 
 function masterTools(who, view, scene) {
   const monster = el("input", { placeholder: "Nome da criatura" });
-  const away = (name, label) => check(label + " fora da cena", scene.excluded.includes(window.ids[name]), (out) => {
-    const others = scene.excluded.filter((id) => id !== window.ids[name]);
-    setScene(who, scene, { excluded: out ? [...others, window.ids[name]] : others });
+  const away = (key) => check(NAMES[key] + " fora da cena", scene.excluded.includes(window.ids[key]), (out) => {
+    const rest = scene.excluded.filter((id) => id !== window.ids[key]);
+    setScene(who, scene, { excluded: out ? [...rest, window.ids[key]] : rest });
   });
   const addAsset = (image) => run(who, { type: "save_asset", asset: { id: newId(), name: "Cenário", image, x: 30, y: 30, width: 18 } });
   const addMonster = () => run(who, { type: "save_token", token: { id: newId(), x: 60, y: 40, color: "#b75252",
@@ -196,7 +196,7 @@ function masterTools(who, view, scene) {
       check("limitar movimento", scene.bounds.enabled, (enabled) => setScene(who, scene, { bounds: { ...scene.bounds, enabled } })),
       check("clicar revela", revealing, (on) => (revealing = on)),
       button("Cobrir tudo", () => setScene(who, scene, { revealed: [] }))),
-    row(away("ana", "Ana"), away("beto", "Beto")),
+    row(...others(who).map(away)),
     ...lightTools(who, scene),
     row(monster, button("Pino de criatura", addMonster)),
     ...Object.values(view.tokens).map((t) => row(tokenName(view, t),

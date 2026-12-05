@@ -135,6 +135,7 @@ dependencies = [
  "base64",
  "cantinho-core",
  "cantinho-host",
+ "cantinho-lan",
  "cantinho-store",
  "serde",
  "serde_json",

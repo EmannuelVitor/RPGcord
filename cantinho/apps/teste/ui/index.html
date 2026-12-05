@@ -14,11 +14,20 @@
     <button id="reset">Recomeçar</button>
     <span id="traffic"></span>
   </header>
+  <nav class="row">
+    <button id="simulate">Mesa simulada</button>
+    <input id="myname" placeholder="Seu nome na rede">
+    <button id="open">Abrir mesa na rede (mestre)</button>
+    <input id="invite" placeholder="Código do mestre" size="34">
+    <button id="join">Entrar com código</button>
+  </nav>
   <p id="error" role="alert"></p>
+  <section id="net"></section>
   <main id="table"></main>
   <section><h2>Registro</h2><pre id="log"></pre></section>
   <details><summary>Estado completo (JSON)</summary><pre id="raw"></pre></details>
   <script src="map.js"></script>
   <script src="app.js"></script>
+  <script src="net.js"></script>
 </body>
 </html>

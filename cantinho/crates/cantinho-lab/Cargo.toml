@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 base64.workspace = true
+cantinho-lan = { path = "../cantinho-lan" }
 cantinho-core = { path = "../cantinho-core" }
 cantinho-host = { path = "../cantinho-host" }
 cantinho-store = { path = "../cantinho-store" }

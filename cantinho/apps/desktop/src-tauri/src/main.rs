@@ -1,0 +1,201 @@
+//! A janela do aplicativo: repassa os pedidos ao `cantinho-app` e avisa a tela quando algo muda.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::{
+    fs,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
+
+use cantinho_app::{App, AppState, Error};
+use cantinho_core::{
+    error::ErrorCode,
+    id::{Id, PlayerId},
+};
+use cantinho_lan::{local_address, Notify};
+use serde_json::Value;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_dialog::DialogExt;
+
+/// O aplicativo, ou o motivo de não ter aberto.
+type Shared = Result<Mutex<App>, Error>;
+
+/// A cópia escolhida que espera confirmação para substituir uma campanha.
+#[derive(Default)]
+struct Chosen(Mutex<Option<Vec<u8>>>);
+
+const STORAGE: Error = Error::Engine(ErrorCode::Storage);
+
+fn with<T>(
+    app: &State<Shared>,
+    act: impl FnOnce(&mut App) -> Result<T, Error>,
+) -> Result<T, Error> {
+    let app = app.as_ref().map_err(|error| *error)?;
+    let mut app = app.lock().map_err(|_| STORAGE)?;
+    act(&mut app)
+}
+
+#[tauri::command]
+fn state(app: State<Shared>, selected: Option<Id>) -> Result<AppState, Error> {
+    with(&app, |app| app.state(selected))
+}
+
+#[tauri::command]
+fn set_name(app: State<Shared>, name: String) -> Result<(), Error> {
+    with(&app, |app| app.set_name(&name))
+}
+
+#[tauri::command]
+fn create_campaign(app: State<Shared>, name: String, description: String) -> Result<Id, Error> {
+    with(&app, |app| app.create_campaign(&name, &description))
+}
+
+#[tauri::command]
+fn execute(app: State<Shared>, campaign: Id, command: Value) -> Result<(), Error> {
+    with(&app, |app| app.execute(campaign, command))
+}
+
+#[tauri::command]
+fn delete(app: State<Shared>, campaign: Id) -> Result<(), Error> {
+    with(&app, |app| app.delete(campaign))
+}
+
+/// Fora da linha da janela: espera o mestre confirmar a saída.
+#[tauri::command(async)]
+fn leave(app: State<Shared>, campaign: Id) -> Result<(), Error> {
+    with(&app, |app| app.leave(campaign))
+}
+
+#[tauri::command]
+fn open_network(app: State<Shared>, campaign: Id) -> Result<(), Error> {
+    with(&app, |app| app.open_network(campaign, local_address()))
+}
+
+#[tauri::command]
+fn join(app: State<Shared>, code: String) -> Result<(), Error> {
+    with(&app, |app| app.join(&code))
+}
+
+#[tauri::command]
+fn reconnect(app: State<Shared>, campaign: Id) -> Result<(), Error> {
+    with(&app, |app| app.reconnect(campaign))
+}
+
+#[tauri::command]
+fn disconnect(app: State<Shared>) -> Result<(), Error> {
+    with(&app, |app| {
+        app.disconnect();
+        Ok(())
+    })
+}
+
+#[tauri::command]
+fn accept(app: State<Shared>, id: PlayerId) -> Result<(), Error> {
+    with(&app, |app| app.accept(id))
+}
+
+#[tauri::command]
+fn reject(app: State<Shared>, id: PlayerId) -> Result<(), Error> {
+    with(&app, |app| app.reject(id))
+}
+
+// os diálogos de arquivo esperam a pessoa, então ficam fora da linha da janela
+
+#[tauri::command(async)]
+fn export_backup(window: AppHandle, app: State<Shared>, campaign: Id) -> Result<(), Error> {
+    let bytes = with(&app, |app| app.backup(campaign))?;
+    let chosen = window
+        .dialog()
+        .file()
+        .add_filter("Cópia do Cantinho", &["json"])
+        .set_file_name("cantinho-copia.json")
+        .blocking_save_file();
+    match chosen.map(|file| file.into_path()) {
+        Some(Ok(path)) => fs::write(path, bytes).map_err(|_| STORAGE),
+        Some(Err(_)) => Err(STORAGE),
+        None => Ok(()),
+    }
+}
+
+#[tauri::command(async)]
+fn pick_backup(
+    window: AppHandle,
+    app: State<Shared>,
+    chosen: State<Chosen>,
+) -> Result<&'static str, Error> {
+    let file = window
+        .dialog()
+        .file()
+        .add_filter("Cópia do Cantinho", &["json"])
+        .blocking_pick_file();
+    let Some(file) = file else {
+        return Ok("cancelled");
+    };
+    let bytes = file
+        .into_path()
+        .ok()
+        .and_then(|path| fs::read(path).ok())
+        .ok_or(STORAGE)?;
+    match with(&app, |app| app.restore(&bytes, false)) {
+        Ok(_) => Ok("restored"),
+        Err(Error::Exists) => {
+            *chosen.0.lock().map_err(|_| STORAGE)? = Some(bytes);
+            Ok("exists")
+        }
+        Err(error) => Err(error),
+    }
+}
+
+#[tauri::command]
+fn confirm_restore(app: State<Shared>, chosen: State<Chosen>) -> Result<(), Error> {
+    let bytes = chosen.0.lock().map_err(|_| STORAGE)?.take();
+    let bytes = bytes.ok_or(Error::Engine(ErrorCode::NotFound))?;
+    with(&app, |app| app.restore(&bytes, true).map(drop))
+}
+
+fn data_dir(window: &AppHandle) -> Option<PathBuf> {
+    // só ao desenvolver: duas janelas no mesmo PC precisam de pastas separadas
+    #[cfg(debug_assertions)]
+    if let Some(dir) = std::env::var_os("CANTINHO_DADOS") {
+        return Some(dir.into());
+    }
+    window.path().app_data_dir().ok()
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let window = app.handle().clone();
+            let dir = data_dir(&window);
+            let notify: Notify = Arc::new(move || {
+                let _ = window.emit("changed", ());
+            });
+            let opened: Shared = match dir {
+                Some(dir) => App::open(dir, notify).map(Mutex::new),
+                None => Err(STORAGE),
+            };
+            app.manage(opened);
+            app.manage(Chosen::default());
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            state,
+            set_name,
+            create_campaign,
+            execute,
+            delete,
+            leave,
+            open_network,
+            join,
+            reconnect,
+            disconnect,
+            accept,
+            reject,
+            export_backup,
+            pick_backup,
+            confirm_restore
+        ])
+        .run(tauri::generate_context!())
+        .expect("janela do Cantinho");
+}

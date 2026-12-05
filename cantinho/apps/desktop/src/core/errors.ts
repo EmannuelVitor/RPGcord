@@ -1,0 +1,20 @@
+// Os códigos estáveis do Rust, em português. É o único lugar que os traduz.
+const MESSAGES = new Map(
+  Object.entries({
+    not_member: "Você não faz parte desta mesa.",
+    forbidden: "Só quem tem permissão pode fazer isso.",
+    not_found: "Não encontrado.",
+    invalid: "Algum dado não é válido. Confira e tente de novo.",
+    full: "Chegou ao limite.",
+    protocol: "Arquivo ou mensagem não reconhecido.",
+    storage: "Não foi possível ler ou gravar os dados neste PC.",
+    io: "Falha na rede.",
+    busy: "A porta desta mesa está sendo usada por outro programa.",
+    handshake: "Não foi possível estabelecer a conexão segura.",
+    wrong_master: "Quem respondeu não é o mestre deste código.",
+    rejected: "Recusado pelo mestre.",
+    exists: "Essa campanha já existe neste PC.",
+  }),
+);
+
+export const message = (code: string): string => MESSAGES.get(code) ?? "Algo deu errado.";

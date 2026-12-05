@@ -1,0 +1,74 @@
+// A única ponte com o Rust.
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AppState, CampaignId, PlayerId } from "./types";
+
+export type Restore = "restored" | "exists" | "cancelled";
+
+export const core = {
+  state: (selected: CampaignId | null) => invoke<AppState>("state", { selected }),
+  setName: (name: string) => invoke("set_name", { name }),
+  createCampaign: (name: string, description: string) => invoke<CampaignId>("create_campaign", { name, description }),
+  renameCampaign: (campaign: CampaignId, name: string, description: string) =>
+    invoke("execute", { campaign, command: { type: "rename_campaign", name, description } }),
+  removeMember: (campaign: CampaignId, player: PlayerId) =>
+    invoke("execute", { campaign, command: { type: "remove_member", player } }),
+  remove: (campaign: CampaignId) => invoke("delete", { campaign }),
+  leave: (campaign: CampaignId) => invoke("leave", { campaign }),
+  openNetwork: (campaign: CampaignId) => invoke("open_network", { campaign }),
+  join: (code: string) => invoke("join", { code }),
+  reconnect: (campaign: CampaignId) => invoke("reconnect", { campaign }),
+  disconnect: () => invoke("disconnect"),
+  accept: (id: PlayerId) => invoke("accept", { id }),
+  reject: (id: PlayerId) => invoke("reject", { id }),
+  exportBackup: (campaign: CampaignId) => invoke("export_backup", { campaign }),
+  pickBackup: () => invoke<Restore>("pick_backup"),
+  confirmRestore: () => invoke("confirm_restore"),
+};
+
+export type Run = (action: () => Promise<unknown>) => Promise<boolean>;
+
+/** O estado inteiro, refeito depois de cada ação e quando a rede avisa. */
+export function useApp(selected: CampaignId | null) {
+  const [state, setState] = useState<AppState>();
+  const [error, setError] = useState<string>();
+  const asked = useRef(0);
+
+  const refresh = useCallback(async () => {
+    const turn = ++asked.current;
+    try {
+      const next = await core.state(selected);
+      // uma resposta atrasada não volta a tela no tempo
+      if (turn === asked.current) setState(next);
+    } catch (code) {
+      setError(String(code));
+    }
+  }, [selected]);
+
+  useEffect(() => {
+    void refresh();
+    const stop = listen("changed", () => void refresh());
+    // o que mudou antes de a escuta começar
+    void stop.then(refresh);
+    return () => void stop.then((unlisten) => unlisten());
+  }, [refresh]);
+
+  const run: Run = useCallback(
+    async (action) => {
+      setError(undefined);
+      try {
+        await action();
+        return true;
+      } catch (code) {
+        setError(String(code));
+        return false;
+      } finally {
+        await refresh();
+      }
+    },
+    [refresh],
+  );
+
+  return { state, error, run, clearError: () => setError(undefined) };
+}

@@ -1,0 +1,19 @@
+[package]
+name = "cantinho-desktop"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# workspace próprio: os testes do núcleo não precisam compilar o Tauri
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["custom-protocol"] }
+tauri-plugin-dialog = "2"
+serde_json = "1"
+cantinho-app = { path = "../../../crates/cantinho-app" }
+cantinho-core = { path = "../../../crates/cantinho-core" }
+cantinho-lan = { path = "../../../crates/cantinho-lan" }

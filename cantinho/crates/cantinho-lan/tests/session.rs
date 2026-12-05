@@ -269,3 +269,19 @@ fn a_notice_may_read_the_host() {
     });
     drop(player);
 }
+
+#[test]
+fn closing_a_player_does_not_wait_for_the_network() {
+    // alguém que aceita a conexão e nunca responde ao aperto de mão
+    let silent_server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let code = cantinho_lan::code::Code {
+        addr: local(silent_server.local_addr().unwrap().port()),
+        master: [0; 10],
+    }
+    .encode();
+    let seat = Seat::new("Ana", &code);
+    let _held = silent_server.accept().unwrap();
+    let started = std::time::Instant::now();
+    drop(seat.player);
+    assert!(started.elapsed() < Duration::from_secs(1));
+}

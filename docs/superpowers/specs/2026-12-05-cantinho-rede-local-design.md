@@ -1,6 +1,6 @@
 # Cantinho do RPG da Yoru: jogo na rede local (fase 4)
 
-Data: 05/12/2026. Estado: **aguardando aprovação**. Complementa
+Data: 05/12/2026. Estado: **aprovado** em 05/12/2026, inclusive as propostas. Complementa
 `2026-11-30-cantinho-nucleo-design.md`. Itens **(proposta)** podem ser vetados.
 
 ## 1. Intenção

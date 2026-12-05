@@ -1,0 +1,186 @@
+//! O aplicativo com mestre e jogador pela rede, no mesmo PC.
+
+mod common;
+
+use std::{
+    net::{Ipv4Addr, TcpListener},
+    thread,
+    time::{Duration, Instant},
+};
+
+use cantinho_app::{App, Error, NetState};
+use cantinho_core::{error::ErrorCode, id::Id};
+use cantinho_lan::{code::Code, LanError, Status};
+use common::*;
+use serde_json::json;
+
+const HERE: Ipv4Addr = Ipv4Addr::LOCALHOST;
+
+fn until(what: &str, mut ready: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while !ready() {
+        assert!(Instant::now() < deadline, "não aconteceu: {what}");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn code_of(gm: &mut App) -> String {
+    match state(gm, None).net {
+        Some(NetState::Master { code, .. }) => code,
+        _ => panic!("a mesa não está aberta"),
+    }
+}
+
+fn online(player: &mut App, campaign: Id) -> bool {
+    matches!(
+        state(player, None).net,
+        Some(NetState::Player { status: Status::Online { campaign: c }, .. }) if c == campaign
+    )
+}
+
+fn has_view(app: &mut App, campaign: Id) -> bool {
+    state(app, Some(campaign))
+        .snapshot
+        .is_some_and(|s| s.view.is_some())
+}
+
+fn members(app: &mut App, campaign: Id) -> usize {
+    state(app, Some(campaign))
+        .snapshot
+        .unwrap()
+        .view
+        .unwrap()
+        .members
+        .len()
+}
+
+/// Mestre com a mesa aberta e um jogador já aceito.
+fn table(gm_dir: &Dir, player_dir: &Dir) -> (App, App, Id) {
+    let mut gm = named(gm_dir, "Lia");
+    let mut ana = named(player_dir, "Ana");
+    let campaign = gm.create_campaign("Mesa", "").unwrap();
+    gm.open_network(campaign, HERE).unwrap();
+    ana.join(&code_of(&mut gm)).unwrap();
+    let me = state(&mut ana, None).me;
+    until(
+        "pedido",
+        || matches!(state(&mut gm, None).net, Some(NetState::Master { waiting, .. }) if !waiting.is_empty()),
+    );
+    gm.accept(me).unwrap();
+    until("mesa", || {
+        online(&mut ana, campaign) && has_view(&mut ana, campaign)
+    });
+    (gm, ana, campaign)
+}
+
+#[test]
+fn a_player_joins_is_accepted_and_comes_back() {
+    let (a, b) = (Dir::new(), Dir::new());
+    let mut gm = named(&a, "Lia");
+    let mut ana = named(&b, "Ana");
+    let campaign = gm.create_campaign("Mesa", "").unwrap();
+    gm.open_network(campaign, HERE).unwrap();
+    let code = code_of(&mut gm);
+    ana.join(&code).unwrap();
+    until(
+        "pedido",
+        || matches!(state(&mut gm, None).net, Some(NetState::Master { waiting, .. }) if !waiting.is_empty()),
+    );
+    let Some(NetState::Master { waiting, .. }) = state(&mut gm, None).net else {
+        panic!("sem mesa");
+    };
+    let Some(NetState::Player { number, .. }) = state(&mut ana, None).net else {
+        panic!("sem conexão");
+    };
+    assert_eq!(waiting[0].number, number);
+    gm.accept(waiting[0].id).unwrap();
+    until("mesa", || {
+        online(&mut ana, campaign) && has_view(&mut ana, campaign)
+    });
+    assert!(state(&mut ana, None).campaigns[0].has_code);
+
+    drop(gm);
+    drop(ana);
+    let mut gm = a.open();
+    let mut ana = b.open();
+    gm.open_network(campaign, HERE).unwrap();
+    assert_eq!(code_of(&mut gm), code);
+    ana.reconnect(campaign).unwrap();
+    until("volta sem pedir", || online(&mut ana, campaign));
+    gm.execute(
+        campaign,
+        json!({"type":"rename_campaign","name":"Torre","description":""}),
+    )
+    .unwrap();
+    until("nome novo no jogador", || {
+        state(&mut ana, Some(campaign))
+            .snapshot
+            .unwrap()
+            .view
+            .unwrap()
+            .name
+            == "Torre"
+    });
+}
+
+#[test]
+fn a_busy_saved_port_is_reported() {
+    let dir = Dir::new();
+    let mut gm = named(&dir, "Lia");
+    let campaign = gm.create_campaign("Mesa", "").unwrap();
+    gm.open_network(campaign, HERE).unwrap();
+    let port = Code::parse(&code_of(&mut gm)).unwrap().addr.port();
+    gm.disconnect();
+    let _taken = TcpListener::bind((HERE, port)).unwrap();
+    let saved = std::fs::read(dir.0.join("config.json")).unwrap();
+    assert_eq!(
+        gm.open_network(campaign, HERE),
+        Err(Error::Lan(LanError::Busy))
+    );
+    assert_eq!(std::fs::read(dir.0.join("config.json")).unwrap(), saved);
+}
+
+#[test]
+fn reconnect_without_a_code_is_not_found() {
+    let dir = Dir::new();
+    let mut app = named(&dir, "Lia");
+    let campaign = app.create_campaign("Mesa", "").unwrap();
+    assert_eq!(
+        app.reconnect(campaign),
+        Err(Error::Engine(ErrorCode::NotFound))
+    );
+}
+
+#[test]
+fn leaving_online_tells_the_master() {
+    let (a, b) = (Dir::new(), Dir::new());
+    let (mut gm, mut ana, campaign) = table(&a, &b);
+    ana.leave(campaign).unwrap();
+    assert!(state(&mut ana, None).campaigns.is_empty());
+    assert!(state(&mut ana, None).net.is_none());
+    until("saiu no mestre", || members(&mut gm, campaign) == 1);
+}
+
+#[test]
+fn leaving_offline_forgets_without_hanging() {
+    let (a, b) = (Dir::new(), Dir::new());
+    let (gm, mut ana, campaign) = table(&a, &b);
+    drop(gm);
+    until("sem conexão", || !online(&mut ana, campaign));
+    let started = Instant::now();
+    ana.leave(campaign).unwrap();
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert!(state(&mut ana, None).campaigns.is_empty());
+}
+
+#[test]
+fn only_the_owner_opens_and_only_a_player_leaves() {
+    let (a, b) = (Dir::new(), Dir::new());
+    let (mut gm, mut ana, campaign) = table(&a, &b);
+    assert!(ana.open_network(campaign, HERE).is_err());
+    assert_eq!(gm.leave(campaign), Err(Error::Engine(ErrorCode::Forbidden)));
+    assert_eq!(
+        ana.delete(campaign),
+        Err(Error::Engine(ErrorCode::Forbidden))
+    );
+}

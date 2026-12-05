@@ -3,6 +3,7 @@
 
 mod config;
 mod error;
+mod net;
 mod state;
 
 use std::{
@@ -18,7 +19,8 @@ use serde_json::Value;
 
 use config::Config;
 pub use error::Error;
-pub use state::{AppState, CampaignItem};
+use net::Net;
+pub use state::{AppState, CampaignItem, NetState};
 
 type Store = Box<dyn Storage>;
 type Device = Shared<Store, SystemClock, OsEntropy>;
@@ -29,8 +31,9 @@ pub struct App {
     me: Arc<Identity>,
     host: Device,
     config: Config,
-    #[allow(dead_code)]
     notify: Notify,
+    /// A conexão aberta; uma por vez.
+    net: Option<Net>,
 }
 
 impl App {
@@ -46,6 +49,7 @@ impl App {
             host: Arc::new(Mutex::new(host)),
             config,
             notify,
+            net: None,
         })
     }
 
@@ -55,6 +59,8 @@ impl App {
 
     /// O que a tela desenha; `selected` é a campanha que ela está mostrando.
     pub fn state(&mut self, selected: Option<Id>) -> Result<AppState, Error> {
+        self.remember_code()?;
+        let net = self.net.as_ref().map(|net| net.state(&self.me));
         let mut host = self.host();
         // a tela sempre pede o estado inteiro; os eventos não são usados
         host.take_events();
@@ -71,6 +77,7 @@ impl App {
             name: self.config.name.clone(),
             campaigns,
             snapshot: selected.and_then(|campaign| host.snapshot(campaign)),
+            net,
         })
     }
 
@@ -88,12 +95,16 @@ impl App {
 
     pub fn create_campaign(&mut self, name: &str, description: &str) -> Result<Id, Error> {
         let mine = self.name()?;
-        Ok(self.host().create_campaign(&mine, name, description)?)
+        let campaign = self.host().create_campaign(&mine, name, description)?;
+        self.flush();
+        Ok(campaign)
     }
 
     pub fn execute(&mut self, campaign: Id, command: Value) -> Result<(), Error> {
         let command: Command = serde_json::from_value(command).map_err(|_| ErrorCode::Invalid)?;
-        self.host().execute(campaign, command)?;
+        let result = self.host().execute(campaign, command);
+        self.flush();
+        result?;
         Ok(())
     }
 
@@ -108,6 +119,7 @@ impl App {
         if !(summary.is_gm || summary.damaged) {
             return Err(ErrorCode::Forbidden.into());
         }
+        self.close(campaign);
         self.forget(campaign)
     }
 
@@ -126,10 +138,16 @@ impl App {
     /// Sem `replace`, uma campanha que já existe fica como está.
     pub fn restore(&mut self, bytes: &[u8], replace: bool) -> Result<Id, Error> {
         let campaign = Backup::read(bytes, self.me.id())?.campaign();
-        let mut host = self.host();
-        if !replace && host.campaigns().iter().any(|c| c.campaign == campaign) {
+        if !replace
+            && self
+                .host()
+                .campaigns()
+                .iter()
+                .any(|c| c.campaign == campaign)
+        {
             return Err(Error::Exists);
         }
-        Ok(host.restore_backup(bytes, replace)?)
+        self.close(campaign);
+        Ok(self.host().restore_backup(bytes, replace)?)
     }
 }

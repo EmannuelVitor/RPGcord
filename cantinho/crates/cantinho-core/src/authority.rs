@@ -1,21 +1,86 @@
 //! O aparelho do mestre: o estado oficial e o que cada um recebe dele.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    bestiary::{Secrets, MAX_CREATURES, MAX_NPCS},
     command::{apply, Command},
     env::Env,
     error::ErrorCode,
     id::{Id, PlayerId},
-    protocol::{decode, encode, load, save, Body, Envelope, Event, Outbound, Transition},
-    state::State,
+    note::{Note, MAX_NOTE_SEQ},
+    protocol::{
+        decode, encode, load, save, Body, Envelope, Event, Outbound, Transition, MAX_MESSAGE_BYTES,
+    },
+    sheet::{normalize_template, Template},
+    state::{campaign_texts, required_name, State, MAX_CHARACTERS, MAX_MEMBERS, MAX_ROLLS},
+    text::{clean_line, clean_text},
     view::{diff, view_for},
 };
 
 pub const REMEMBERED_COMMANDS: usize = 500;
 const KIND: &str = "authority";
+const BACKUP: &str = "backup";
+
+/// Folga de sobra para uma revisão nunca estourar.
+const MAX_REVISION: u64 = u64::MAX / 4;
+
+/// Passa o que veio de um arquivo pelas mesmas limpezas dos comandos.
+fn cleaned(mut state: State) -> Result<State, ErrorCode> {
+    (state.name, state.description) = campaign_texts(&state.name, &state.description)?;
+    let raw = serde_json::to_value(&state.template).map_err(|_| ErrorCode::Invalid)?;
+    state.template = Template {
+        version: state.template.version,
+        ..normalize_template(&raw)?
+    };
+    state.journal = clean_text(&state.journal, 20_000);
+    state.initiative = state.initiative.normalized();
+    state.creatures = state
+        .creatures
+        .values()
+        .map(|c| (c.id, c.normalized()))
+        .collect();
+    state.npcs = state
+        .npcs
+        .values()
+        .map(|n| (n.id, n.normalized(n.created_at, n.updated_at)))
+        .collect();
+    for member in state.members.values_mut() {
+        member.name = required_name(&member.name, 80)?;
+        member.character = member
+            .character
+            .filter(|id| state.characters.contains_key(id));
+    }
+    for (id, character) in &mut state.characters {
+        character.id = *id;
+        character.name = clean_line(&character.name, 100);
+        character
+            .controllers
+            .retain(|p| state.members.contains_key(p));
+    }
+    for roll in &mut state.rolls {
+        roll.player_name = clean_line(&roll.player_name, 80);
+        roll.outcome.results.truncate(20);
+    }
+    let (gm, members) = (state.gm, &state.members);
+    state.notes.retain(|author, note| {
+        *note = note.cleaned();
+        note.with.retain(|p| members.contains_key(p));
+        *author == gm && note.is_shared()
+    });
+    // o que não couber numa mensagem deixaria os jogadores sem sincronizar para sempre
+    let fits = state.members.keys().all(|&player| {
+        view_for(&state, player).is_some_and(|view| {
+            encode(&Envelope::new(state.id, Body::View { view })).len() <= MAX_MESSAGE_BYTES
+        })
+    });
+    if !fits {
+        return Err(ErrorCode::Invalid);
+    }
+    Ok(state)
+}
 
 type Memory = VecDeque<(Id, Option<ErrorCode>)>;
 
@@ -24,6 +89,48 @@ pub struct Authority {
     state: State,
     /// Resultado dos últimos comandos de cada pessoa, para repetições não valerem duas vezes.
     done: BTreeMap<PlayerId, Memory>,
+    /// A nota do mestre, compartilhada ou não.
+    #[serde(default)]
+    note: Note,
+}
+
+/// Cópia de segurança lida de um arquivo, já conferida.
+#[derive(Serialize, Deserialize)]
+pub struct Backup {
+    state: State,
+    note: Note,
+}
+
+impl Backup {
+    /// Só o próprio mestre restaura, e só um estado dentro dos limites.
+    pub fn read(bytes: &[u8], me: PlayerId) -> Result<Backup, ErrorCode> {
+        let backup: Backup = load(BACKUP, bytes)?;
+        let state = &backup.state;
+        if state.gm != me {
+            return Err(ErrorCode::Forbidden);
+        }
+        let fits = state.members.contains_key(&me)
+            // uma revisão absurda estouraria na próxima mudança
+            && state.revision <= MAX_REVISION
+            && state.note_seq.values().all(|&seq| seq <= MAX_NOTE_SEQ)
+            && state.members.len() <= MAX_MEMBERS
+            && state.characters.len() <= MAX_CHARACTERS
+            && state.rolls.len() <= MAX_ROLLS
+            && state.creatures.len() <= MAX_CREATURES
+            && state.npcs.len() <= MAX_NPCS;
+        if !fits {
+            return Err(ErrorCode::Invalid);
+        }
+        let Backup { state, note } = backup;
+        Ok(Backup {
+            state: cleaned(state)?,
+            note: note.cleaned(),
+        })
+    }
+
+    pub fn campaign(&self) -> Id {
+        self.state.id
+    }
 }
 
 impl Authority {
@@ -31,6 +138,121 @@ impl Authority {
         Authority {
             state,
             done: BTreeMap::new(),
+            note: Note::default(),
+        }
+    }
+
+    pub fn note(&self) -> &Note {
+        &self.note
+    }
+
+    pub fn secrets(&self) -> Secrets {
+        Secrets {
+            creatures: self.state.creatures.clone(),
+            npcs: self.state.npcs.clone(),
+        }
+    }
+
+    /// Grava a nota do mestre e a leva a quem ela foi compartilhada.
+    pub fn save_note(
+        &self,
+        id: Id,
+        note: Note,
+        env: &mut Env,
+    ) -> Result<Transition<Authority>, ErrorCode> {
+        let gm = self.state.gm;
+        let note = Note {
+            with_gm: false,
+            ..note.cleaned()
+        };
+        let mut transition = if note.is_shared() || self.state.notes.contains_key(&gm) {
+            let last = self.state.note_seq.get(&gm).copied().unwrap_or(0);
+            let publication = note.publication(env.now_ms.max(last.saturating_add(1)));
+            let state = apply(&self.state, gm, &publication, env)?;
+            self.advance(state, gm, id)
+        } else {
+            let mut transition = Transition::quiet(self.clone());
+            transition.events.push(Event::Changed {
+                campaign: self.state.id,
+            });
+            transition
+        };
+        transition.next.note = note;
+        Ok(transition)
+    }
+
+    /// Arquivo com a campanha e os segredos do mestre, sem as notas dos jogadores. Não é cifrado.
+    pub fn backup(&self) -> Vec<u8> {
+        let mut state = self.state.clone();
+        state.notes.retain(|author, _| *author == state.gm);
+        save(
+            BACKUP,
+            &Backup {
+                state,
+                note: self.note.clone(),
+            },
+        )
+    }
+
+    /// Restaura sobre `current`, se houver. As notas valem as de agora: o que alguém recolheu
+    /// depois da cópia não volta.
+    pub fn restore(
+        backup: Backup,
+        current: Option<&Authority>,
+        env: &mut Env,
+    ) -> Transition<Authority> {
+        let Backup {
+            mut state,
+            mut note,
+        } = backup;
+        if let Some(current) = current {
+            note = current.note.clone();
+            state.notes = current.state.notes.clone();
+            for (&author, &seq) in &current.state.note_seq {
+                let known = state.note_seq.entry(author).or_default();
+                *known = seq.max(*known);
+            }
+        }
+        let members = &state.members;
+        state.notes.retain(|author, shared| {
+            shared.with.retain(|p| members.contains_key(p));
+            members.contains_key(author) && shared.is_shared()
+        });
+        // acima de tudo o que os jogadores possam ter visto
+        let seen = current.map_or(0, |c| c.state.revision);
+        state.revision = state.revision.max(seen).max(env.now_ms).saturating_add(1);
+        let next = Authority {
+            state,
+            done: current.map(|c| c.done.clone()).unwrap_or_default(),
+            note,
+        };
+        let gm = next.state.gm;
+        let mut everyone: BTreeSet<PlayerId> = next.state.members.keys().copied().collect();
+        if let Some(current) = current {
+            everyone.extend(current.state.members.keys());
+        }
+        let outbound = everyone
+            .into_iter()
+            .filter(|&player| player != gm)
+            .map(|player| next.message(player, next.full(player)))
+            .collect();
+        let events = vec![Event::Changed {
+            campaign: next.state.id,
+        }];
+        Transition {
+            next,
+            outbound,
+            events,
+        }
+    }
+
+    /// A visão inteira de alguém, ou o aviso de que não participa.
+    fn full(&self, player: PlayerId) -> Body {
+        match view_for(&self.state, player) {
+            Some(view) => Body::View { view },
+            None => Body::Removed {
+                revision: self.state.revision,
+            },
         }
     }
 
@@ -82,22 +304,32 @@ impl Authority {
             return Err(ErrorCode::Protocol);
         }
         match envelope.body {
-            Body::Hello { .. } => {
-                let body = match view_for(&self.state, from) {
-                    Some(view) => Body::View { view },
-                    None => Body::Removed {
-                        revision: self.state.revision,
-                    },
-                };
-                let mut transition = Transition::quiet(self.clone());
-                transition.outbound.push(self.message(from, body));
-                Ok(transition)
-            }
+            Body::Hello { revision } => Ok(self.hello(from, revision)),
             Body::Command { id, command } => Ok(self.remote(from, id, &command, env)),
             Body::View { .. } | Body::Delta { .. } | Body::Ack { .. } | Body::Removed { .. } => {
                 Err(ErrorCode::Protocol)
             }
         }
+    }
+
+    fn hello(&self, from: PlayerId, seen: u64) -> Transition<Authority> {
+        let mut next = self.clone();
+        let ahead = seen > self.state.revision && seen <= MAX_REVISION;
+        let member = self.state.members.contains_key(&from);
+        // quem viu mais que eu (restauração com relógio atrasado) ignoraria tudo o que mando
+        if ahead && member {
+            next.state.revision = seen + 1;
+        }
+        let mut body = next.full(from);
+        if let Body::Removed { revision } = &mut body {
+            if ahead {
+                *revision = seen;
+            }
+        }
+        let message = next.message(from, body);
+        let mut transition = Transition::quiet(next);
+        transition.outbound.push(message);
+        transition
     }
 
     fn remote(
@@ -140,6 +372,7 @@ impl Authority {
         let mut next = Authority {
             state,
             done: self.done.clone(),
+            note: self.note.clone(),
         };
         next.remember(author, id, None);
         let mut everyone: Vec<PlayerId> = self.state.members.keys().copied().collect();

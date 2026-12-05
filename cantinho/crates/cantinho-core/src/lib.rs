@@ -2,11 +2,16 @@
 #![forbid(unsafe_code)]
 
 pub mod authority;
+pub mod bestiary;
 pub mod command;
 pub mod dice;
 pub mod env;
 pub mod error;
 pub mod id;
+pub mod initiative;
+pub mod note;
+#[cfg(test)]
+mod phase2_tests;
 pub mod presets;
 pub mod protocol;
 pub mod replica;

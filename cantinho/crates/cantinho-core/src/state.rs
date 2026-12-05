@@ -5,9 +5,12 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    bestiary::{Creature, Npc},
     dice::{Outcome, RollSpec},
     error::ErrorCode,
     id::{Id, PlayerId},
+    initiative::Initiative,
+    note::Note,
     presets::default_template,
     sheet::{FieldValue, Template},
     text::{clean_line, clean_text},
@@ -53,6 +56,22 @@ pub struct State {
     pub template: Template,
     pub characters: BTreeMap<Id, Character>,
     pub rolls: VecDeque<Roll>,
+    #[serde(default)]
+    pub journal: String,
+    #[serde(default)]
+    pub initiative: Initiative,
+    /// Só do mestre.
+    #[serde(default)]
+    pub creatures: BTreeMap<Id, Creature>,
+    /// Só do mestre.
+    #[serde(default)]
+    pub npcs: BTreeMap<Id, Npc>,
+    /// Só as notas compartilhadas com alguém.
+    #[serde(default)]
+    pub notes: BTreeMap<PlayerId, Note>,
+    /// Última publicação de nota aceita de cada pessoa.
+    #[serde(default)]
+    pub note_seq: BTreeMap<PlayerId, u64>,
 }
 
 /// Nome obrigatório: vazio depois de limpo é recusado.
@@ -91,6 +110,12 @@ impl State {
             template: default_template(),
             characters: BTreeMap::new(),
             rolls: VecDeque::new(),
+            journal: String::new(),
+            initiative: Initiative::default(),
+            creatures: BTreeMap::new(),
+            npcs: BTreeMap::new(),
+            notes: BTreeMap::new(),
+            note_seq: BTreeMap::new(),
         })
     }
 }

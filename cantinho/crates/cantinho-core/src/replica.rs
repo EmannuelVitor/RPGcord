@@ -6,6 +6,7 @@ use crate::{
     command::Command,
     error::ErrorCode,
     id::{Id, PlayerId},
+    note::{Note, MAX_NOTE_SEQ},
     protocol::{decode, encode, load, save, Body, Envelope, Event, Outbound, Transition},
     view::{patch, View},
 };
@@ -15,6 +16,10 @@ use crate::state::State;
 
 pub const MAX_PENDING: usize = 200;
 const KIND: &str = "replica";
+
+fn is_publication(command: &Command) -> bool {
+    matches!(command, Command::PublishNote { .. })
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Pending {
@@ -31,6 +36,17 @@ pub struct Replica {
     pending: Vec<Pending>,
     /// Revisão da última remoção: visões até ela estão vencidas.
     removed_at: u64,
+    /// A minha nota, compartilhada ou não.
+    #[serde(default)]
+    note: Note,
+    /// A última publicação enfileirada deixou a nota compartilhada.
+    #[serde(default)]
+    note_published: bool,
+    #[serde(default)]
+    note_seq: u64,
+    /// Revisão em que já se tentou acertar a nota com o mestre.
+    #[serde(default)]
+    note_tried: u64,
 }
 
 impl Replica {
@@ -42,6 +58,10 @@ impl Replica {
             view: None,
             pending: Vec::new(),
             removed_at: 0,
+            note: Note::default(),
+            note_published: false,
+            note_seq: 0,
+            note_tried: 0,
         }
     }
 
@@ -73,13 +93,94 @@ impl Replica {
         load(KIND, bytes)
     }
 
+    pub fn note(&self) -> &Note {
+        &self.note
+    }
+
+    /// Grava a nota aqui e, se ela é ou era compartilhada, enfileira a publicação.
+    pub fn save_note(
+        &self,
+        id: Id,
+        note: Note,
+        now_ms: u64,
+    ) -> Result<Transition<Replica>, ErrorCode> {
+        let note = note.cleaned();
+        let mut next = self.clone();
+        next.note = note.clone();
+        let mine = self.view.as_ref().map(|view| &view.mine);
+        let held = mine.is_some_and(|mine| mine.held.is_some());
+        if !note.is_shared() && !self.note_published && !held {
+            return Ok(Transition {
+                outbound: Vec::new(),
+                events: vec![self.changed()],
+                next,
+            });
+        }
+        // publicações antigas na fila levariam um texto que já mudou
+        next.pending.retain(|p| !is_publication(&p.command));
+        // acima do que o mestre já aceitou, mesmo que o relógio daqui esteja atrasado
+        let accepted = mine.map_or(0, |mine| mine.seq);
+        next.note_seq = now_ms.max(self.note_seq.max(accepted).saturating_add(1));
+        next.note_published = note.is_shared();
+        let command = note.publication(next.note_seq);
+        self.enqueue(next, id, command)
+    }
+
+    /// Se o que o mestre guarda da minha nota não é o que a tela diz (publicação atrasada,
+    /// remoção, volta à mesa, restauração), publica de novo. Só quando a visão muda e no
+    /// máximo uma vez por revisão, para uma recusa não virar um laço.
+    fn reconcile_note(&mut self, outbound: &mut Vec<Outbound>) {
+        let Some(view) = &self.view else {
+            return;
+        };
+        let wanted = self.note.sharing_among(self.me, self.gm, &view.members);
+        let consistent = match (&wanted, &view.mine.held) {
+            (None, None) => true,
+            (Some(wanted), Some(held)) => wanted == held && view.mine.seq == self.note_seq,
+            _ => false,
+        };
+        let queued = self.pending.iter().any(|p| is_publication(&p.command));
+        if consistent || queued || view.revision == self.note_tried || view.mine.seq >= MAX_NOTE_SEQ
+        {
+            return;
+        }
+        self.note_tried = view.revision;
+        self.note_seq = self.note_seq.max(view.mine.seq).saturating_add(1);
+        self.note_published = wanted.is_some();
+        // sem destinatário, vai um recolhimento, que não leva texto
+        let note = if wanted.is_some() {
+            self.note.clone()
+        } else {
+            Note::default()
+        };
+        let was_empty = self.pending.is_empty();
+        self.pending.push(Pending {
+            // único por publicação, sem precisar de sorteio aqui
+            id: Id::from_u128(u128::from(self.note_seq)),
+            command: note.publication(self.note_seq),
+        });
+        if was_empty {
+            outbound.extend(self.head());
+        }
+    }
+
     /// Põe o comando na fila. Só o primeiro dela é enviado: o próximo sai quando ele for
     /// confirmado, para o mestre receber na ordem em que foram feitos.
     pub fn local(&self, id: Id, command: Command) -> Result<Transition<Replica>, ErrorCode> {
-        if self.pending.len() >= MAX_PENDING {
+        self.enqueue(self.clone(), id, command)
+    }
+
+    fn enqueue(
+        &self,
+        mut next: Replica,
+        id: Id,
+        command: Command,
+    ) -> Result<Transition<Replica>, ErrorCode> {
+        // a nota nunca é barrada pela fila cheia: há no máximo uma publicação nela
+        let others = next.pending.iter().filter(|p| !is_publication(&p.command));
+        if !is_publication(&command) && others.count() >= MAX_PENDING {
             return Err(ErrorCode::Full);
         }
-        let mut next = self.clone();
         let message = self.message(Body::Command {
             id,
             command: command.clone(),
@@ -89,11 +190,9 @@ impl Replica {
         next.pending.push(Pending { id, command });
         // nem entra na fila o que, gravado, não abriria de novo
         Replica::from_bytes(&next.to_bytes()).map_err(|_| ErrorCode::Invalid)?;
-        let outbound = if self.pending.is_empty() {
-            next.head()
-        } else {
-            None
-        };
+        // envia quando o primeiro da fila passou a ser outro
+        let head_changed = self.pending.first().map(|p| p.id) != next.pending.first().map(|p| p.id);
+        let outbound = if head_changed { next.head() } else { None };
         Ok(Transition {
             outbound: outbound.into_iter().collect(),
             events: vec![self.changed()],
@@ -129,6 +228,7 @@ impl Replica {
                 if view.revision >= revision && view.revision > self.removed_at {
                     t.next.view = Some(view);
                     t.events.push(self.changed());
+                    t.next.reconcile_note(&mut t.outbound);
                 }
             }
             Body::Delta { delta } => match &self.view {
@@ -137,6 +237,7 @@ impl Replica {
                     Some(view) => {
                         t.next.view = Some(view);
                         t.events.push(self.changed());
+                        t.next.reconcile_note(&mut t.outbound);
                     }
                     None => t.outbound.push(self.hello()),
                 },
@@ -153,6 +254,10 @@ impl Replica {
                     if index == 0 {
                         t.outbound.extend(t.next.head());
                     }
+                    // talvez a remoção tenha se perdido: o mestre responde com a situação
+                    if error == Some(ErrorCode::NotMember) {
+                        t.outbound.push(self.hello());
+                    }
                 }
             }
             Body::Removed { revision: at } => {
@@ -165,6 +270,8 @@ impl Replica {
                     }
                     t.next.view = None;
                     t.next.pending.clear();
+                    t.next.note_published = false;
+                    t.next.note_tried = 0;
                     t.next.removed_at = at;
                 }
             }
@@ -187,7 +294,11 @@ impl Replica {
     }
 
     fn hello(&self) -> Outbound {
-        let revision = self.view.as_ref().map_or(0, |view| view.revision);
+        // a maior revisão que já vi, para um mestre que voltou atrás me alcançar
+        let revision = self
+            .view
+            .as_ref()
+            .map_or(self.removed_at, |view| view.revision);
         self.message(Body::Hello { revision })
     }
 

@@ -47,6 +47,7 @@ pub struct Waiting {
 struct Waiter {
     link: Link,
     name: String,
+    from: IpAddr,
     since: Instant,
 }
 
@@ -54,6 +55,16 @@ struct Waiter {
 struct Seats {
     members: BTreeMap<PlayerId, Link>,
     waiting: BTreeMap<PlayerId, Waiter>,
+    /// Endereços das conexões que ainda estão se apresentando.
+    arriving: Vec<IpAddr>,
+}
+
+impl Seats {
+    /// Quantas conexões deste endereço ainda não são de um membro.
+    fn knocking(&self, from: IpAddr) -> usize {
+        let arriving = self.arriving.iter().filter(|&&ip| ip == from).count();
+        arriving + self.waiting.values().filter(|w| w.from == from).count()
+    }
 }
 
 struct Inner<S: Storage, C: Clock, E: Entropy> {
@@ -222,10 +233,17 @@ where
         if !local || inner.open.load(Ordering::SeqCst) >= inner.limits.connections {
             continue;
         }
+        {
+            let mut seats = lock(&inner.seats);
+            if seats.knocking(from.ip()) >= inner.limits.per_address {
+                continue;
+            }
+            seats.arriving.push(from.ip());
+        }
         inner.open.fetch_add(1, Ordering::SeqCst);
         let inner = inner.clone();
         thread::spawn(move || {
-            inner.serve(stream);
+            inner.serve(stream, from.ip());
             inner.open.fetch_sub(1, Ordering::SeqCst);
         });
     }
@@ -233,31 +251,36 @@ where
 
 impl<S: Storage, C: Clock, E: Entropy> Inner<S, C, E> {
     /// Cuida de uma conexão do começo ao fim, na thread dela.
-    fn serve(&self, stream: TcpStream) {
-        if stream.set_nonblocking(false).is_err() {
-            return;
-        }
-        let Ok((sender, receiver, peer)) =
-            accept(stream, &self.me, &self.name, self.limits.handshake)
-        else {
-            return;
-        };
-        if peer.id == self.me.id() || receiver.silence(self.limits.silence).is_err() {
-            return;
-        }
+    fn serve(&self, stream: TcpStream, from: IpAddr) {
         let serial = self.serial.fetch_add(1, Ordering::SeqCst);
-        let Ok(link) = Link::start(sender, serial, &self.limits) else {
-            return;
-        };
-        let id = peer.id;
-        if self.enter(peer, link) {
+        let entered = self.greet(stream, from, serial);
+        {
+            let mut seats = lock(&self.seats);
+            if let Some(index) = seats.arriving.iter().position(|&ip| ip == from) {
+                seats.arriving.swap_remove(index);
+            }
+        }
+        if let Some((id, receiver)) = entered {
             self.read(id, serial, receiver);
             self.leave(id, serial);
         }
     }
 
+    /// Aperto de mão e lugar à mesa (ou na fila).
+    fn greet(&self, stream: TcpStream, from: IpAddr, serial: u64) -> Option<(PlayerId, Receiver)> {
+        stream.set_nonblocking(false).ok()?;
+        let (sender, receiver, peer) =
+            accept(stream, &self.me, &self.name, self.limits.handshake).ok()?;
+        if peer.id == self.me.id() || receiver.silence(self.limits.silence).is_err() {
+            return None;
+        }
+        let link = Link::start(sender, serial, &self.limits).ok()?;
+        let id = peer.id;
+        self.enter(peer, from, link).then_some((id, receiver))
+    }
+
     /// Membro entra direto; os outros aguardam, se houver lugar.
-    fn enter(&self, peer: Peer, link: Link) -> bool {
+    fn enter(&self, peer: Peer, from: IpAddr, link: Link) -> bool {
         let mut host = lock(&self.host);
         let mut seats = lock(&self.seats);
         if self.stopped.load(Ordering::SeqCst) {
@@ -274,6 +297,7 @@ impl<S: Storage, C: Clock, E: Entropy> Inner<S, C, E> {
         let waiter = Waiter {
             link,
             name: peer.name,
+            from,
             since: Instant::now(),
         };
         if let Some(old) = seats.waiting.insert(peer.id, waiter) {
@@ -311,8 +335,35 @@ impl<S: Storage, C: Clock, E: Entropy> Inner<S, C, E> {
             .is_some_and(|link| link.serial == serial)
     }
 
+    /// Ainda tem lugar à mesa ou na fila.
+    fn is_seated(&self, id: PlayerId, serial: u64) -> bool {
+        let seats = lock(&self.seats);
+        seats.members.get(&id).is_some_and(|l| l.serial == serial)
+            || seats
+                .waiting
+                .get(&id)
+                .is_some_and(|w| w.link.serial == serial)
+    }
+
+    /// Enquanto a saída de um membro está cheia, nada mais dele é atendido: sem isso, quem pede
+    /// e não lê faria a fila crescer sem limite.
+    fn wait_for_room(&self, id: PlayerId, serial: u64) {
+        let queued = lock(&self.seats)
+            .members
+            .get(&id)
+            .map(|link| link.queued.clone());
+        let Some(queued) = queued else {
+            return;
+        };
+        while queued.load(Ordering::SeqCst) > self.limits.backlog && self.is_member_link(id, serial)
+        {
+            thread::sleep(TICK);
+        }
+    }
+
     fn read(&self, id: PlayerId, serial: u64, mut receiver: Receiver) {
         loop {
+            self.wait_for_room(id, serial);
             let limit = || {
                 if self.is_member_link(id, serial) {
                     MAX_FRAME
@@ -321,7 +372,8 @@ impl<S: Storage, C: Clock, E: Entropy> Inner<S, C, E> {
                 }
             };
             let bytes = match receiver.receive(limit) {
-                Ok(Frame::Ping) => continue,
+                // quem foi removido não segura a conexão com sinais de vida
+                Ok(Frame::Ping) if self.is_seated(id, serial) => continue,
                 Ok(Frame::Engine(bytes)) => bytes,
                 _ => return,
             };

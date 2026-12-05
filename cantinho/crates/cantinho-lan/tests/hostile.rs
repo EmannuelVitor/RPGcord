@@ -3,11 +3,15 @@
 mod common;
 
 use std::{
-    io::{Read, Write},
+    io::{ErrorKind, Read, Write},
     net::{Ipv4Addr, TcpStream},
     time::Duration,
 };
 
+use cantinho_core::{
+    command::Command,
+    protocol::{encode, Body, Envelope},
+};
 use cantinho_lan::{
     channel::{connect, Receiver, Sender},
     code::Code,
@@ -16,6 +20,7 @@ use cantinho_lan::{
     is_local, Limits, Status,
 };
 use common::*;
+use serde_json::json;
 
 const WAIT: Duration = Duration::from_secs(5);
 
@@ -47,9 +52,13 @@ fn plain(t: &Table) -> TcpStream {
     stream
 }
 
+/// Fechada pelo outro lado; esgotar o tempo de leitura não conta.
 fn ended(mut stream: TcpStream) -> bool {
     let mut buffer = [0; 64];
-    !matches!(stream.read(&mut buffer), Ok(1..))
+    match stream.read(&mut buffer) {
+        Ok(read) => read == 0,
+        Err(error) => !matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut),
+    }
 }
 
 #[test]
@@ -102,7 +111,10 @@ fn connections_over_the_cap_are_closed() {
 
 #[test]
 fn the_ninth_waiting_player_is_turned_away() {
-    let t = Table::new();
+    let t = Table::with(Limits {
+        per_address: 32,
+        ..limits()
+    });
     let mut held = Vec::new();
     for _ in 0..8 {
         held.push(raw(&t, &Identity::temporary()));
@@ -183,4 +195,79 @@ fn random_bytes_never_take_the_master_down() {
     ana.wait_for(Status::Online {
         campaign: t.campaign,
     });
+}
+
+/// Um membro que fala o canal direto.
+fn raw_member(t: &Table, me: &Identity) -> (Sender, Receiver) {
+    let channel = raw(t, me);
+    until("aguardando", || !t.master().waiting().is_empty());
+    t.master().accept(me.id()).unwrap();
+    channel
+}
+
+#[test]
+fn a_member_that_does_not_read_is_not_served_further() {
+    let t = Table::with(Limits {
+        backlog: 1 << 20,
+        ..limits()
+    });
+    let me = Identity::temporary();
+    let (mut tx, mut rx) = raw_member(&t, &me);
+    let mut bytes = b"RIFF\0\0\0\0WEBP".to_vec();
+    bytes.resize(200_000, 7);
+    let image = t
+        .host
+        .lock()
+        .unwrap()
+        .add_image(&bytes, 4096, 4096)
+        .unwrap();
+    let scene = serde_json::from_value(json!({ "image": image })).unwrap();
+    t.run(Command::SetScene { scene });
+    let ask = |body| Frame::Engine(encode(&Envelope::new(t.campaign, body)));
+    for _ in 0..150 {
+        tx.send(&ask(Body::Hello { revision: 0 })).unwrap();
+        tx.send(&ask(Body::WantImage {
+            hash: image.hash.clone(),
+        }))
+        .unwrap();
+    }
+    tx.send(&Frame::Engine(b"lixo".to_vec())).unwrap();
+    // o lixo só encerra quando for lido, e o mestre não lê mais nada enquanto a saída está cheia
+    std::thread::sleep(Duration::from_secs(4));
+    assert!(t.master().connected().contains(&me.id()));
+    // quem volta a ler recebe tudo e o mestre segue de onde parou
+    assert!(closed(&mut rx));
+    until("saiu", || t.master().connected().is_empty());
+}
+
+#[test]
+fn one_address_may_only_knock_a_few_times() {
+    let t = Table::with(Limits {
+        per_address: 2,
+        ..limits()
+    });
+    let _held = (plain(&t), raw(&t, &Identity::temporary()));
+    until("aguardando", || t.master().waiting().len() == 1);
+    assert!(ended(plain(&t)));
+}
+
+#[test]
+fn members_do_not_count_against_their_address() {
+    let t = Table::with(Limits {
+        per_address: 1,
+        ..limits()
+    });
+    let _ana = t.seat("Ana");
+    let _beto = t.seat("Beto");
+    assert_eq!(t.master().connected().len(), 2);
+}
+
+#[test]
+fn a_removed_member_cannot_keep_the_connection() {
+    let t = Table::new();
+    let me = Identity::temporary();
+    let (mut tx, mut rx) = raw_member(&t, &me);
+    t.run(Command::RemoveMember { player: me.id() });
+    assert!(closed(&mut rx));
+    until("conexão encerrada", || tx.send(&Frame::Ping).is_err());
 }

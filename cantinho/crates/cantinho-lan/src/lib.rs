@@ -44,6 +44,10 @@ pub struct Limits {
     pub retry: Duration,
     pub retry_max: Duration,
     pub connections: usize,
+    /// Quantas conexões de um mesmo endereço podem estar chegando ou aguardando.
+    pub per_address: usize,
+    /// Bytes na fila de saída de um membro a partir dos quais o mestre para de atendê-lo.
+    pub backlog: usize,
     pub queue: usize,
 }
 
@@ -57,6 +61,8 @@ impl Default for Limits {
             retry: Duration::from_secs(1),
             retry_max: Duration::from_secs(30),
             connections: 32,
+            per_address: 4,
+            backlog: crate::frame::MAX_FRAME,
             queue: 8,
         }
     }

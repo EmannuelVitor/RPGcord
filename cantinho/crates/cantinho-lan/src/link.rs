@@ -2,7 +2,11 @@
 
 use std::{
     net::{Shutdown, TcpStream},
-    sync::mpsc::{sync_channel, RecvTimeoutError, SyncSender},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        mpsc::{sync_channel, RecvTimeoutError, SyncSender},
+        Arc,
+    },
     thread,
 };
 
@@ -14,6 +18,8 @@ const QUEUE: usize = 1024;
 pub(crate) struct Link {
     frames: SyncSender<Frame>,
     socket: TcpStream,
+    /// Bytes que ainda não saíram.
+    pub queued: Arc<AtomicUsize>,
     /// Distingue esta conexão de outra da mesma pessoa.
     pub serial: u64,
 }
@@ -28,6 +34,8 @@ impl Link {
         let closing = sender.socket()?;
         let (frames, queue) = sync_channel::<Frame>(QUEUE);
         let heartbeat = limits.heartbeat;
+        let queued = Arc::new(AtomicUsize::new(0));
+        let pending = queued.clone();
         thread::spawn(move || {
             loop {
                 let frame = match queue.recv_timeout(heartbeat) {
@@ -37,8 +45,11 @@ impl Link {
                 };
                 if sender.send(&frame).is_err() {
                     let _ = closing.shutdown(Shutdown::Both);
+                    drop(queue);
+                    pending.store(0, Ordering::SeqCst);
                     return;
                 }
+                pending.fetch_sub(size(&frame), Ordering::SeqCst);
             }
             // fechar só a escrita deixa o outro lado ler o que foi enviado
             let _ = closing.shutdown(Shutdown::Write);
@@ -46,12 +57,16 @@ impl Link {
         Ok(Link {
             frames,
             socket,
+            queued,
             serial,
         })
     }
 
     pub fn send(&self, frame: Frame) {
+        let bytes = size(&frame);
+        self.queued.fetch_add(bytes, Ordering::SeqCst);
         if self.frames.try_send(frame).is_err() {
+            self.queued.fetch_sub(bytes, Ordering::SeqCst);
             self.cut();
         }
     }
@@ -59,5 +74,13 @@ impl Link {
     /// Encerra já, sem esperar a fila.
     pub fn cut(&self) {
         let _ = self.socket.shutdown(Shutdown::Both);
+    }
+}
+
+/// Só as mensagens do motor pesam; o resto é de poucos bytes.
+fn size(frame: &Frame) -> usize {
+    match frame {
+        Frame::Engine(bytes) => bytes.len(),
+        _ => 0,
     }
 }

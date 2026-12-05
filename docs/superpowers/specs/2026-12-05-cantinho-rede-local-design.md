@@ -79,6 +79,10 @@ mudar, é preciso um código novo.
 - Só aceita endereços de rede local (privados, de enlace ou o próprio aparelho).
 - Aperto de mão em até 10 s; quem aguarda só pode mandar 4 KiB.
 - Até 32 conexões, das quais 8 aguardando, uma por identidade; a espera expira em 5 minutos **(proposta)**.
+- Um mesmo endereço tem no máximo 4 conexões chegando ou aguardando; membros não contam.
+- Com mais de 16 MiB ainda por enviar a um membro, o mestre para de atendê-lo até a fila baixar.
+- Quem é removido perde a conexão mesmo que continue mandando sinal de vida.
+- Chaves de identidade fracas são recusadas.
 - Quadro inválido encerra aquela conexão, sem afetar as outras. Nenhuma entrada de fora causa `panic`.
 
 ### 3.7 Fronteira

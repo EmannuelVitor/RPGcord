@@ -1,0 +1,359 @@
+use std::{
+    collections::BTreeMap,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+};
+
+use cantinho_core::{
+    command::Command,
+    dice::{RollMode, RollSpec},
+    env::Entropy,
+    error::ErrorCode,
+    id::{Id, PlayerId},
+    sheet::FieldValue,
+};
+use cantinho_host::{Clock, Host, OsEntropy, SystemClock};
+use cantinho_store::{FileStore, MemoryStore, Storage, StoreError};
+use serde_json::json;
+
+/// Armazenamento que sobrevive ao host e pode ser mandado falhar.
+#[derive(Clone, Default)]
+struct Shared {
+    inner: Arc<Mutex<MemoryStore>>,
+    failing: Arc<AtomicBool>,
+}
+
+impl Storage for Shared {
+    fn load(&self, key: &str) -> Result<Option<Vec<u8>>, StoreError> {
+        self.inner.lock().unwrap().load(key)
+    }
+    fn save(&mut self, key: &str, bytes: &[u8]) -> Result<(), StoreError> {
+        if self.failing.load(Ordering::SeqCst) {
+            return Err(StoreError::Io);
+        }
+        self.inner.lock().unwrap().save(key, bytes)
+    }
+    fn remove(&mut self, key: &str) -> Result<(), StoreError> {
+        self.inner.lock().unwrap().remove(key)
+    }
+    fn keys(&self) -> Result<Vec<String>, StoreError> {
+        self.inner.lock().unwrap().keys()
+    }
+}
+
+type TestHost = Host<Shared, SystemClock, OsEntropy>;
+
+const GM: u8 = 1;
+const A: u8 = 2;
+const B: u8 = 3;
+
+fn who(n: u8) -> PlayerId {
+    PlayerId::from_bytes([n; 32])
+}
+
+fn open(n: u8, store: &Shared) -> TestHost {
+    Host::open(who(n), store.clone(), SystemClock, OsEntropy).unwrap()
+}
+
+struct Table {
+    hosts: BTreeMap<PlayerId, TestHost>,
+    stores: BTreeMap<PlayerId, Shared>,
+    offline: Vec<PlayerId>,
+    campaign: Id,
+}
+
+impl Table {
+    fn new() -> Table {
+        let stores: BTreeMap<_, _> = [GM, A, B].map(|n| (who(n), Shared::default())).into();
+        let mut hosts: BTreeMap<_, _> = [GM, A, B]
+            .map(|n| (who(n), open(n, &stores[&who(n)])))
+            .into();
+        let gm = hosts.get_mut(&who(GM)).unwrap();
+        let campaign = gm.create_campaign("Mestre", "Mesa", "").unwrap();
+        for (n, name) in [(A, "Ana"), (B, "Beto")] {
+            let add = Command::AddMember {
+                player: who(n),
+                name: name.into(),
+            };
+            gm.execute(campaign, add).unwrap();
+        }
+        let mut table = Table {
+            hosts,
+            stores,
+            offline: Vec::new(),
+            campaign,
+        };
+        for n in [A, B] {
+            table.host(n).join_campaign(campaign, who(GM)).unwrap();
+            table.connect(n);
+        }
+        table
+    }
+
+    fn host(&mut self, n: u8) -> &mut TestHost {
+        self.hosts.get_mut(&who(n)).unwrap()
+    }
+
+    fn run(&mut self, n: u8, command: Command) -> Id {
+        let campaign = self.campaign;
+        let id = self.host(n).execute(campaign, command).unwrap();
+        self.pump();
+        id
+    }
+
+    fn connect(&mut self, n: u8) {
+        self.offline.retain(|p| *p != who(n));
+        self.host(n).peer_connected(who(GM)).unwrap();
+        self.pump();
+    }
+
+    /// Entrega o que está nas caixas de saída; o que envolve quem está fora do ar se perde.
+    fn pump(&mut self) {
+        loop {
+            let mut queue = Vec::new();
+            for (&from, host) in &mut self.hosts {
+                queue.extend(host.take_outbox().into_iter().map(|o| (from, o)));
+            }
+            if queue.is_empty() {
+                return;
+            }
+            for (from, message) in queue {
+                if !self.offline.contains(&from) && !self.offline.contains(&message.to) {
+                    let to = self.hosts.get_mut(&message.to).unwrap();
+                    // quem ainda não entrou na campanha ignora o que chega dela
+                    let got = to.receive(from, &message.bytes);
+                    assert!(matches!(got, Ok(()) | Err(ErrorCode::NotFound)), "{got:?}");
+                }
+            }
+        }
+    }
+
+    fn create(&mut self, n: u8) -> Id {
+        let id = self.host(n).new_id();
+        self.run(
+            n,
+            Command::CreateCharacter {
+                id,
+                owner: None,
+                name: "p".into(),
+                fields: BTreeMap::new(),
+            },
+        );
+        id
+    }
+}
+
+fn edit(id: Id, field: &str, value: u32) -> Command {
+    Command::UpdateCharacter {
+        id,
+        name: None,
+        fields: BTreeMap::from([(field.to_string(), json!(value))]),
+    }
+}
+
+fn d20() -> Command {
+    Command::Roll {
+        spec: RollSpec {
+            sides: 20,
+            quantity: 1,
+            modifier: 0,
+            mode: RollMode::Sum,
+        },
+    }
+}
+
+#[test]
+fn full_session_gm_and_two_players() {
+    let mut t = Table::new();
+    let campaign = t.campaign;
+    t.run(
+        GM,
+        Command::ApplyPreset {
+            preset: "dnd-5e".into(),
+        },
+    );
+    let ana = t.create(A);
+    t.run(A, d20());
+    let beto = t.create(B);
+    assert_ne!(ana, beto);
+
+    t.offline.push(who(B));
+    t.run(B, edit(beto, "dnd-level", 3));
+    t.run(B, d20());
+    assert_eq!(t.host(B).snapshot(campaign).unwrap().pending.len(), 2);
+    t.run(GM, edit(beto, "dnd-xp", 900));
+    t.connect(B);
+
+    let gm = t.host(GM).snapshot(campaign).unwrap().view.unwrap();
+    assert_eq!(gm.rolls.len(), 2);
+    assert_eq!(
+        gm.characters[&beto].fields["dnd-level"],
+        FieldValue::Number(3.0)
+    );
+    assert_eq!(
+        gm.characters[&beto].fields["dnd-xp"],
+        FieldValue::Number(900.0)
+    );
+    for n in [A, B] {
+        let snapshot = t.host(n).snapshot(campaign).unwrap();
+        let view = snapshot.view.unwrap();
+        assert!(snapshot.pending.is_empty());
+        assert_eq!(
+            (view.revision, &view.characters, &view.rolls),
+            (gm.revision, &gm.characters, &gm.rolls)
+        );
+    }
+}
+
+#[test]
+fn reopen_restores_authority_and_replica() {
+    let dir = std::env::temp_dir().join(format!("cantinho-host-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let open = |n: u8| {
+        let store = FileStore::open(dir.join(n.to_string())).unwrap();
+        Host::open(who(n), store, SystemClock, OsEntropy).unwrap()
+    };
+    let (mut gm, mut a) = (open(GM), open(A));
+    let campaign = gm.create_campaign("Mestre", "Mesa", "").unwrap();
+    gm.execute(
+        campaign,
+        Command::AddMember {
+            player: who(A),
+            name: "Ana".into(),
+        },
+    )
+    .unwrap();
+    a.join_campaign(campaign, who(GM)).unwrap();
+    a.execute(campaign, d20()).unwrap();
+    let before = (gm.snapshot(campaign), a.snapshot(campaign));
+    drop((gm, a));
+    let (gm, a) = (open(GM), open(A));
+    assert_eq!((gm.snapshot(campaign), a.snapshot(campaign)), before);
+    assert!(gm.campaigns()[0].is_gm && !a.campaigns()[0].is_gm);
+    assert_eq!(a.snapshot(campaign).unwrap().pending.len(), 1);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn storage_failure_changes_nothing_and_sends_nothing() {
+    let mut t = Table::new();
+    let campaign = t.campaign;
+    t.host(A).execute(campaign, d20()).unwrap();
+    let from_a = t.host(A).take_outbox().remove(0);
+
+    for n in [GM, A] {
+        t.stores[&who(n)].failing.store(true, Ordering::SeqCst);
+        let before = t.host(n).snapshot(campaign);
+        t.host(n).take_events();
+        assert_eq!(t.host(n).execute(campaign, d20()), Err(ErrorCode::Storage));
+        if n == GM {
+            assert_eq!(
+                t.host(n).receive(who(A), &from_a.bytes),
+                Err(ErrorCode::Storage)
+            );
+        }
+        assert_eq!(t.host(n).snapshot(campaign), before);
+        assert!(t.host(n).take_outbox().is_empty());
+        assert!(t.host(n).take_events().is_empty());
+    }
+}
+
+#[test]
+fn damaged_file_is_reported_and_preserved() {
+    let mut store = Shared::default();
+    let mut gm = open(GM, &store);
+    let broken = gm.create_campaign("Mestre", "Quebrada", "").unwrap();
+    let fine = gm.create_campaign("Mestre", "Inteira", "").unwrap();
+    let bytes = store.load(&broken.to_string()).unwrap().unwrap();
+    let half = &bytes[..bytes.len() / 2];
+    store.save(&broken.to_string(), half).unwrap();
+
+    let mut gm = open(GM, &store);
+    let damaged: Vec<_> = gm.campaigns().into_iter().filter(|c| c.damaged).collect();
+    assert_eq!((damaged.len(), damaged[0].campaign), (1, broken));
+    assert_eq!(gm.execute(broken, d20()), Err(ErrorCode::Storage));
+    assert_eq!(gm.join_campaign(broken, who(A)), Err(ErrorCode::Invalid));
+    assert!(gm.snapshot(broken).is_none());
+    assert!(gm.execute(fine, d20()).is_ok());
+    assert_eq!(store.load(&broken.to_string()).unwrap().unwrap(), half);
+}
+
+#[test]
+fn file_of_another_identity_is_not_adopted() {
+    let store = Shared::default();
+    open(GM, &store)
+        .create_campaign("Mestre", "Mesa", "")
+        .unwrap();
+    assert!(open(A, &store).campaigns()[0].damaged);
+}
+
+#[test]
+fn joining_while_connected_brings_the_table() {
+    let (mut gm, mut a) = (open(GM, &Shared::default()), open(A, &Shared::default()));
+    let campaign = gm.create_campaign("Mestre", "Mesa", "").unwrap();
+    let add = Command::AddMember {
+        player: who(A),
+        name: "Ana".into(),
+    };
+    gm.execute(campaign, add).unwrap();
+    gm.take_outbox(); // chegou antes de A entrar na campanha, e se perdeu
+    a.join_campaign(campaign, who(GM)).unwrap();
+    for message in a.take_outbox() {
+        gm.receive(who(A), &message.bytes).unwrap();
+    }
+    for message in gm.take_outbox() {
+        a.receive(who(GM), &message.bytes).unwrap();
+    }
+    assert!(a.snapshot(campaign).unwrap().view.is_some());
+}
+
+#[test]
+fn removed_player_loses_shared_view() {
+    let mut t = Table::new();
+    let campaign = t.campaign;
+    assert!(t.host(B).snapshot(campaign).unwrap().view.is_some());
+    t.run(GM, Command::RemoveMember { player: who(B) });
+    assert!(t.host(B).snapshot(campaign).unwrap().view.is_none());
+}
+
+#[test]
+fn join_forget_and_unknown_campaigns() {
+    let mut t = Table::new();
+    let campaign = t.campaign;
+    assert_eq!(
+        t.host(A).join_campaign(campaign, who(GM)),
+        Err(ErrorCode::Invalid)
+    );
+    let other = t.host(A).new_id();
+    assert_eq!(
+        t.host(A).join_campaign(other, who(A)),
+        Err(ErrorCode::Invalid)
+    );
+    assert_eq!(t.host(A).execute(other, d20()), Err(ErrorCode::NotFound));
+    t.host(A).forget_campaign(campaign).unwrap();
+    assert!(t.host(A).campaigns().is_empty());
+    assert!(t.stores[&who(A)].keys().unwrap().is_empty());
+    assert_eq!(
+        t.host(A).forget_campaign(campaign),
+        Err(ErrorCode::NotFound)
+    );
+    let message = cantinho_core::protocol::encode(&cantinho_core::protocol::Envelope::new(
+        other,
+        cantinho_core::protocol::Body::Hello { revision: 0 },
+    ));
+    assert_eq!(
+        t.host(A).receive(who(GM), &message),
+        Err(ErrorCode::NotFound)
+    );
+    assert_eq!(t.host(A).receive(who(GM), b"x"), Err(ErrorCode::Protocol));
+}
+
+#[test]
+fn system_clock_and_entropy_work() {
+    assert!(SystemClock.now_ms() > 1_700_000_000_000);
+    let mut buf = [0; 32];
+    OsEntropy.fill(&mut buf);
+    assert_ne!(buf, [0; 32]);
+}

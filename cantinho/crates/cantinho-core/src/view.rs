@@ -1,0 +1,364 @@
+//! O que cada pessoa vê, e as diferenças entre duas visões dela.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    id::{Id, PlayerId},
+    sheet::{shown_fields, Template},
+    state::{Character, Member, Roll, State},
+};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct View {
+    pub campaign: Id,
+    pub name: String,
+    pub description: String,
+    pub gm: PlayerId,
+    pub you: PlayerId,
+    pub revision: u64,
+    pub members: BTreeMap<PlayerId, Member>,
+    pub template: Template,
+    pub characters: BTreeMap<Id, Character>,
+    pub rolls: Vec<Roll>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Delta {
+    pub base: u64,
+    pub revision: u64,
+    pub meta: Option<(String, String)>,
+    pub members: Option<BTreeMap<PlayerId, Member>>,
+    pub template: Option<Template>,
+    pub characters_set: Vec<Character>,
+    pub characters_removed: Vec<Id>,
+    pub rolls_added: Vec<Roll>,
+    pub rolls_removed: Vec<Id>,
+}
+
+/// Quem não é membro não vê nada.
+pub fn view_for(state: &State, who: PlayerId) -> Option<View> {
+    if !state.members.contains_key(&who) {
+        return None;
+    }
+    let characters = state
+        .characters
+        .iter()
+        .map(|(id, character)| {
+            let mut character = character.clone();
+            character.fields = shown_fields(&state.template, &character.fields);
+            (*id, character)
+        })
+        .collect();
+    Some(View {
+        campaign: state.id,
+        name: state.name.clone(),
+        description: state.description.clone(),
+        gm: state.gm,
+        you: who,
+        revision: state.revision,
+        members: state.members.clone(),
+        template: state.template.clone(),
+        characters,
+        rolls: state.rolls.iter().cloned().collect(),
+    })
+}
+
+/// Só o que mudou de `old` para `new`, duas visões da mesma pessoa.
+pub fn diff(old: &View, new: &View) -> Delta {
+    let meta = (old.name != new.name || old.description != new.description)
+        .then(|| (new.name.clone(), new.description.clone()));
+    let old_rolls: BTreeSet<Id> = old.rolls.iter().map(|r| r.id).collect();
+    let new_rolls: BTreeSet<Id> = new.rolls.iter().map(|r| r.id).collect();
+    Delta {
+        base: old.revision,
+        revision: new.revision,
+        meta,
+        members: (old.members != new.members).then(|| new.members.clone()),
+        template: (old.template != new.template).then(|| new.template.clone()),
+        characters_set: new
+            .characters
+            .iter()
+            .filter(|(id, character)| old.characters.get(id) != Some(character))
+            .map(|(_, character)| character.clone())
+            .collect(),
+        characters_removed: old
+            .characters
+            .keys()
+            .filter(|id| !new.characters.contains_key(id))
+            .copied()
+            .collect(),
+        rolls_added: new
+            .rolls
+            .iter()
+            .filter(|r| !old_rolls.contains(&r.id))
+            .cloned()
+            .collect(),
+        rolls_removed: old_rolls.difference(&new_rolls).copied().collect(),
+    }
+}
+
+/// Aplica as diferenças. `None` quando elas partem de outra revisão.
+pub fn patch(view: &View, delta: &Delta) -> Option<View> {
+    if delta.base != view.revision {
+        return None;
+    }
+    let mut next = view.clone();
+    next.revision = delta.revision;
+    if let Some((name, description)) = &delta.meta {
+        next.name = name.clone();
+        next.description = description.clone();
+    }
+    if let Some(members) = &delta.members {
+        next.members = members.clone();
+    }
+    if let Some(template) = &delta.template {
+        next.template = template.clone();
+    }
+    for id in &delta.characters_removed {
+        next.characters.remove(id);
+    }
+    for character in &delta.characters_set {
+        next.characters.insert(character.id, character.clone());
+    }
+    next.rolls.retain(|r| !delta.rolls_removed.contains(&r.id));
+    next.rolls.extend(delta.rolls_added.iter().cloned());
+    Some(next)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::command::tests::*;
+    use crate::command::Command;
+    use crate::error::ErrorCode;
+    use crate::protocol::{encode, Body, Envelope, MAX_MESSAGE_BYTES};
+    use crate::sheet::{json_len, FieldValue, MAX_SHEET_BYTES};
+
+    fn views(s: &State, who_n: u8) -> View {
+        view_for(s, who(who_n)).unwrap()
+    }
+
+    #[test]
+    fn stranger_gets_no_view() {
+        assert!(view_for(&table(), who(STRANGER)).is_none());
+        assert_eq!(views(&table(), A).you, who(A));
+    }
+
+    #[test]
+    fn view_hides_fields_outside_template() {
+        let mut s = run(&table(), A, update(10, &[("legacy-level", json!(2))])).unwrap();
+        let template = json!({"fields":[{"id":"x","category":"skills","label":"X","type":"text"}]});
+        s = run(&s, GM, Command::SetTemplate { template }).unwrap();
+        assert!(views(&s, B).characters[&id(10)].fields.is_empty());
+        assert!(!s.characters[&id(10)].fields.is_empty());
+    }
+
+    fn one_field(kind: &str) -> Command {
+        Command::SetTemplate {
+            template: json!({"fields":[
+                {"id":"x","category":"skills","label":"X","type":kind,"min":0,"max":10}]}),
+        }
+    }
+
+    #[test]
+    fn view_never_shows_a_value_of_another_type() {
+        let mut s = run(&table(), GM, one_field("richtext")).unwrap();
+        s = run(&s, A, update(10, &[("x", json!("a\n".repeat(900)))])).unwrap();
+        let as_text = run(&s, GM, one_field("text")).unwrap();
+        let Some(FieldValue::Text(line)) = views(&as_text, B).characters[&id(10)]
+            .fields
+            .get("x")
+            .cloned()
+        else {
+            panic!("texto esperado")
+        };
+        assert_eq!((line.chars().count(), line.contains('\n')), (500, false));
+        let as_number = run(&s, GM, one_field("number")).unwrap();
+        assert!(views(&as_number, B).characters[&id(10)].fields.is_empty());
+        // o valor antigo continua guardado
+        assert!(!as_number.characters[&id(10)].fields.is_empty());
+    }
+
+    /// Troca de modelos até o personagem 10 ter mais texto visível do que cabe numa ficha.
+    fn oversized() -> State {
+        let fields = |from: u8, to: u8| {
+            let list: Vec<_> = (from..to)
+                .map(|i| json!({"id":format!("r{i}"),"category":"skills","label":"x","type":"richtext"}))
+                .collect();
+            Command::SetTemplate {
+                template: json!({ "fields": list }),
+            }
+        };
+        let mut s = table();
+        let big = json!("a".repeat(20_000));
+        for (from, to) in [(0, 3), (3, 6)] {
+            s = run(&s, GM, fields(from, to)).unwrap();
+            for i in from..to {
+                s = run(&s, A, update(10, &[(&format!("r{i}"), big.clone())])).unwrap();
+            }
+        }
+        run(&s, GM, fields(0, 6)).unwrap()
+    }
+
+    #[test]
+    fn visible_sheet_never_exceeds_the_limit() {
+        let sheet = &views(&oversized(), B).characters[&id(10)].fields;
+        let size = serde_json::to_vec(sheet).unwrap().len();
+        assert!(size <= MAX_SHEET_BYTES, "{size}");
+        assert_eq!(sheet.len(), 3);
+    }
+
+    #[test]
+    fn oversized_sheet_can_still_shrink_but_not_grow() {
+        let s = oversized();
+        let smaller = run(&s, A, update(10, &[("r0", json!("a"))])).unwrap();
+        assert_eq!(
+            smaller.characters[&id(10)].fields["r0"],
+            FieldValue::Text("a".into())
+        );
+        let name_only = update(10, &[]);
+        assert!(run(&s, A, name_only).is_ok());
+        let grown = run(
+            &smaller,
+            A,
+            update(10, &[("r0", json!("a".repeat(20_000)))]),
+        );
+        assert_eq!(grown.unwrap_err(), ErrorCode::Full);
+    }
+
+    #[test]
+    fn largest_possible_view_fits_in_a_message() {
+        let wide = |n: usize| "\u{10348}".repeat(n);
+        let list: Vec<_> = (0..120)
+            .map(|i| json!({"id":format!("{i:03}{}", wide(97)),"category":"skills","label":wide(100),
+                "type":"richtext","placeholder":wide(240),"formula":wide(500),"defaultValue":wide(2000)}))
+            .collect();
+        let mut s = run(
+            &table(),
+            GM,
+            Command::SetTemplate {
+                template: json!({ "fields": list }),
+            },
+        )
+        .unwrap();
+        let mut full = s.characters[&id(10)].clone();
+        full.name = wide(100);
+        full.controllers = (20..36).map(who).collect();
+        for field in &s.template.fields {
+            full.fields
+                .insert(field.id.clone(), FieldValue::Text(wide(130)));
+        }
+        for n in 0..100 {
+            s.characters.insert(
+                id(n),
+                Character {
+                    id: id(n),
+                    ..full.clone()
+                },
+            );
+        }
+        s.description = wide(1000);
+        let mut roll = s.rolls[0].clone();
+        roll.player_name = wide(80);
+        roll.outcome.results = vec![100; 20];
+        s.rolls = (0..200).map(|_| roll.clone()).collect();
+        for n in 20..34 {
+            s.members.insert(
+                who(n),
+                Member {
+                    name: wide(80),
+                    character: Some(id(1)),
+                },
+            );
+        }
+        let view = views(&s, B);
+        // as fichas vão cheias até perto do teto, senão o teste não mede o pior caso
+        assert!(json_len(&view.characters[&id(0)].fields) > MAX_SHEET_BYTES - 1000);
+        let bytes = encode(&Envelope::new(view.campaign, Body::View { view }));
+        assert!(bytes.len() <= MAX_MESSAGE_BYTES, "{}", bytes.len());
+    }
+
+    #[test]
+    fn patch_of_diff_equals_new_for_every_command() {
+        let template = json!({"fields":[{"id":"x","category":"skills","label":"X","type":"text"}]});
+        let steps: Vec<(u8, Command)> = vec![
+            (
+                GM,
+                Command::RenameCampaign {
+                    name: "Nova".into(),
+                    description: "d".into(),
+                },
+            ),
+            (
+                GM,
+                Command::AddMember {
+                    player: who(4),
+                    name: "Caio".into(),
+                },
+            ),
+            (B, create(11, None)),
+            (A, update(10, &[("legacy-level", json!(7))])),
+            (
+                GM,
+                Command::LinkCharacter {
+                    player: who(B),
+                    character: Some(id(10)),
+                },
+            ),
+            (A, d6()),
+            (GM, Command::SetTemplate { template }),
+            (
+                GM,
+                Command::ApplyPreset {
+                    preset: "3det".into(),
+                },
+            ),
+            (GM, Command::DeleteCharacter { id: id(11) }),
+            (GM, Command::RemoveMember { player: who(4) }),
+            (A, Command::Leave),
+        ];
+        let mut s = table();
+        for (author, command) in steps {
+            let next = run(&s, author, command.clone()).unwrap();
+            let (old, new) = (views(&s, B), views(&next, B));
+            assert_eq!(patch(&old, &diff(&old, &new)), Some(new), "{command:?}");
+            s = next;
+        }
+        let next = run(&s, GM, Command::DeleteRoll { id: s.rolls[0].id }).unwrap();
+        let (old, new) = (views(&s, B), views(&next, B));
+        assert_eq!(patch(&old, &diff(&old, &new)), Some(new));
+    }
+
+    #[test]
+    fn patch_keeps_roll_order_when_history_is_full() {
+        let mut s = table();
+        for _ in 0..205 {
+            let next = run(&s, B, d6()).unwrap();
+            let (old, new) = (views(&s, A), views(&next, A));
+            assert_eq!(patch(&old, &diff(&old, &new)), Some(new));
+            s = next;
+        }
+    }
+
+    #[test]
+    fn delta_carries_only_changes() {
+        let s = table();
+        let next = run(&s, A, update(10, &[("legacy-level", json!(7))])).unwrap();
+        let d = diff(&views(&s, B), &views(&next, B));
+        assert!(d.meta.is_none() && d.members.is_none() && d.template.is_none());
+        assert_eq!((d.characters_set.len(), d.rolls_added.len()), (1, 0));
+        assert!(d.characters_removed.is_empty() && d.rolls_removed.is_empty());
+    }
+
+    #[test]
+    fn patch_refuses_wrong_base() {
+        let s = table();
+        let next = run(&s, B, d6()).unwrap();
+        let (old, new) = (views(&s, B), views(&next, B));
+        assert_eq!(patch(&new, &diff(&old, &new)), None);
+    }
+}

@@ -29,10 +29,10 @@ $("simulate").onclick = () => call("simulate");
 $("open").onclick = () => call("open_master", { name: myName("Mestre") });
 $("join").onclick = () => call("join", { name: myName("Jogador"), code: $("invite").value });
 
-// Pela rede as mudanças chegam sozinhas: consulta a cada segundo, sem atropelar quem digita.
+// Pela rede as mudanças chegam sozinhas: consulta várias vezes por segundo, sem atropelar quem digita.
 setInterval(async () => {
   const typing = document.activeElement?.matches("textarea, select, input:not([type=checkbox]):not([readonly])");
   if (!window.networked || typing) return;
   const state = await invoke("state");
   if (JSON.stringify(state) !== window.shown) render(state);
-}, 1000);
+}, 150);

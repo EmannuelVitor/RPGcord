@@ -2,7 +2,11 @@
 //! Nada aqui faz parte do app final.
 #![forbid(unsafe_code)]
 
-use std::collections::VecDeque;
+use std::{
+    collections::VecDeque,
+    io::ErrorKind,
+    path::{Path, PathBuf},
+};
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use cantinho_core::{
@@ -13,10 +17,10 @@ use cantinho_core::{
     protocol::Event,
 };
 use cantinho_host::{Host, OsEntropy, SystemClock};
-use cantinho_store::MemoryStore;
+use cantinho_store::{FileStore, MemoryStore, Storage};
 use serde_json::{json, Map, Value};
 
-type Device = Host<MemoryStore, SystemClock, OsEntropy>;
+type Device = Host<Box<dyn Storage>, SystemClock, OsEntropy>;
 
 const NAMES: [&str; 3] = ["mestre", "ana", "beto"];
 const GM: usize = 0;
@@ -35,6 +39,8 @@ pub struct Lab {
     messages: u64,
     bytes: u64,
     backup: Option<Vec<u8>>,
+    /// Onde a mesa é salva; sem pasta, fica só na memória.
+    dir: Option<PathBuf>,
 }
 
 fn code(error: ErrorCode) -> String {
@@ -48,14 +54,44 @@ fn player(index: usize) -> PlayerId {
     PlayerId::from_bytes([index as u8 + 1; 32])
 }
 
-fn device(index: usize) -> Result<Device, String> {
-    Host::open(
-        player(index),
-        MemoryStore::default(),
-        SystemClock,
-        OsEntropy,
-    )
-    .map_err(code)
+/// Cada aparelho tem a sua pasta.
+fn device(dir: Option<&Path>, index: usize) -> Result<Device, String> {
+    let store: Box<dyn Storage> = match dir {
+        Some(dir) => {
+            Box::new(FileStore::open(dir.join(NAMES[index])).map_err(|_| code(ErrorCode::Storage))?)
+        }
+        None => Box::new(MemoryStore::default()),
+    };
+    Host::open(player(index), store, SystemClock, OsEntropy).map_err(code)
+}
+
+fn wipe(dir: Option<&Path>, index: usize) -> Result<(), String> {
+    match dir.map(|dir| std::fs::remove_dir_all(dir.join(NAMES[index]))) {
+        Some(Err(error)) if error.kind() != ErrorKind::NotFound => Err(code(ErrorCode::Storage)),
+        _ => Ok(()),
+    }
+}
+
+/// Cria a mesa de teste com os dois jogadores.
+fn set_table(actors: &mut [Actor]) -> Result<Id, String> {
+    let gm = &mut actors[GM].device;
+    let campaign = gm
+        .create_campaign("Mestre", "Mesa de teste", "Ambiente de testes")
+        .map_err(code)?;
+    for (index, name) in [(1, "Ana"), (2, "Beto")] {
+        let add = Command::AddMember {
+            player: player(index),
+            name: name.into(),
+        };
+        gm.execute(campaign, add).map_err(code)?;
+    }
+    for actor in actors.iter_mut().skip(1) {
+        actor
+            .device
+            .join_campaign(campaign, player(GM))
+            .map_err(code)?;
+    }
+    Ok(campaign)
 }
 
 fn find(name: &str) -> Result<usize, String> {
@@ -66,26 +102,43 @@ fn find(name: &str) -> Result<usize, String> {
 }
 
 impl Lab {
+    /// Mesa só na memória.
     pub fn new() -> Result<Lab, String> {
+        Lab::start(None)
+    }
+
+    /// Mesa salva em `dir`: reabre a que houver, ou cria uma.
+    pub fn open(dir: impl Into<PathBuf>) -> Result<Lab, String> {
+        Lab::start(Some(dir.into()))
+    }
+
+    /// Apaga a mesa, inclusive do disco, e cria outra.
+    pub fn reset(&mut self) -> Result<(), String> {
+        for index in 0..NAMES.len() {
+            wipe(self.dir.as_deref(), index)?;
+        }
+        *self = Lab::start(self.dir.clone())?;
+        Ok(())
+    }
+
+    pub fn warn(&mut self, line: &str) {
+        self.note_log(line.to_string());
+    }
+
+    fn start(dir: Option<PathBuf>) -> Result<Lab, String> {
         let mut actors = Vec::new();
         for index in 0..NAMES.len() {
             actors.push(Actor {
                 id: player(index),
                 online: true,
-                device: device(index)?,
+                device: device(dir.as_deref(), index)?,
             });
         }
-        let gm = &mut actors[GM].device;
-        let campaign = gm
-            .create_campaign("Mestre", "Mesa de teste", "Ambiente de testes")
-            .map_err(code)?;
-        for (index, name) in [(1, "Ana"), (2, "Beto")] {
-            let add = Command::AddMember {
-                player: player(index),
-                name: name.into(),
-            };
-            gm.execute(campaign, add).map_err(code)?;
-        }
+        let campaign = match actors[GM].device.campaigns().first() {
+            Some(saved) if saved.damaged => return Err(code(ErrorCode::Storage)),
+            Some(saved) => saved.campaign,
+            None => set_table(&mut actors)?,
+        };
         let mut lab = Lab {
             actors,
             campaign,
@@ -93,13 +146,9 @@ impl Lab {
             messages: 0,
             bytes: 0,
             backup: None,
+            dir,
         };
-        for actor in lab.actors.iter_mut().skip(1) {
-            actor
-                .device
-                .join_campaign(campaign, player(GM))
-                .map_err(code)?;
-        }
+        lab.connect();
         lab.pump();
         lab.log.clear();
         Ok(lab)
@@ -181,7 +230,8 @@ impl Lab {
             .backup
             .clone()
             .ok_or_else(|| code(ErrorCode::NotFound))?;
-        let mut fresh = device(GM)?;
+        wipe(self.dir.as_deref(), GM)?;
+        let mut fresh = device(self.dir.as_deref(), GM)?;
         fresh.restore_backup(&bytes, false).map_err(code)?;
         self.actors[GM].device = fresh;
         self.pump();
@@ -417,5 +467,70 @@ mod tests {
         assert_eq!(lab.image("ana", &hash).unwrap(), None);
         lab.set_online("ana", true).unwrap();
         assert!(lab.image("ana", &hash).unwrap().is_some());
+    }
+
+    /// Pasta temporária apagada ao fim do teste.
+    struct Dir(PathBuf);
+    impl Dir {
+        fn new(name: &str) -> Dir {
+            let path =
+                std::env::temp_dir().join(format!("cantinho-lab-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&path);
+            Dir(path)
+        }
+    }
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn journal(lab: &Lab, who: &str) -> Value {
+        view(&lab.state(), who)["journal"].clone()
+    }
+
+    #[test]
+    fn the_table_survives_closing_the_window() {
+        let dir = Dir::new("reabrir");
+        let mut lab = Lab::open(&dir.0).unwrap();
+        lab.execute("mestre", json!({"type":"set_journal","content":"dia 1"}))
+            .unwrap();
+        let image = lab
+            .add_image(&STANDARD.encode(b"RIFF    WEBPmapa"), 8, 8)
+            .unwrap();
+        lab.execute(
+            "mestre",
+            json!({"type":"set_scene","scene":{"image": image}}),
+        )
+        .unwrap();
+        drop(lab);
+        let lab = Lab::open(&dir.0).unwrap();
+        assert_eq!(journal(&lab, "ana"), json!("dia 1"));
+        assert!(lab
+            .image("beto", image["hash"].as_str().unwrap())
+            .unwrap()
+            .is_some());
+        assert_eq!(
+            view(&lab.state(), "mestre")["members"]
+                .as_object()
+                .unwrap()
+                .len(),
+            3
+        );
+    }
+
+    #[test]
+    fn reset_and_new_master_device_also_work_on_disk() {
+        let dir = Dir::new("recomecar");
+        let mut lab = Lab::open(&dir.0).unwrap();
+        lab.execute("mestre", json!({"type":"set_journal","content":"dia 1"}))
+            .unwrap();
+        lab.backup().unwrap();
+        lab.restore_on_new_device().unwrap();
+        assert_eq!(journal(&lab, "ana"), json!("dia 1"));
+        lab.reset().unwrap();
+        assert_eq!(journal(&lab, "ana"), json!(""));
+        drop(lab);
+        assert_eq!(journal(&Lab::open(&dir.0).unwrap(), "mestre"), json!(""));
     }
 }

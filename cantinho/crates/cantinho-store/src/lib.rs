@@ -28,6 +28,22 @@ pub trait Storage: Send {
     fn keys(&self) -> Result<Vec<String>, StoreError>;
 }
 
+/// Para quem escolhe o armazenamento só ao rodar.
+impl Storage for Box<dyn Storage> {
+    fn load(&self, key: &str) -> Result<Option<Vec<u8>>, StoreError> {
+        (**self).load(key)
+    }
+    fn save(&mut self, key: &str, bytes: &[u8]) -> Result<(), StoreError> {
+        (**self).save(key, bytes)
+    }
+    fn remove(&mut self, key: &str) -> Result<(), StoreError> {
+        (**self).remove(key)
+    }
+    fn keys(&self) -> Result<Vec<String>, StoreError> {
+        (**self).keys()
+    }
+}
+
 fn valid(key: &str) -> bool {
     (1..=80).contains(&key.len())
         && key

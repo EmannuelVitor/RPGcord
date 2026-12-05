@@ -58,6 +58,7 @@ export function Home({ state, run, onOpen, onJoin }: Props) {
         {state.campaigns.map((item) => (
           <li key={item.campaign} className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-surface px-4 py-3">
             <span className="min-w-0 flex-1 truncate text-base">{title(item)}</span>
+            {state.net?.campaign === item.campaign && <span className="text-ok">na rede</span>}
             {!item.damaged && <span className="text-ink-faint">{item.is_gm ? "mestre" : "jogador"}</span>}
             {!item.damaged && (
               <Button tone="primary" onClick={() => onOpen(item)}>

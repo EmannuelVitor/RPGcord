@@ -35,6 +35,10 @@
   --color-ink-dim: oklch(0.741 0.036 281.9);
   --color-ink-faint: oklch(0.677 0.04 280.3);
 
+  --text-micro: 0.625rem;
+  --text-meta: 0.6875rem;
+  --text-heading: 0.9375rem;
+
   --radius-control: 0.625rem;
   --radius-card: 0.75rem;
   --radius-window: 0.875rem;

@@ -1,6 +1,6 @@
 # Cantinho do RPG da Yoru: tela do PC
 
-Estado: **aguardando aprovação**. O que está marcado com **(proposta)** foi decidido por quem escreveu e
+Estado: **aprovado**. O que está marcado com **(proposta)** foi decidido por quem escreveu e
 pode ser trocado.
 
 ## 1. Intenção

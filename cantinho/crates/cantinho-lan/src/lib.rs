@@ -1,7 +1,11 @@
 //! O jogo pela rede local: canal cifrado e autenticado sobre o `Host`.
 #![forbid(unsafe_code)]
 
+pub mod channel;
+#[cfg(test)]
+mod channel_tests;
 pub mod code;
+pub mod frame;
 pub mod identity;
 
 use serde::Serialize;

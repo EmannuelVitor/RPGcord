@@ -12,7 +12,9 @@ use crate::{
     error::ErrorCode,
     id::{Id, PlayerId},
     initiative::Initiative,
+    map::Scene,
     note::{Note, MAX_NOTE_SEQ},
+    pieces::{self, Asset, Token, TokenKind, MAX_ASSETS},
     presets::template_from_preset,
     sheet::{clean_value, fitted_fields, json_len, normalize_template, Template, MAX_SHEET_BYTES},
     state::{
@@ -65,6 +67,31 @@ pub enum Command {
         spec: RollSpec,
     },
     DeleteRoll {
+        id: Id,
+    },
+    /// A cena inteira: névoa, luzes, limites e quem está fora.
+    SetScene {
+        scene: Box<Scene>,
+    },
+    SaveToken {
+        token: Box<Token>,
+    },
+    MoveToken {
+        id: Id,
+        x: f64,
+        y: f64,
+    },
+    LockToken {
+        id: Id,
+        locked: bool,
+    },
+    DeleteToken {
+        id: Id,
+    },
+    SaveAsset {
+        asset: Box<Asset>,
+    },
+    DeleteAsset {
         id: Id,
     },
     SetJournal {
@@ -125,6 +152,12 @@ fn remove_member(state: &mut State, player: PlayerId) -> Result<(), ErrorCode> {
     state.members.remove(&player).ok_or(ErrorCode::NotFound)?;
     for character in state.characters.values_mut() {
         character.controllers.remove(&player);
+    }
+    state.scene.excluded.remove(&player);
+    for token in state.tokens.values_mut() {
+        if token.locked_by == Some(player) {
+            token.locked_by = None;
+        }
     }
     state.notes.remove(&player);
     for note in state.notes.values_mut() {
@@ -237,6 +270,9 @@ pub fn apply(
             let character = next.characters.get(id).ok_or(ErrorCode::NotFound)?;
             allow(is_gm || character.owner == author)?;
             next.characters.remove(id);
+            pieces::remove_tokens(&mut next, |token| {
+                token.kind == TokenKind::Hero { character: *id }
+            });
             for member in next.members.values_mut() {
                 if member.character == Some(*id) {
                     member.character = None;
@@ -282,6 +318,25 @@ pub fn apply(
                 .position(|roll| roll.id == *id)
                 .ok_or(ErrorCode::NotFound)?;
             next.rolls.remove(index);
+        }
+        Command::SetScene { scene } => {
+            allow(is_gm)?;
+            next.scene = scene.normalized(&next.members);
+        }
+        Command::SaveToken { token } => pieces::save_token(&mut next, author, token)?,
+        Command::MoveToken { id, x, y } => pieces::move_token(&mut next, author, *id, *x, *y)?,
+        Command::LockToken { id, locked } => pieces::lock_token(&mut next, author, *id, *locked)?,
+        Command::DeleteToken { id } => pieces::delete_token(&mut next, author, *id)?,
+        Command::SaveAsset { asset } => {
+            allow(is_gm)?;
+            if !next.assets.contains_key(&asset.id) && next.assets.len() >= MAX_ASSETS {
+                return Err(ErrorCode::Full);
+            }
+            next.assets.insert(asset.id, asset.normalized());
+        }
+        Command::DeleteAsset { id } => {
+            allow(is_gm)?;
+            next.assets.remove(id).ok_or(ErrorCode::NotFound)?;
         }
         Command::SetJournal { content } => {
             allow(is_gm)?;

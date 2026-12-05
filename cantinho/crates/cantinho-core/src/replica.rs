@@ -275,7 +275,10 @@ impl Replica {
                     t.next.removed_at = at;
                 }
             }
-            Body::Hello { .. } | Body::Command { .. } => return Err(ErrorCode::Protocol),
+            Body::Hello { .. }
+            | Body::Command { .. }
+            | Body::WantImage { .. }
+            | Body::Image { .. } => return Err(ErrorCode::Protocol),
         }
         Ok(t)
     }

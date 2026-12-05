@@ -7,7 +7,9 @@ use serde::{Deserialize, Serialize};
 use crate::{
     id::{Id, PlayerId},
     initiative::Initiative,
+    map::SceneView,
     note::{OwnNote, Sharing},
+    pieces::{visible_assets, visible_tokens, Asset, Token, TokenKind},
     sheet::{shown_fields, Template},
     state::{Character, Member, Roll, State},
 };
@@ -34,6 +36,76 @@ pub struct View {
     /// O que o mestre guarda da minha nota.
     #[serde(default)]
     pub mine: OwnNote,
+    #[serde(default)]
+    pub scene: SceneView,
+    #[serde(default)]
+    pub tokens: BTreeMap<Id, Token>,
+    #[serde(default)]
+    pub assets: BTreeMap<Id, Asset>,
+}
+
+impl View {
+    /// As imagens que esta pessoa precisa ter para desenhar o que vê.
+    pub fn images(&self) -> BTreeSet<&str> {
+        let scene = match &self.scene {
+            SceneView::Here(scene) => scene.image.as_ref(),
+            SceneView::Away => None,
+        };
+        let tokens = self.tokens.values().filter_map(|token| match &token.kind {
+            TokenKind::Monster { image, .. } => image.as_ref(),
+            TokenKind::Hero { .. } => None,
+        });
+        let assets = self
+            .assets
+            .values()
+            .filter_map(|asset| asset.image.as_ref());
+        scene
+            .into_iter()
+            .chain(tokens)
+            .chain(assets)
+            .map(|image| image.hash.as_str())
+            .collect()
+    }
+}
+
+/// O que mudou num conjunto de coisas com ID.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Changes<T> {
+    pub set: Vec<(Id, T)>,
+    pub removed: Vec<Id>,
+}
+
+impl<T> Default for Changes<T> {
+    fn default() -> Self {
+        Changes {
+            set: Vec::new(),
+            removed: Vec::new(),
+        }
+    }
+}
+
+impl<T: Clone + PartialEq> Changes<T> {
+    pub fn between(old: &BTreeMap<Id, T>, new: &BTreeMap<Id, T>) -> Changes<T> {
+        Changes {
+            set: new
+                .iter()
+                .filter(|(id, value)| old.get(id) != Some(value))
+                .map(|(id, value)| (*id, value.clone()))
+                .collect(),
+            removed: old
+                .keys()
+                .filter(|id| !new.contains_key(id))
+                .copied()
+                .collect(),
+        }
+    }
+
+    pub fn apply(&self, target: &mut BTreeMap<Id, T>) {
+        for id in &self.removed {
+            target.remove(id);
+        }
+        target.extend(self.set.iter().cloned());
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -43,8 +115,7 @@ pub struct Delta {
     pub meta: Option<(String, String)>,
     pub members: Option<BTreeMap<PlayerId, Member>>,
     pub template: Option<Template>,
-    pub characters_set: Vec<Character>,
-    pub characters_removed: Vec<Id>,
+    pub characters: Changes<Character>,
     pub rolls_added: Vec<Roll>,
     pub rolls_removed: Vec<Id>,
     #[serde(default)]
@@ -56,6 +127,12 @@ pub struct Delta {
     /// Vai sempre, com o valor atual.
     #[serde(default)]
     pub mine: OwnNote,
+    #[serde(default)]
+    pub scene: Option<SceneView>,
+    #[serde(default)]
+    pub tokens: Changes<Token>,
+    #[serde(default)]
+    pub assets: Changes<Asset>,
 }
 
 /// Quem não é membro não vê nada.
@@ -91,7 +168,14 @@ pub fn view_for(state: &State, who: PlayerId) -> Option<View> {
                 with: note.with.clone(),
             }),
         },
-        initiative: state.initiative.clone(),
+        initiative: visible_initiative(state, who),
+        tokens: visible_tokens(state, who),
+        assets: visible_assets(state, who),
+        scene: if who != state.gm && state.scene.excluded.contains(&who) {
+            SceneView::Away
+        } else {
+            SceneView::Here(Box::new(state.scene.clone()))
+        },
         notes: state
             .notes
             .iter()
@@ -101,6 +185,21 @@ pub fn view_for(state: &State, who: PlayerId) -> Option<View> {
             .map(|(&author, note)| (author, note.content.clone()))
             .collect(),
     })
+}
+
+/// Para jogadores, sem as entradas ligadas a pinos ocultos: o nome já entregaria a surpresa.
+fn visible_initiative(state: &State, who: PlayerId) -> Initiative {
+    let mut initiative = state.initiative.clone();
+    if who != state.gm {
+        initiative.entries.retain(|entry| {
+            let token = entry.token.and_then(|id| state.tokens.get(&id));
+            token.is_none_or(|token| !token.hidden)
+        });
+        initiative.active = initiative
+            .active
+            .filter(|id| initiative.entries.iter().any(|e| e.id == *id));
+    }
+    initiative
 }
 
 /// Só o que mudou de `old` para `new`, duas visões da mesma pessoa.
@@ -115,18 +214,7 @@ pub fn diff(old: &View, new: &View) -> Delta {
         meta,
         members: (old.members != new.members).then(|| new.members.clone()),
         template: (old.template != new.template).then(|| new.template.clone()),
-        characters_set: new
-            .characters
-            .iter()
-            .filter(|(id, character)| old.characters.get(id) != Some(character))
-            .map(|(_, character)| character.clone())
-            .collect(),
-        characters_removed: old
-            .characters
-            .keys()
-            .filter(|id| !new.characters.contains_key(id))
-            .copied()
-            .collect(),
+        characters: Changes::between(&old.characters, &new.characters),
         rolls_added: new
             .rolls
             .iter()
@@ -138,6 +226,9 @@ pub fn diff(old: &View, new: &View) -> Delta {
         mine: new.mine.clone(),
         initiative: (old.initiative != new.initiative).then(|| new.initiative.clone()),
         notes: (old.notes != new.notes).then(|| new.notes.clone()),
+        scene: (old.scene != new.scene).then(|| new.scene.clone()),
+        tokens: Changes::between(&old.tokens, &new.tokens),
+        assets: Changes::between(&old.assets, &new.assets),
     }
 }
 
@@ -159,6 +250,11 @@ pub fn patch(view: &View, delta: &Delta) -> Option<View> {
         next.template = template.clone();
     }
     next.mine = delta.mine.clone();
+    delta.tokens.apply(&mut next.tokens);
+    delta.assets.apply(&mut next.assets);
+    if let Some(scene) = &delta.scene {
+        next.scene = scene.clone();
+    }
     if let Some(journal) = &delta.journal {
         next.journal = journal.clone();
     }
@@ -168,12 +264,7 @@ pub fn patch(view: &View, delta: &Delta) -> Option<View> {
     if let Some(notes) = &delta.notes {
         next.notes = notes.clone();
     }
-    for id in &delta.characters_removed {
-        next.characters.remove(id);
-    }
-    for character in &delta.characters_set {
-        next.characters.insert(character.id, character.clone());
-    }
+    delta.characters.apply(&mut next.characters);
     next.rolls.retain(|r| !delta.rolls_removed.contains(&r.id));
     next.rolls.extend(delta.rolls_added.iter().cloned());
     Some(next)
@@ -344,6 +435,75 @@ mod tests {
                 },
             );
         }
+        for n in 0..100 {
+            let detail = |i: u8| crate::bestiary::Detail {
+                id: i.to_string(),
+                label: wide(80),
+                value: wide(400),
+            };
+            let token = Token {
+                id: id(n),
+                x: 1.0,
+                y: 1.0,
+                color: wide(7),
+                hidden: false,
+                locked_by: Some(who(B)),
+                vision: Some(45.0),
+                kind: crate::pieces::TokenKind::Monster {
+                    name: wide(100),
+                    image: None,
+                    revealed: (0..7).map(|i| format!("attribute:{i}")).collect(),
+                    sheet: crate::bestiary::MonsterSheet {
+                        attributes: (0..7).map(detail).collect(),
+                        ..Default::default()
+                    },
+                },
+            };
+            s.tokens.insert(id(n), token);
+        }
+        let image = crate::map::ImageRef {
+            hash: "a".repeat(64),
+            width: 4096,
+            height: 4096,
+        };
+        for n in 0..100 {
+            let asset = Asset {
+                id: id(n),
+                name: wide(100),
+                image: Some(image.clone()),
+                kind: Default::default(),
+                x: 99.123456789,
+                y: 99.123456789,
+                width: 59.123456789,
+                rotation: -179.123456789,
+                layer: 20,
+                hidden: false,
+                fog_affected: true,
+                locked: true,
+            };
+            s.assets.insert(id(n), asset);
+        }
+        s.scene.image = Some(image);
+        s.scene.revealed = (0..240)
+            .map(|_| crate::map::Area {
+                x: 99.123456789,
+                y: 99.123456789,
+                radius: 99.123456789,
+            })
+            .collect();
+        s.scene.lights = (0..40)
+            .map(|n| crate::map::Light {
+                id: id(n),
+                name: wide(80),
+                x: 99.123456789,
+                y: 99.123456789,
+                bright: 44.123456789,
+                dim: 44.123456789,
+                intensity: 0.123456789,
+                color: "#ffd27a".into(),
+                enabled: true,
+            })
+            .collect();
         let view = views(&s, B);
         // as fichas vão cheias até perto do teto, senão o teste não mede o pior caso
         assert!(json_len(&view.characters[&id(0)].fields) > MAX_SHEET_BYTES - 1000);
@@ -419,8 +579,8 @@ mod tests {
         let next = run(&s, A, update(10, &[("legacy-level", json!(7))])).unwrap();
         let d = diff(&views(&s, B), &views(&next, B));
         assert!(d.meta.is_none() && d.members.is_none() && d.template.is_none());
-        assert_eq!((d.characters_set.len(), d.rolls_added.len()), (1, 0));
-        assert!(d.characters_removed.is_empty() && d.rolls_removed.is_empty());
+        assert_eq!((d.characters.set.len(), d.rolls_added.len()), (1, 0));
+        assert!(d.characters.removed.is_empty() && d.rolls_removed.is_empty());
     }
 
     #[test]

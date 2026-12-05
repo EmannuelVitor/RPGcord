@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     id::Id,
-    text::{clean_line, clean_text},
+    text::{clean_line, clean_text, hex_color},
 };
 
 pub const MAX_CREATURES: usize = 200;
@@ -97,6 +97,63 @@ fn details(list: &[Detail]) -> Vec<Detail> {
         .collect()
 }
 
+impl MonsterSheet {
+    pub fn normalized(&self) -> MonsterSheet {
+        let max_hp = self.max_hp.clamp(1, MAX_HEALTH);
+        MonsterSheet {
+            level: self.level.clamp(0, 999),
+            hp: self.hp.clamp(0, max_hp),
+            max_hp,
+            attributes: details(&self.attributes),
+            weaknesses: details(&self.weaknesses),
+            abilities: details(&self.abilities),
+        }
+    }
+
+    fn lists(&self) -> [(&'static str, &Vec<Detail>); 3] {
+        [
+            ("attribute", &self.attributes),
+            ("weakness", &self.weaknesses),
+            ("ability", &self.abilities),
+        ]
+    }
+
+    /// Tudo o que pode ser revelado.
+    pub fn keys(&self) -> BTreeSet<String> {
+        let details = self
+            .lists()
+            .into_iter()
+            .flat_map(|(list, items)| items.iter().map(move |d| format!("{list}:{}", d.id)));
+        details
+            .chain(["level".to_string(), "health".to_string()])
+            .collect()
+    }
+
+    /// O que os jogadores recebem: o oculto vai zerado ou nem vai.
+    pub fn public(&self, revealed: &BTreeSet<String>) -> MonsterSheet {
+        let shown = |list: &str, items: &[Detail]| {
+            items
+                .iter()
+                .filter(|d| revealed.contains(&format!("{list}:{}", d.id)))
+                .cloned()
+                .collect()
+        };
+        let health = revealed.contains("health");
+        MonsterSheet {
+            level: if revealed.contains("level") {
+                self.level
+            } else {
+                0
+            },
+            hp: if health { self.hp } else { 0 },
+            max_hp: if health { self.max_hp } else { 1 },
+            attributes: shown("attribute", &self.attributes),
+            weaknesses: shown("weakness", &self.weaknesses),
+            abilities: shown("ability", &self.abilities),
+        }
+    }
+}
+
 impl Creature {
     pub fn normalized(&self) -> Creature {
         let name = or_default(clean_line(&self.name, 100), "Criatura sem nome");
@@ -106,28 +163,12 @@ impl Creature {
             .filter_map(|word| word.chars().next())
             .collect::<String>()
             .to_uppercase();
-        let hex = self
-            .color
-            .strip_prefix('#')
-            .is_some_and(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()));
-        let max_hp = self.sheet.max_hp.clamp(1, MAX_HEALTH);
         Creature {
             id: self.id,
             initials,
             name,
-            color: if hex {
-                self.color.clone()
-            } else {
-                "#b75252".into()
-            },
-            sheet: MonsterSheet {
-                level: self.sheet.level.clamp(0, 999),
-                hp: self.sheet.hp.clamp(0, max_hp),
-                max_hp,
-                attributes: details(&self.sheet.attributes),
-                weaknesses: details(&self.sheet.weaknesses),
-                abilities: details(&self.sheet.abilities),
-            },
+            color: hex_color(&self.color, "#b75252"),
+            sheet: self.sheet.normalized(),
         }
     }
 }

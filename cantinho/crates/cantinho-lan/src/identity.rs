@@ -3,7 +3,7 @@
 use std::{fs, io::ErrorKind, io::Write, path::Path};
 
 use cantinho_core::id::PlayerId;
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
 
 use crate::LanError;
@@ -58,7 +58,8 @@ impl Identity {
 
 pub fn verify(id: PlayerId, message: &[u8], signature: &[u8; 64]) -> bool {
     VerifyingKey::from_bytes(id.as_bytes()).is_ok_and(|key| {
-        key.verify(message, &Signature::from_bytes(signature))
+        // a estrita recusa chaves fracas, para as quais há assinaturas sem chave privada
+        key.verify_strict(message, &Signature::from_bytes(signature))
             .is_ok()
     })
 }
@@ -110,6 +111,16 @@ mod tests {
         assert!(!verify(b.id(), b"oi", &signature));
         assert!(!verify(a.id(), b"ai", &signature));
         assert!(!verify(PlayerId::from_bytes([0xff; 32]), b"oi", &signature));
+    }
+
+    /// Com a chave "ponto identidade", uma assinatura fixa valeria para qualquer mensagem.
+    #[test]
+    fn weak_keys_are_refused() {
+        let mut weak = [0; 32];
+        weak[0] = 1;
+        let mut signature = [0; 64];
+        signature[0] = 1;
+        assert!(!verify(PlayerId::from_bytes(weak), b"oi", &signature));
     }
 
     #[test]

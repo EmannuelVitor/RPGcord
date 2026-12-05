@@ -2,6 +2,8 @@
 //! Nada aqui faz parte do app final.
 #![forbid(unsafe_code)]
 
+pub mod net;
+
 use std::{
     collections::VecDeque,
     io::ErrorKind,
@@ -16,7 +18,7 @@ use cantinho_core::{
     presets::presets,
     protocol::Event,
 };
-use cantinho_host::{Host, OsEntropy, SystemClock};
+use cantinho_host::{Clock, Host, OsEntropy, SystemClock};
 use cantinho_store::{FileStore, MemoryStore, Storage};
 use serde_json::{json, Map, Value};
 
@@ -101,6 +103,56 @@ fn find(name: &str) -> Result<usize, String> {
         .ok_or_else(|| code(ErrorCode::NotFound))
 }
 
+/// `"id": "new"` vira um ID novo.
+fn parse_command(mut command: Value, fresh: Id) -> Result<Command, String> {
+    if command.get("id").and_then(Value::as_str) == Some("new") {
+        command["id"] = json!(fresh);
+    }
+    serde_json::from_value(command).map_err(|_| code(ErrorCode::Invalid))
+}
+
+/// O que vale uma linha no registro.
+fn event_line(event: &Event) -> Option<String> {
+    match event {
+        Event::CommandDone {
+            error: Some(error), ..
+        } => Some(format!("comando recusado ({})", code(*error))),
+        Event::Removed { .. } => Some("removido da mesa".into()),
+        Event::CommandDone { .. } | Event::Changed { .. } => None,
+    }
+}
+
+fn push_line(log: &mut VecDeque<String>, line: String) {
+    log.push_back(line);
+    while log.len() > LOG_LINES {
+        log.pop_front();
+    }
+}
+
+fn image_url(bytes: &[u8]) -> String {
+    format!("data:image/webp;base64,{}", STANDARD.encode(bytes))
+}
+
+fn add_image<S: Storage, C: Clock, E: cantinho_core::env::Entropy>(
+    host: &mut Host<S, C, E>,
+    data: &str,
+    width: u16,
+    height: u16,
+) -> Result<Value, String> {
+    let bytes = STANDARD
+        .decode(data)
+        .map_err(|_| code(ErrorCode::Invalid))?;
+    let image = host.add_image(&bytes, width, height).map_err(code)?;
+    Ok(json!(image))
+}
+
+fn presets_json() -> Vec<Value> {
+    presets()
+        .iter()
+        .map(|p| json!({"id": p.id, "name": p.name}))
+        .collect()
+}
+
 impl Lab {
     /// Mesa só na memória.
     pub fn new() -> Result<Lab, String> {
@@ -155,13 +207,10 @@ impl Lab {
     }
 
     /// Um comando em JSON, como as telas vão mandar. `"id": "new"` vira um ID novo.
-    pub fn execute(&mut self, who: &str, mut command: Value) -> Result<(), String> {
+    pub fn execute(&mut self, who: &str, command: Value) -> Result<(), String> {
         let index = find(who)?;
-        if command.get("id").and_then(Value::as_str) == Some("new") {
-            command["id"] = json!(self.actors[index].device.new_id());
-        }
-        let command: Command =
-            serde_json::from_value(command).map_err(|_| code(ErrorCode::Invalid))?;
+        let fresh = self.actors[index].device.new_id();
+        let command = parse_command(command, fresh)?;
         let result = self.actors[index].device.execute(self.campaign, command);
         self.pump();
         result.map(|_| ()).map_err(code)
@@ -198,20 +247,13 @@ impl Lab {
 
     /// Uma imagem já em WebP, em base64, para o mestre usar no mapa.
     pub fn add_image(&mut self, data: &str, width: u16, height: u16) -> Result<Value, String> {
-        let bytes = STANDARD
-            .decode(data)
-            .map_err(|_| code(ErrorCode::Invalid))?;
-        let image = self.actors[GM]
-            .device
-            .add_image(&bytes, width, height)
-            .map_err(code)?;
-        Ok(json!(image))
+        add_image(&mut self.actors[GM].device, data, width, height)
     }
 
     /// A imagem como o aparelho desta pessoa a tem, se já a recebeu.
     pub fn image(&self, who: &str, hash: &str) -> Result<Option<String>, String> {
         let bytes = self.actors[find(who)?].device.image(hash);
-        Ok(bytes.map(|bytes| format!("data:image/webp;base64,{}", STANDARD.encode(bytes))))
+        Ok(bytes.map(|bytes| image_url(&bytes)))
     }
 
     pub fn backup(&mut self) -> Result<(), String> {
@@ -255,13 +297,16 @@ impl Lab {
                 (name.to_string(), value)
             })
             .collect();
-        let presets: Vec<Value> = presets()
+        let people: Map<String, Value> = NAMES
             .iter()
-            .map(|p| json!({"id": p.id, "name": p.name}))
+            .zip(["Mestre", "Ana", "Beto"])
+            .zip(&self.actors)
+            .map(|((key, label), actor)| (key.to_string(), json!({"id": actor.id, "label": label})))
             .collect();
         json!({
             "actors": actors,
-            "presets": presets,
+            "people": people,
+            "presets": presets_json(),
             "log": self.log,
             "traffic": {"messages": self.messages, "bytes": self.bytes},
             "has_backup": self.backup.is_some(),
@@ -313,15 +358,13 @@ impl Lab {
     fn collect_events(&mut self) {
         let mut lines = Vec::new();
         for (name, actor) in NAMES.iter().zip(&mut self.actors) {
-            for event in actor.device.take_events() {
-                match event {
-                    Event::CommandDone {
-                        error: Some(error), ..
-                    } => lines.push(format!("{name}: comando recusado ({})", code(error))),
-                    Event::Removed { .. } => lines.push(format!("{name}: removido da mesa")),
-                    Event::CommandDone { .. } | Event::Changed { .. } => {}
-                }
-            }
+            let events = actor.device.take_events();
+            lines.extend(
+                events
+                    .iter()
+                    .filter_map(event_line)
+                    .map(|line| format!("{name}: {line}")),
+            );
         }
         for line in lines {
             self.note_log(line);
@@ -329,10 +372,7 @@ impl Lab {
     }
 
     fn note_log(&mut self, line: String) {
-        self.log.push_back(line);
-        while self.log.len() > LOG_LINES {
-            self.log.pop_front();
-        }
+        push_line(&mut self.log, line);
     }
 }
 

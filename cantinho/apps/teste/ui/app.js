@@ -1,5 +1,6 @@
 "use strict";
-const NAMES = { mestre: "Mestre", ana: "Ana", beto: "Beto" };
+// quem está na mesa, pela chave da tela; vem do estado
+let NAMES = {};
 const invoke = (name, args) => window.__TAURI__.core.invoke(name, args);
 const $ = (id) => document.getElementById(id);
 const openSheets = new Set();
@@ -97,12 +98,14 @@ function initiativeSection(who, view, gm) {
       button("Limpar", () => set([])))];
 }
 
+const others = (who) => Object.keys(NAMES).filter((key) => key !== who);
+
 function noteSection(who, snapshot, view) {
   const note = snapshot.note;
   const content = el("textarea", { value: note.content });
   const gmBox = el("input", { type: "checkbox", checked: note.with_gm });
-  const others = Object.keys(NAMES).filter((n) => n !== who && (who === "mestre" || n !== "mestre"));
-  const boxes = others.map((n) => [n, el("input", { type: "checkbox", checked: note.with.includes(window.ids[n]) })]);
+  // o mestre tem a sua própria caixa
+  const boxes = others(who).filter((n) => n !== "mestre").map((n) => [n, el("input", { type: "checkbox", checked: note.with.includes(window.ids[n]) })]);
   const save = () => call("save_note", { who, content: content.value, with_gm: gmBox.checked, people: boxes.filter(([, b]) => b.checked).map(([n]) => n) });
   const received = Object.entries(view?.notes ?? {}).map(([id, text]) => el("div", {}, `${view.members[id]?.name ?? "alguém"} compartilhou: ${text}`));
   return [el("h3", {}, "Minha nota"), content,
@@ -117,11 +120,11 @@ function gmSection(who, view, secrets, presets) {
   const creature = el("input", { placeholder: "Criatura" });
   const npc = el("input", { placeholder: "NPC" });
   const members = Object.values(view.members).map((m) => m.name);
-  const player = (name, label) => members.includes(label)
-    ? button("Remover " + label, () => run(who, { type: "remove_member", player: window.ids[name] }))
-    : button("Readicionar " + label, () => run(who, { type: "add_member", player: window.ids[name], name: label }));
+  const player = (key) => members.includes(NAMES[key])
+    ? button("Remover " + NAMES[key], () => run(who, { type: "remove_member", player: window.ids[key] }))
+    : button("Readicionar " + NAMES[key], () => run(who, { type: "add_member", player: window.ids[key], name: NAMES[key] }));
   return [el("h3", {}, "Mesa"), row(preset, button("Aplicar modelo", () => run(who, { type: "apply_preset", preset: preset.value }))),
-    row(player("ana", "Ana"), player("beto", "Beto")),
+    row(...others(who).map(player)),
     el("h3", {}, "Diário"), journal, button("Salvar diário", () => run(who, { type: "set_journal", content: journal.value })),
     el("h3", {}, "Segredos do mestre"),
     row(creature, button("Criar criatura", () => run(who, { type: "save_creature", creature: { id: newId(), name: creature.value } }))),
@@ -136,7 +139,7 @@ function actor(who, data, presets) {
   const view = snapshot?.view;
   const online = el("input", { type: "checkbox", checked: data.online, onchange: (e) => call("set_online", { who, online: e.target.checked }) });
   const box = el("article", { className: "actor" + (data.online ? "" : " off") },
-    el("h2", {}, NAMES[who]), row(el("label", {}, online, " na rede")));
+    el("h2", {}, NAMES[who] ?? "Eu"), !window.networked && row(el("label", {}, online, " na rede")));
   if (snapshot?.pending.length) box.append(el("p", { className: "pending" }, `${snapshot.pending.length} comando(s) aguardando o mestre: ${snapshot.pending.map((p) => p.command.type).join(", ")}`));
   if (!view) {
     box.append(el("p", { className: "muted" }, "Sem a visão da mesa."));
@@ -155,8 +158,13 @@ function actor(who, data, presets) {
 }
 
 function render(state) {
-  window.ids = Object.fromEntries(Object.entries(state.actors).map(([n, a]) => [n, a.id]));
-  $("table").replaceChildren(...Object.keys(NAMES).map((who) => actor(who, state.actors[who], state.presets)));
+  window.shown = JSON.stringify(state);
+  window.networked = Boolean(state.net);
+  NAMES = Object.fromEntries(Object.entries(state.people).map(([key, p]) => [key, p.label]));
+  window.ids = Object.fromEntries(Object.entries(state.people).map(([key, p]) => [key, p.id]));
+  for (const id of ["backup", "restore", "reset", "traffic"]) $(id).hidden = window.networked;
+  $("net").replaceChildren(...netSection(state.net));
+  $("table").replaceChildren(...Object.entries(state.actors).map(([who, data]) => actor(who, data, state.presets)));
   $("log").textContent = state.log.join("\n") || "(nada ainda)";
   $("traffic").textContent = `${state.traffic.messages} mensagens, ${(state.traffic.bytes / 1024).toFixed(1)} KB`;
   $("restore").disabled = !state.has_backup;

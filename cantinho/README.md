@@ -6,6 +6,7 @@ Backend em Rust. Desenho em `docs/superpowers/specs/2026-11-30-cantinho-nucleo-d
 |---|---|
 | `cantinho-core` | Regras, permissões, visão de cada pessoa, protocolo, autoridade (mestre) e réplica (jogador). Sem disco, rede, relógio ou sorteio próprios |
 | `cantinho-store` | Gravação atômica por chave |
+| `cantinho-lan` | Jogo pela rede local: identidade, código de entrada, canal Noise, aceitação e reconexão |
 | `cantinho-host` | A única porta das interfaces: grava antes de adotar o estado e de enviar |
 
 ## Verificação
@@ -55,3 +56,10 @@ visão dele e confere o conteúdo pelo SHA-256; `image(hash)` devolve os bytes.
 
 Limites conhecidos: a cópia de segurança **não leva as imagens**; apagar uma campanha não apaga as
 imagens guardadas; um pedido perdido só é repetido ao reconectar.
+
+## Rede local
+
+`Master::open` devolve um código; `Player::join` entra com ele e aguarda o mestre aceitar. Quem usa age no
+`Host` compartilhado e chama `flush`. Só aceita endereços de rede local; a chave de cada aparelho fica em
+um arquivo **sem cifra**. Testado no próprio computador; **entre dois PCs ainda não foi validado**, e a
+branch ainda não passou por revisão independente de segurança.

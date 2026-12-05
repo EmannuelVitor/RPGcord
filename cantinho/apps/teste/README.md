@@ -15,6 +15,16 @@ Uma janela com três pessoas (mestre, Ana e Beto) no mesmo processo, ligadas por
 A mesa é salva em `%APPDATA%app.yoru.cantinho.teste` e volta ao reabrir (todos voltam na rede; a cópia
 de segurança feita pelo botão não é guardada). **Recomeçar** apaga a mesa salva.
 
+## Jogar pela rede
+
+1. No PC do mestre: escreva um nome, clique em **Abrir mesa na rede** e copie o código.
+2. No outro PC (ou em outra janela do app): escreva um nome, cole o código e **Entrar com código**.
+3. O mestre confere o número e clica em **Aceitar**.
+
+Os dois PCs precisam estar na mesma rede. Na primeira vez, o Windows pode perguntar se o app pode
+receber conexões: sem permitir em redes privadas, outro PC não alcança o mestre. Se o endereço do mestre
+mudar, é preciso um código novo. Testado com duas janelas no mesmo PC; **entre dois PCs ainda não**.
+
 ## Abrir (Windows)
 
 Na raiz do repositório:
@@ -33,4 +43,4 @@ A primeira compilação baixa e compila o Tauri e leva alguns minutos. É precis
 | A janela Tauri | `src-tauri/` (workspace próprio, fora do `cargo test` do núcleo) |
 | A tela | `ui/` (HTML e JavaScript simples, sem etapa de build) |
 
-Android e jogo em rede de verdade não são testados aqui.
+Android não é testado aqui.

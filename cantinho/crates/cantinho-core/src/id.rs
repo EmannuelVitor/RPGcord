@@ -49,6 +49,10 @@ impl std::fmt::Display for Id {
 pub struct PlayerId([u8; 32]);
 
 impl PlayerId {
+    pub fn as_bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
+
     pub fn from_bytes(bytes: [u8; 32]) -> PlayerId {
         PlayerId(bytes)
     }

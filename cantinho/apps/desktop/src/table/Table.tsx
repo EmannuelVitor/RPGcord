@@ -5,6 +5,8 @@ import { DicePanel } from "../game/DicePanel";
 import { InitiativePanel } from "../game/InitiativePanel";
 import { SheetPanel } from "../game/SheetPanel";
 import type { AppState, CampaignItem, Light } from "../core/types";
+import { JournalPanel } from "../prep/JournalPanel";
+import { NotesPanel } from "../prep/NotesPanel";
 import { Board } from "../map/Board";
 import { isGm, sceneOf } from "../map/pieces";
 import { ScenePanel } from "../map/ScenePanel";
@@ -14,18 +16,15 @@ import { TablePanel } from "./TablePanel";
 
 type Props = { state: AppState; item: CampaignItem; run: Run; onBack: () => void };
 
-const GAME = [
+const ALL = [
   ["ficha", ScrollText],
   ["dados", Dices],
   ["iniciativa", Swords],
+  ["diario", BookOpen],
+  ["notas", NotebookPen],
 ] as const;
 
-const LATER = [
-  [BookOpen, "Diário"],
-  [NotebookPen, "Notas"],
-] as const;
-
-const TITLE = { mesa: "Mesa", cena: "Cena", ficha: "Ficha", dados: "Dados", iniciativa: "Iniciativa" };
+const TITLE = { mesa: "Mesa", cena: "Cena", ficha: "Ficha", dados: "Dados", iniciativa: "Iniciativa", diario: "Diário", notas: "Notas" };
 
 const WIDTH = { start: 340, min: 280, max: 560 };
 
@@ -65,15 +64,12 @@ export function Table({ state, item, run, onBack }: Props) {
 
   return (
     <div className="flex h-screen">
-      <nav className="flex w-20 shrink-0 flex-col items-center gap-1 border-r border-line bg-surface py-3">
+      <nav className="flex w-20 shrink-0 flex-col items-center gap-1 border-r border-line bg-surface py-3 overflow-y-auto">
         <Tab icon={<ArrowLeft size={20} />} label="Início" onClick={onBack} />
         <Tab icon={<Users size={20} />} label="Mesa" active={panel === "mesa"} badge={requests} onClick={() => toggle("mesa")} />
         {scene && <Tab icon={<MapIcon size={20} />} label="Cena" active={panel === "cena"} onClick={() => toggle("cena")} />}
-        {GAME.map(([key, Icon]) => (
+        {ALL.map(([key, Icon]) => (
           <Tab key={key} icon={<Icon size={20} />} label={TITLE[key]} active={panel === key} disabled={!view} onClick={() => toggle(key)} />
-        ))}
-        {LATER.map(([Icon, label]) => (
-          <Tab key={label} icon={<Icon size={20} />} label={label} disabled />
         ))}
       </nav>
       <main className="flex min-w-0 flex-1 flex-col">
@@ -113,6 +109,10 @@ export function Table({ state, item, run, onBack }: Props) {
               <DicePanel view={view} pending={pending} run={run} />
             ) : panel === "iniciativa" && view ? (
               <InitiativePanel view={view} run={run} />
+            ) : panel === "diario" && view ? (
+              <JournalPanel view={view} run={run} />
+            ) : panel === "notas" && view ? (
+              <NotesPanel view={view} snapshot={state.snapshot!} run={run} />
             ) : (
               <TablePanel state={state} item={item} run={run} />
             )}
@@ -130,7 +130,7 @@ function Tab({ icon, label, active, badge, disabled, onClick }: TabProps) {
     <button
       type="button"
       disabled={disabled}
-      title={disabled ? "Ainda não disponível" : undefined}
+      title={disabled ? "A mesa ainda não chegou" : undefined}
       onClick={onClick}
       className={`relative flex w-16 cursor-pointer flex-col items-center gap-1 rounded-control py-2 text-meta hover:bg-surface-hover disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent ${active ? "bg-selected text-accent" : "text-ink-dim"}`}
     >

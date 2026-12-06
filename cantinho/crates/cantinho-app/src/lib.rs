@@ -12,7 +12,8 @@ use std::{
 };
 
 use cantinho_core::{
-    authority::Backup, command::Command, error::ErrorCode, id::Id, map::ImageRef, text, view,
+    authority::Backup, command::Command, error::ErrorCode, id::Id, map::ImageRef, note::Note, text,
+    view,
 };
 use cantinho_host::{Host, OsEntropy, SystemClock};
 use cantinho_lan::{identity::Identity, Notify, Shared};
@@ -114,6 +115,16 @@ impl App {
         self.flush();
         result?;
         Ok(())
+    }
+
+    /// A minha nota; sem compartilhar, não sai deste aparelho.
+    pub fn save_note(&mut self, campaign: Id, note: Value) -> Result<(), Error> {
+        let note: Note = serde_json::from_value(note).map_err(|_| ErrorCode::Invalid)?;
+        let result = self
+            .host()
+            .save_note(campaign, &note.content, note.with_gm, note.with);
+        self.flush();
+        Ok(result?)
     }
 
     /// Apaga deste aparelho uma campanha minha (ou um arquivo estragado).

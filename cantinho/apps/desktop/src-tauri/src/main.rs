@@ -65,6 +65,11 @@ fn execute(app: State<Shared>, campaign: Id, command: Value) -> Result<(), Error
 }
 
 #[tauri::command]
+fn save_note(app: State<Shared>, campaign: Id, note: Value) -> Result<(), Error> {
+    with(&app, |app| app.save_note(campaign, note))
+}
+
+#[tauri::command]
 fn delete(app: State<Shared>, campaign: Id) -> Result<(), Error> {
     with(&app, |app| app.delete(campaign))
 }
@@ -233,6 +238,7 @@ fn main() {
             set_name,
             create_campaign,
             execute,
+            save_note,
             delete,
             leave,
             open_network,

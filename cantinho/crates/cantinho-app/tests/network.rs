@@ -259,3 +259,34 @@ fn what_a_player_does_offline_already_shows_on_their_sheet() {
     let view = snapshot.view.unwrap();
     assert_eq!(view.characters.values().next().unwrap().name, "Nina");
 }
+
+#[test]
+fn a_note_stays_at_home_until_shared() {
+    let (a, b) = (Dir::new(), Dir::new());
+    let (mut gm, mut ana, campaign) = table(&a, &b);
+    let me = state(&mut ana, None).me;
+    let seen = |gm: &mut App| {
+        let view = state(gm, Some(campaign)).snapshot.unwrap().view.unwrap();
+        view.notes.get(&me).cloned()
+    };
+    ana.save_note(
+        campaign,
+        json!({"content":"segredo","with_gm":false,"with":[]}),
+    )
+    .unwrap();
+    let mine = state(&mut ana, Some(campaign)).snapshot.unwrap();
+    assert_eq!(mine.note.content, "segredo");
+    assert!(mine.pending.is_empty());
+    ana.save_note(
+        campaign,
+        json!({"content":"pista","with_gm":true,"with":[]}),
+    )
+    .unwrap();
+    until("nota no mestre", || {
+        seen(&mut gm).as_deref() == Some("pista")
+    });
+    assert_eq!(
+        ana.save_note(campaign, json!({"content":1})).unwrap_err(),
+        Error::Engine(ErrorCode::Invalid)
+    );
+}

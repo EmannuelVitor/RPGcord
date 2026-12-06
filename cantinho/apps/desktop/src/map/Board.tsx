@@ -43,7 +43,10 @@ function Stage({ view, scene, run, tool, editing, onEdit }: Props & { scene: Sce
   const shown: Scene = { ...scene, revealed: brush.areas, lights: editing ? withLight(scene, editing) : scene.lights };
   const painting = scene.fog && (tool.kind === "reveal" || tool.kind === "hide");
   const pointer = painting ? brush.handlers : tool.kind === "light" ? {} : port.pan;
+  const furniture = useDrag(port.map, (id, at) => run(() => core.execute(view.campaign, { type: "save_asset", asset: { ...view.assets[id], ...at } })));
   const assets = Object.values(view.assets).sort((a, b) => a.layer - b.layer);
+  const props = (fog: boolean) =>
+    assets.filter((a) => a.fog_affected === fog).map((a) => <AssetPiece key={a.id} asset={a} drag={gm ? furniture : undefined} />);
   const tokens = Object.values(view.tokens);
   const [picked, setPicked] = useState<Id>();
   const card = picked ? view.tokens[picked] : undefined;
@@ -73,10 +76,10 @@ function Stage({ view, scene, run, tool, editing, onEdit }: Props & { scene: Sce
                 style={{ backgroundImage: `linear-gradient(${line} 1px, transparent 1px), linear-gradient(90deg, ${line} 1px, transparent 1px)`, backgroundSize: `${grid}px ${grid}px` }}
               />
             )}
-            {assets.filter((a) => a.fog_affected).map((a) => <AssetPiece key={a.id} asset={a} />)}
+            {props(true)}
             {pin("monster")}
             {shown.fog && <Fog view={view} scene={shown} aspect={aspect} />}
-            {assets.filter((a) => !a.fog_affected).map((a) => <AssetPiece key={a.id} asset={a} />)}
+            {props(false)}
             <Glows scene={shown} aspect={aspect} />
             {gm &&
               shown.lights.map((light) => {
@@ -138,19 +141,25 @@ function Tool({ label, onClick, children }: { label: string; onClick: () => void
   );
 }
 
-function AssetPiece({ asset }: { asset: Asset }) {
+/** Só o mestre recebe `drag`; um cenário travado não sai do lugar. */
+function AssetPiece({ asset, drag }: { asset: Asset; drag?: ReturnType<typeof useDrag> }) {
   const url = useImage(asset.image?.hash);
+  const at = drag ? drag.at(asset) : asset;
+  const movable = !!drag && !asset.locked;
+  const Tag = drag ? "button" : "div";
   return (
-    <div
+    <Tag
+      {...(drag && { type: "button" as const, ...drag.bind(asset, movable) })}
+      aria-label={asset.name}
       title={asset.name}
-      className={`absolute ${asset.hidden ? "opacity-50" : ""}`}
-      style={{ left: `${asset.x}%`, top: `${asset.y}%`, width: `${asset.width}%`, transform: `translate(-50%, -50%) rotate(${asset.rotation}deg)` }}
+      className={`absolute ${movable ? "cursor-grab" : ""} ${asset.hidden ? "opacity-50" : ""}`}
+      style={{ left: `${at.x}%`, top: `${at.y}%`, width: `${asset.width}%`, transform: `translate(-50%, -50%) rotate(${asset.rotation}deg)` }}
     >
       {url ? (
-        <img src={url} alt={asset.name} draggable={false} className="w-full" />
+        <img src={url} alt="" draggable={false} className="w-full" />
       ) : (
         <span className="block truncate rounded-control border border-line bg-surface-elevated p-1 text-center text-micro">{asset.name}</span>
       )}
-    </div>
+    </Tag>
   );
 }

@@ -226,7 +226,7 @@ fn a_table_that_fails_to_open_leaves_the_open_one_alone() {
 #[test]
 fn a_player_receives_the_map_image() {
     let (a, b) = (Dir::new(), Dir::new());
-    let (mut gm, mut ana, campaign) = table(&a, &b);
+    let (mut gm, ana, campaign) = table(&a, &b);
     let image = gm.add_image(WEBP, 20, 10).unwrap();
     gm.execute(
         campaign,

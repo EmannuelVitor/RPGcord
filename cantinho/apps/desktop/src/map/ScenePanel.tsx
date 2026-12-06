@@ -10,6 +10,7 @@ import { Commit } from "../ui/Commit";
 import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
 import { Select } from "../ui/Select";
+import { AssetsSection } from "./AssetsSection";
 import { without, withLight } from "./lights";
 import { heroOf, tokenName } from "./pieces";
 import { MOVE, type Tool } from "./tool";
@@ -126,6 +127,8 @@ export function ScenePanel({ view, scene, run, tool, onTool, onEditLight }: Prop
           </div>
         )}
       </section>
+
+      <AssetsSection view={view} run={run} />
 
       {players.length > 0 && (
         <section className="flex flex-col gap-2">

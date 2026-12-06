@@ -2,6 +2,7 @@ import { ArrowLeft, BookOpen, Dices, Map as MapIcon, NotebookPen, ScrollText, Sw
 import { type PointerEvent, type ReactNode, useEffect, useState } from "react";
 import type { Run } from "../core/api";
 import { DicePanel } from "../game/DicePanel";
+import { InitiativePanel } from "../game/InitiativePanel";
 import { SheetPanel } from "../game/SheetPanel";
 import type { AppState, CampaignItem, Light } from "../core/types";
 import { Board } from "../map/Board";
@@ -16,10 +17,10 @@ type Props = { state: AppState; item: CampaignItem; run: Run; onBack: () => void
 const GAME = [
   ["ficha", ScrollText],
   ["dados", Dices],
+  ["iniciativa", Swords],
 ] as const;
 
 const LATER = [
-  [Swords, "Iniciativa"],
   [BookOpen, "Diário"],
   [NotebookPen, "Notas"],
 ] as const;
@@ -110,6 +111,8 @@ export function Table({ state, item, run, onBack }: Props) {
               <SheetPanel view={view} pending={pending} run={run} />
             ) : panel === "dados" && view ? (
               <DicePanel view={view} pending={pending} run={run} />
+            ) : panel === "iniciativa" && view ? (
+              <InitiativePanel view={view} run={run} />
             ) : (
               <TablePanel state={state} item={item} run={run} />
             )}

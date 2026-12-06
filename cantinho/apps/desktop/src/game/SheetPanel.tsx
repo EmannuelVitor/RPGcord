@@ -10,19 +10,22 @@ import { Dialog } from "../ui/Dialog";
 import { Select } from "../ui/Select";
 import { CATEGORIES } from "./categories";
 import { SheetField } from "./SheetField";
+import { shownSheet } from "./sheets";
 
 type Props = { view: View; pending: Snapshot["pending"]; run: Run };
 
 export function SheetPanel({ view, pending, run }: Props) {
   const [selected, setSelected] = useState<Id>();
-  const [deleting, setDeleting] = useState(false);
+  const [shown, setShown] = useState<Id>();
+  const [deleting, setDeleting] = useState<Id>();
   const [busy, setBusy] = useState(false);
   const gm = isGm(view);
   const characters = Object.values(view.characters);
-  const controlled = characters.find((c) => c.controllers.includes(view.you));
-  // a escolhida; senão a minha; senão a primeira
-  const id = [selected, view.members[view.you]?.character, controlled?.id, characters[0]?.id].find((c): c is Id => !!c && c in view.characters);
+  const id = shownSheet(view, selected, shown);
+  // a que apareceu fica, para a ficha de outra pessoa não tomar o lugar dela
+  if (id !== shown) setShown(id);
   const character = id ? view.characters[id] : undefined;
+  const doomed = deleting ? view.characters[deleting] : undefined;
   const send = (command: Command) => run(() => core.execute(view.campaign, command));
 
   const create = async () => {
@@ -87,19 +90,19 @@ export function SheetPanel({ view, pending, run }: Props) {
         </section>
       )}
       {character && (gm || character.owner === view.you) && (
-        <Button className="self-start" onClick={() => setDeleting(true)}>
+        <Button className="self-start" onClick={() => setDeleting(character.id)}>
           <Trash2 size={14} /> Apagar ficha
         </Button>
       )}
-      {character && deleting && (
+      {doomed && (
         <Dialog
-          title={`Apagar a ficha “${character.name || "Sem nome"}”?`}
+          title={`Apagar a ficha “${doomed.name || "Sem nome"}”?`}
           confirm="Apagar"
           tone="danger"
-          onCancel={() => setDeleting(false)}
+          onCancel={() => setDeleting(undefined)}
           onConfirm={() => {
-            setDeleting(false);
-            void send({ type: "delete_character", id: character.id });
+            setDeleting(undefined);
+            void send({ type: "delete_character", id: doomed.id });
           }}
         >
           <p>O pino desta ficha sai do mapa. Não dá para desfazer.</p>

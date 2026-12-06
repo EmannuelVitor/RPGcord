@@ -1,4 +1,4 @@
-import { Plus, Settings2, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { core, editSheet, newId, type Run } from "../core/api";
 import type { Category, Command, Id, Snapshot, View } from "../core/types";
@@ -10,13 +10,11 @@ import { Dialog } from "../ui/Dialog";
 import { Select } from "../ui/Select";
 import { CATEGORIES } from "./categories";
 import { SheetField } from "./SheetField";
-import { TemplateEditor } from "./TemplateEditor";
 
 type Props = { view: View; pending: Snapshot["pending"]; run: Run };
 
 export function SheetPanel({ view, pending, run }: Props) {
   const [selected, setSelected] = useState<Id>();
-  const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
   const gm = isGm(view);
@@ -26,8 +24,6 @@ export function SheetPanel({ view, pending, run }: Props) {
   const id = [selected, view.members[view.you]?.character, controlled?.id, characters[0]?.id].find((c): c is Id => !!c && c in view.characters);
   const character = id ? view.characters[id] : undefined;
   const send = (command: Command) => run(() => core.execute(view.campaign, command));
-
-  if (editing && gm) return <TemplateEditor key={view.template.version} view={view} run={run} onClose={() => setEditing(false)} />;
 
   const create = async () => {
     setBusy(true);
@@ -47,11 +43,6 @@ export function SheetPanel({ view, pending, run }: Props) {
           {(gm || !characters.some((c) => c.owner === view.you)) && (
             <Button disabled={busy} onClick={() => void create()}>
               <Plus size={14} /> {gm ? "Nova ficha" : "Criar minha ficha"}
-            </Button>
-          )}
-          {gm && (
-            <Button onClick={() => setEditing(true)}>
-              <Settings2 size={14} /> Modelo de ficha
             </Button>
           )}
         </div>

@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, Dices, Map as MapIcon, NotebookPen, ScrollText, Swords, UserRound, Users, X } from "lucide-react";
+import { ArrowLeft, BookOpen, Dices, Library, Map as MapIcon, NotebookPen, ScrollText, Swords, UserRound, Users, X } from "lucide-react";
 import { type PointerEvent, type ReactNode, useEffect, useState } from "react";
 import type { Run } from "../core/api";
 import { DicePanel } from "../game/DicePanel";
@@ -8,6 +8,7 @@ import type { AppState, CampaignItem, Light } from "../core/types";
 import { JournalPanel } from "../prep/JournalPanel";
 import { NotesPanel } from "../prep/NotesPanel";
 import { NpcPanel } from "../prep/NpcPanel";
+import { PreparePanel } from "../prep/PreparePanel";
 import { Board } from "../map/Board";
 import { isGm, sceneOf } from "../map/pieces";
 import { ScenePanel } from "../map/ScenePanel";
@@ -27,9 +28,10 @@ const ALL = [
 
 const GM_ONLY = [
   ["npcs", UserRound],
+  ["preparar", Library],
 ] as const;
 
-const TITLE = { mesa: "Mesa", cena: "Cena", ficha: "Ficha", dados: "Dados", iniciativa: "Iniciativa", diario: "Diário", notas: "Notas", npcs: "NPCs" };
+const TITLE = { mesa: "Mesa", cena: "Cena", ficha: "Ficha", dados: "Dados", iniciativa: "Iniciativa", diario: "Diário", notas: "Notas", npcs: "NPCs", preparar: "Preparar" };
 
 const WIDTH = { start: 340, min: 280, max: 560 };
 
@@ -121,6 +123,8 @@ export function Table({ state, item, run, onBack }: Props) {
               <NotesPanel view={view} snapshot={state.snapshot!} run={run} />
             ) : panel === "npcs" && view && secrets ? (
               <NpcPanel view={view} npcs={secrets.npcs} run={run} />
+            ) : panel === "preparar" && view && secrets ? (
+              <PreparePanel view={view} creatures={secrets.creatures} run={run} />
             ) : (
               <TablePanel state={state} item={item} run={run} />
             )}

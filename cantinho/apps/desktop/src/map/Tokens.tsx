@@ -8,7 +8,7 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
 import type { Point } from "./geometry";
-import { heroOf, isGm, mine, tokenName } from "./pieces";
+import { heroOf, isGm, mine, newToken, tokenName } from "./pieces";
 import type { useDrag } from "./useDrag";
 
 type Drag = ReturnType<typeof useDrag>;
@@ -94,8 +94,6 @@ export function TokenCard({ view, token, run, onClose }: CardProps) {
     </div>
   );
 }
-
-const newToken = (kind: Token["kind"], color = ""): Token => ({ id: newId(), x: 50, y: 50, color, hidden: false, locked_by: null, vision: null, kind });
 
 export function AddToken({ view, run }: { view: View; run: Run }) {
   const [busy, setBusy] = useState(false);

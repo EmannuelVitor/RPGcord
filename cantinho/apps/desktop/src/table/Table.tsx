@@ -1,6 +1,7 @@
 import { ArrowLeft, BookOpen, Dices, Map as MapIcon, NotebookPen, ScrollText, Swords, Users, X } from "lucide-react";
 import { type PointerEvent, type ReactNode, useEffect, useState } from "react";
 import type { Run } from "../core/api";
+import { DicePanel } from "../game/DicePanel";
 import { SheetPanel } from "../game/SheetPanel";
 import type { AppState, CampaignItem, Light } from "../core/types";
 import { Board } from "../map/Board";
@@ -14,10 +15,10 @@ type Props = { state: AppState; item: CampaignItem; run: Run; onBack: () => void
 
 const GAME = [
   ["ficha", ScrollText],
+  ["dados", Dices],
 ] as const;
 
 const LATER = [
-  [Dices, "Dados"],
   [Swords, "Iniciativa"],
   [BookOpen, "Diário"],
   [NotebookPen, "Notas"],
@@ -107,6 +108,8 @@ export function Table({ state, item, run, onBack }: Props) {
               <ScenePanel view={view} scene={scene} run={run} tool={tool} onTool={setTool} onEditLight={setEditing} />
             ) : panel === "ficha" && view ? (
               <SheetPanel view={view} pending={pending} run={run} />
+            ) : panel === "dados" && view ? (
+              <DicePanel view={view} pending={pending} run={run} />
             ) : (
               <TablePanel state={state} item={item} run={run} />
             )}

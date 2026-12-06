@@ -2,6 +2,7 @@ import { ArrowLeft, BookOpen, Dices, NotebookPen, ScrollText, Swords, Users, X }
 import { type PointerEvent, type ReactNode, useState } from "react";
 import type { Run } from "../core/api";
 import type { AppState, CampaignItem } from "../core/types";
+import { Board } from "../map/Board";
 import { netOf } from "./NetworkSection";
 import { TablePanel } from "./TablePanel";
 
@@ -43,9 +44,13 @@ export function Table({ state, item, run, onBack }: Props) {
           <h1 className="truncate text-lg">{view?.name ?? item.name ?? "Mesa"}</h1>
           {view?.description && <p className="truncate text-ink-dim">{view.description}</p>}
         </header>
-        <div className="flex flex-1 items-center justify-center bg-bg-deep p-6 text-center text-ink-faint">
-          {view ? "O mapa chega na próxima entrega." : "Esta mesa não está disponível neste PC: ainda não chegou ou você foi removido."}
-        </div>
+        {view ? (
+          <Board view={view} />
+        ) : (
+          <div className="flex flex-1 items-center justify-center bg-bg-deep p-6 text-center text-ink-faint">
+            Esta mesa não está disponível neste PC: ainda não chegou ou você foi removido.
+          </div>
+        )}
       </main>
       {open && (
         <aside style={{ width }} className="relative flex shrink-0 flex-col border-l border-line bg-surface">

@@ -92,9 +92,32 @@ export type Initiative = {
 
 export type Catalog = { dice: number[]; presets: { id: string; name: string; description: string }[] };
 
+export type Detail = { id: string; label: string; value: string };
+
+export type DetailList = "attributes" | "weaknesses" | "abilities";
+
+export type MonsterSheet = { level: number; hp: number; maxHp: number } & Record<DetailList, Detail[]>;
+
+export type Creature = { id: Id; name: string; initials: string; color: string; image: ImageRef | null; sheet: MonsterSheet };
+
+export type Npc = {
+  id: Id;
+  name: string;
+  role: string;
+  location: string;
+  description: string;
+  appearance: string;
+  personality: string;
+  goals: string;
+  notes: string;
+  tags: string[];
+};
+
+export type Note = { content: string; with_gm: boolean; with: PlayerId[] };
+
 export type TokenKind =
   | { hero: { character: Id } }
-  | { monster: { name: string; image: ImageRef | null; sheet?: unknown; revealed?: string[] } };
+  | { monster: { name: string; image: ImageRef | null; sheet?: MonsterSheet; revealed?: string[] } };
 
 export type Token = {
   id: Id;
@@ -145,7 +168,12 @@ export type Command =
   | { type: "lock_token"; id: Id; locked: boolean }
   | { type: "delete_token"; id: Id }
   | { type: "save_asset"; asset: Asset }
-  | { type: "delete_asset"; id: Id };
+  | { type: "delete_asset"; id: Id }
+  | { type: "set_journal"; content: string }
+  | { type: "save_creature"; creature: Pick<Creature, "id" | "name"> & Partial<Creature> }
+  | { type: "delete_creature"; id: Id }
+  | { type: "save_npc"; npc: Pick<Npc, "id" | "name"> & Partial<Npc> }
+  | { type: "delete_npc"; id: Id };
 
 export type View = {
   campaign: CampaignId;
@@ -161,12 +189,19 @@ export type View = {
   scene: "away" | { here: Scene };
   tokens: Record<Id, Token>;
   assets: Record<Id, Asset>;
+  journal: string;
+  /** Notas de outras pessoas compartilhadas comigo. */
+  notes: Record<PlayerId, string>;
 };
 
 export type Snapshot = {
   view: View | null;
   /** O que foi feito e o mestre ainda não confirmou. */
-  pending: { command: Command }[];
+  pending: { command: Command | { type: "publish_note" } }[];
+  /** A minha nota, compartilhada ou não. */
+  note: Note;
+  /** Bestiário e NPCs: só no PC do mestre. */
+  secrets: { creatures: Record<Id, Creature>; npcs: Record<Id, Npc> } | null;
 };
 
 export type Status =

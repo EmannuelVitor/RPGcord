@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AppState, CampaignId, Catalog, Command, FieldValue, Id, ImageRef, Initiative, PlayerId, Scene, View } from "./types";
+import type { AppState, CampaignId, Catalog, Command, FieldValue, Id, ImageRef, Initiative, PlayerId, Scene, Snapshot, Token, View, Creature, Note, Npc } from "./types";
 
 export type Restore = "restored" | "exists" | "cancelled";
 
@@ -23,6 +23,7 @@ export const core = {
   disconnect: () => invoke("disconnect"),
   accept: (id: PlayerId) => invoke("accept", { id }),
   reject: (id: PlayerId) => invoke("reject", { id }),
+  saveNote: (campaign: CampaignId, note: Note) => invoke("save_note", { campaign, note }),
   catalog: () => invoke<Catalog>("catalog"),
   exportTemplate: (campaign: CampaignId) => invoke("export_template", { campaign }),
   exportBackup: (campaign: CampaignId) => invoke("export_backup", { campaign }),
@@ -35,18 +36,30 @@ export type SceneChange = Partial<Scene> | ((now: Scene) => Partial<Scene>);
 
 let writing: Promise<unknown> = Promise.resolve();
 
-/** Para o que o núcleo recebe inteiro: uma gravação por vez, calculada sobre a visão mais recente. */
-function rewrite(campaign: CampaignId, command: (view: View) => Command) {
+/** Uma gravação por vez, calculada sobre o que estiver gravado na hora. */
+function queued(campaign: CampaignId, write: (now: Snapshot) => Promise<unknown>) {
   const next = writing
     .catch(() => {})
     .then(async () => {
-      const view = (await core.state(campaign)).snapshot?.view;
-      if (!view) throw "not_found";
-      return core.execute(campaign, command(view));
+      const now = (await core.state(campaign)).snapshot;
+      if (!now) throw "not_found";
+      return write(now);
     });
   writing = next;
   return next;
 }
+
+/** Para o que o núcleo recebe inteiro. */
+const rewrite = (campaign: CampaignId, command: (view: View) => Command) =>
+  queued(campaign, async ({ view }) => {
+    if (!view) throw "not_found";
+    return core.execute(campaign, command(view));
+  });
+
+const found = <T>(value: T | undefined) => {
+  if (value === undefined) throw "not_found";
+  return value;
+};
 
 export const setScene = (campaign: CampaignId, change: SceneChange) =>
   rewrite(campaign, (view) => {
@@ -54,6 +67,23 @@ export const setScene = (campaign: CampaignId, change: SceneChange) =>
     const now = view.scene.here;
     return { type: "set_scene", scene: { ...now, ...(typeof change === "function" ? change(now) : change) } };
   });
+
+export const editToken = (campaign: CampaignId, id: Id, change: (now: Token) => Token) =>
+  rewrite(campaign, (view) => ({ type: "save_token", token: change(found(view.tokens[id])) }));
+
+export const editNote = (campaign: CampaignId, change: (now: Note) => Note) =>
+  queued(campaign, ({ note }) => core.saveNote(campaign, change(note)));
+
+export const editCreature = (campaign: CampaignId, id: Id, change: (now: Creature) => Creature) =>
+  queued(campaign, ({ secrets }) => core.execute(campaign, { type: "save_creature", creature: change(found(secrets?.creatures[id])) }));
+
+export const editNpc = (campaign: CampaignId, id: Id, change: (now: Npc) => Npc) =>
+  queued(campaign, ({ secrets }) => core.execute(campaign, { type: "save_npc", npc: change(found(secrets?.npcs[id])) }));
+
+// as exclusões entram na mesma fila, para uma edição atrasada não recriar o que foi apagado
+export const deleteCreature = (campaign: CampaignId, id: Id) => queued(campaign, () => core.execute(campaign, { type: "delete_creature", id }));
+
+export const deleteNpc = (campaign: CampaignId, id: Id) => queued(campaign, () => core.execute(campaign, { type: "delete_npc", id }));
 
 /** Manda só o campo mudado, para não desfazer o que mudou nos outros. */
 export const editSheet = (campaign: CampaignId, id: Id, field: string, change: (now: FieldValue) => FieldValue) =>

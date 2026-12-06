@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AppState, CampaignId, PlayerId } from "./types";
+import type { AppState, CampaignId, Command, ImageRef, PlayerId } from "./types";
 
 export type Restore = "restored" | "exists" | "cancelled";
 
@@ -10,10 +10,10 @@ export const core = {
   state: (selected: CampaignId | null) => invoke<AppState>("state", { selected }),
   setName: (name: string) => invoke("set_name", { name }),
   createCampaign: (name: string, description: string) => invoke<CampaignId>("create_campaign", { name, description }),
-  renameCampaign: (campaign: CampaignId, name: string, description: string) =>
-    invoke("execute", { campaign, command: { type: "rename_campaign", name, description } }),
-  removeMember: (campaign: CampaignId, player: PlayerId) =>
-    invoke("execute", { campaign, command: { type: "remove_member", player } }),
+  execute: (campaign: CampaignId, command: Command) => invoke("execute", { campaign, command }),
+  addImage: (bytes: Uint8Array, width: number, height: number) =>
+    invoke<ImageRef>("add_image", bytes, { headers: { width: String(width), height: String(height) } }),
+  image: (hash: string) => invoke<ArrayBuffer>("image", { hash }),
   remove: (campaign: CampaignId) => invoke("delete", { campaign }),
   leave: (campaign: CampaignId) => invoke("leave", { campaign }),
   openNetwork: (campaign: CampaignId) => invoke("open_network", { campaign }),

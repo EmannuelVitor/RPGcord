@@ -42,3 +42,6 @@ pub fn named(dir: &Dir, name: &str) -> App {
     app.set_name(name).unwrap();
     app
 }
+
+/// O menor arquivo que passa por WebP.
+pub const WEBP: &[u8] = b"RIFF\0\0\0\0WEBPmapa";

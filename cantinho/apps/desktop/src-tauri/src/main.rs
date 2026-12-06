@@ -11,10 +11,14 @@ use cantinho_app::{App, AppState, Error};
 use cantinho_core::{
     error::ErrorCode,
     id::{Id, PlayerId},
+    map::ImageRef,
 };
 use cantinho_lan::{local_address, Notify};
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{
+    ipc::{InvokeBody, Request, Response},
+    AppHandle, Emitter, Manager, State,
+};
 use tauri_plugin_dialog::DialogExt;
 
 /// O aplicativo, ou o motivo de não ter aberto.
@@ -102,6 +106,29 @@ fn accept(app: State<Shared>, id: PlayerId) -> Result<(), Error> {
 #[tauri::command]
 fn reject(app: State<Shared>, id: PlayerId) -> Result<(), Error> {
     with(&app, |app| app.reject(id))
+}
+
+/// Os bytes vêm crus no corpo; as medidas, nos cabeçalhos.
+#[tauri::command]
+fn add_image(app: State<Shared>, request: Request) -> Result<ImageRef, Error> {
+    const INVALID: Error = Error::Engine(ErrorCode::Invalid);
+    let side = |name| {
+        let value = request.headers().get(name)?;
+        value.to_str().ok()?.parse::<u16>().ok()
+    };
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(INVALID);
+    };
+    let (width, height) = side("width").zip(side("height")).ok_or(INVALID)?;
+    with(&app, |app| app.add_image(bytes, width, height))
+}
+
+/// Vazio enquanto a imagem não chegou.
+#[tauri::command]
+fn image(app: State<Shared>, hash: String) -> Result<Response, Error> {
+    with(&app, |app| {
+        Ok(Response::new(app.image(&hash).unwrap_or_default()))
+    })
 }
 
 // os diálogos de arquivo esperam a pessoa, então ficam fora da linha da janela
@@ -200,7 +227,9 @@ fn main() {
             reject,
             export_backup,
             pick_backup,
-            confirm_restore
+            confirm_restore,
+            add_image,
+            image
         ])
         .run(tauri::generate_context!())
         .expect("janela do Cantinho");

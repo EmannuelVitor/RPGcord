@@ -222,3 +222,18 @@ fn a_table_that_fails_to_open_leaves_the_open_one_alone() {
     gm.open_network(first, HERE).unwrap();
     assert_eq!(code_of(&mut gm), code);
 }
+
+#[test]
+fn a_player_receives_the_map_image() {
+    let (a, b) = (Dir::new(), Dir::new());
+    let (mut gm, mut ana, campaign) = table(&a, &b);
+    let image = gm.add_image(WEBP, 20, 10).unwrap();
+    gm.execute(
+        campaign,
+        json!({"type":"set_scene","scene":{"image":image}}),
+    )
+    .unwrap();
+    until("imagem no jogador", || {
+        ana.image(&image.hash).as_deref() == Some(WEBP)
+    });
+}

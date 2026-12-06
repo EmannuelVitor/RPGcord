@@ -28,9 +28,24 @@ export const core = {
   confirmRestore: () => invoke("confirm_restore"),
 };
 
-/** O núcleo recebe a cena inteira. */
-export const setScene = (campaign: CampaignId, scene: Scene, change: Partial<Scene>) =>
-  core.execute(campaign, { type: "set_scene", scene: { ...scene, ...change } });
+/** O que mudar na cena; as listas se calculam a partir da cena como ela está agora. */
+export type SceneChange = Partial<Scene> | ((now: Scene) => Partial<Scene>);
+
+let writing: Promise<unknown> = Promise.resolve();
+
+/** O núcleo recebe a cena inteira: uma gravação por vez, sempre sobre a mais recente. */
+export function setScene(campaign: CampaignId, change: SceneChange) {
+  const next = writing
+    .catch(() => {})
+    .then(async () => {
+      const view = (await core.state(campaign)).snapshot?.view;
+      if (!view || view.scene === "away") throw "forbidden";
+      const now = view.scene.here;
+      return core.execute(campaign, { type: "set_scene", scene: { ...now, ...(typeof change === "function" ? change(now) : change) } });
+    });
+  writing = next;
+  return next;
+}
 
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 

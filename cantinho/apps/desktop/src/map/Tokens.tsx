@@ -18,11 +18,15 @@ export function Pin({ view, token, drag, onTap }: { view: View; token: Token; dr
   const name = tokenName(view, token);
   const at: Point = drag.at(token);
   const movable = isGm(view) || (mine(view, token) && !token.locked_by);
+  // uma criatura pode estar sob a névoa: para o jogador é só desenho, sem cursor nem cartão
+  const inert = !isGm(view) && "monster" in token.kind;
   return (
     <button
       type="button"
-      aria-label={name}
-      className={`absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center ${movable ? "cursor-grab" : "cursor-pointer"} ${token.hidden ? "opacity-50" : ""}`}
+      aria-label={inert ? undefined : name}
+      aria-hidden={inert || undefined}
+      tabIndex={inert ? -1 : undefined}
+      className={`${inert ? "pointer-events-none" : ""} absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center ${movable ? "cursor-grab" : "cursor-pointer"} ${token.hidden ? "opacity-50" : ""}`}
       style={{ left: `${at.x}%`, top: `${at.y}%` }}
       {...drag.bind(token, movable, onTap)}
     >

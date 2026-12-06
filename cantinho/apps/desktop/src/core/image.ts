@@ -1,26 +1,34 @@
 // As imagens do mapa: reduzidas antes de ir ao Rust, e lidas dele uma vez por conteúdo.
 import { useEffect, useState } from "react";
 import { core } from "./api";
+import { firstThatFits } from "./fit";
 
-const MAX_SIDE = 4096;
+/** Da melhor para a menor; quem diz se cabe é o Rust. */
+const SIZES = [
+  { side: 4096, quality: 0.85 },
+  { side: 4096, quality: 0.7 },
+  { side: 3072, quality: 0.7 },
+  { side: 2048, quality: 0.7 },
+];
 
-/** Converte o arquivo escolhido em WebP de lado limitado; quem recusa o resto é o Rust. */
-export async function shrink(file: File) {
-  const bitmap = await createImageBitmap(file).catch(() => Promise.reject("invalid"));
-  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+async function encode(bitmap: ImageBitmap, { side, quality }: (typeof SIZES)[number]) {
+  const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));
   canvas.height = Math.max(1, Math.round(bitmap.height * scale));
   canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/webp", 0.85));
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/webp", quality));
   if (!blob) throw "invalid";
   return { bytes: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height };
 }
 
-/** Reduz, guarda no Rust e devolve a referência para pôr num comando. */
+/** Reduz o arquivo para WebP, guarda no Rust e devolve a referência para pôr num comando. */
 export async function upload(file: File) {
-  const { bytes, width, height } = await shrink(file);
-  return core.addImage(bytes, width, height);
+  const bitmap = await createImageBitmap(file).catch(() => Promise.reject("invalid"));
+  return firstThatFits(SIZES, async (size) => {
+    const { bytes, width, height } = await encode(bitmap, size);
+    return core.addImage(bytes, width, height);
+  });
 }
 
 const urls = new Map<string, string>();

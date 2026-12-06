@@ -1,7 +1,7 @@
 // O que o mestre ajusta na cena. Cada mudança manda a cena inteira.
 import { Eraser, Lightbulb, MousePointer2, Paintbrush, Pencil, Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
-import { core, type Run, setScene } from "../core/api";
+import { useState } from "react";
+import { core, type Run, type SceneChange, setScene } from "../core/api";
 import { upload } from "../core/image";
 import type { Light, Scene, View } from "../core/types";
 import { Button } from "../ui/Button";
@@ -20,10 +20,7 @@ type Props = { view: View; scene: Scene; run: Run; tool: Tool; onTool: (tool: To
 const BRUSH = 10;
 
 export function ScenePanel({ view, scene, run, tool, onTool, onEditLight }: Props) {
-  // enviar uma imagem demora: a cena pode ter mudado nesse meio-tempo
-  const latest = useRef(scene);
-  latest.current = scene;
-  const save = (change: Partial<Scene>) => run(() => setScene(view.campaign, latest.current, change));
+  const save = (change: SceneChange) => run(() => setScene(view.campaign, change));
   const [covering, setCovering] = useState(false);
   const radius = "radius" in tool ? tool.radius : BRUSH;
   const bounds = scene.bounds;
@@ -48,7 +45,7 @@ export function ScenePanel({ view, scene, run, tool, onTool, onEditLight }: Prop
             const input = event.target;
             const file = input.files?.[0];
             if (!file) return;
-            void run(async () => setScene(view.campaign, latest.current, { image: await upload(file) })).then(() => (input.value = ""));
+            void run(async () => setScene(view.campaign, { image: await upload(file) })).then(() => (input.value = ""));
           }}
         />
         {scene.image && <Button onClick={() => void save({ image: null })}>Tirar a imagem</Button>}
@@ -96,12 +93,12 @@ export function ScenePanel({ view, scene, run, tool, onTool, onEditLight }: Prop
         {scene.lights.map((light) => (
           <div key={light.id} className="flex items-center gap-2">
             <div className="min-w-0 flex-1 truncate">
-              <Check label={light.name} checked={light.enabled} onChange={(enabled) => void save({ lights: withLight(scene, { ...light, enabled }) })} />
+              <Check label={light.name} checked={light.enabled} onChange={(enabled) => void save((now) => ({ lights: withLight(now, { ...light, enabled }) }))} />
             </div>
             <Button aria-label={`Editar ${light.name}`} onClick={() => onEditLight(light)}>
               <Pencil size={14} />
             </Button>
-            <Button aria-label={`Apagar ${light.name}`} onClick={() => void save({ lights: without(scene, light.id) })}>
+            <Button aria-label={`Apagar ${light.name}`} onClick={() => void save((now) => ({ lights: without(now, light.id) }))}>
               <Trash2 size={14} />
             </Button>
           </div>
@@ -110,7 +107,7 @@ export function ScenePanel({ view, scene, run, tool, onTool, onEditLight }: Prop
 
       <section className="flex flex-col gap-2">
         <h3 className="text-heading">Movimento</h3>
-        <Check label="Limitar o movimento dos jogadores" checked={bounds.enabled} onChange={(enabled) => void save({ bounds: { ...bounds, enabled } })} />
+        <Check label="Limitar o movimento dos jogadores" checked={bounds.enabled} onChange={(enabled) => void save((now) => ({ bounds: { ...now.bounds, enabled } }))} />
         {bounds.enabled && (
           <div className="grid grid-cols-2 gap-2">
             {(["left", "right", "top", "bottom"] as const).map((side) => (
@@ -121,7 +118,7 @@ export function ScenePanel({ view, scene, run, tool, onTool, onEditLight }: Prop
                 min={0}
                 max={100}
                 value={bounds[side]}
-                onCommit={(v) => void save({ bounds: { ...bounds, [side]: +v } })}
+                onCommit={(v) => void save((now) => ({ bounds: { ...now.bounds, [side]: +v } }))}
               />
             ))}
           </div>
@@ -138,7 +135,7 @@ export function ScenePanel({ view, scene, run, tool, onTool, onEditLight }: Prop
               key={id}
               label={member.name}
               checked={scene.excluded.includes(id)}
-              onChange={(out) => void save({ excluded: out ? [...scene.excluded, id] : scene.excluded.filter((other) => other !== id) })}
+              onChange={(out) => void save((now) => ({ excluded: out ? [...now.excluded, id] : now.excluded.filter((other) => other !== id) }))}
             />
           ))}
         </section>

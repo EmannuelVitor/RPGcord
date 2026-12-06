@@ -1,6 +1,6 @@
 import { EyeOff, Lightbulb, Minus, Plus, RotateCcw } from "lucide-react";
 import { useState } from "react";
-import { core, type Run, setScene } from "../core/api";
+import { core, type Run, type SceneChange, setScene } from "../core/api";
 import { useImage } from "../core/image";
 import type { Asset, Id, Light, Scene, View } from "../core/types";
 import { toPercent } from "./geometry";
@@ -36,9 +36,13 @@ function Stage({ view, scene, run, tool, editing, onEdit }: Props & { scene: Sce
   const port = useViewport(scene.image, scene.fit);
   const aspect = port.size.height / port.size.width;
   const gm = isGm(view);
-  const save = (change: Partial<Scene>) => run(() => setScene(view.campaign, scene, change));
+  const save = (change: SceneChange) => run(() => setScene(view.campaign, change));
   const brush = useBrush(port.map, tool, scene.revealed, (revealed) => save({ revealed }));
-  const lamp = useDrag(port.map, (id, at) => save({ lights: scene.lights.map((l) => (l.id === id ? { ...l, ...at } : l)) }));
+  const lamp = useDrag(port.map, async (id, at) => {
+    // com o editor aberto, arrastar ajusta o rascunho: senão o "Salvar" desfaria o arraste
+    if (editing?.id === id) return onEdit({ ...editing, ...at });
+    await save((now) => ({ lights: now.lights.map((l) => (l.id === id ? { ...l, ...at } : l)) }));
+  });
   // o que está sendo pintado ou ajustado aparece antes de ser gravado
   const shown: Scene = { ...scene, revealed: brush.areas, lights: editing ? withLight(scene, editing) : scene.lights };
   const painting = scene.fog && (tool.kind === "reveal" || tool.kind === "hide");
@@ -122,8 +126,8 @@ function Stage({ view, scene, run, tool, editing, onEdit }: Props & { scene: Sce
           light={editing}
           isNew={!has(scene, editing)}
           onChange={onEdit}
-          onSave={() => void save({ lights: withLight(scene, editing) }).then((done) => done && onEdit())}
-          onDelete={() => void save({ lights: without(scene, editing.id) }).then((done) => done && onEdit())}
+          onSave={() => void save((now) => ({ lights: withLight(now, editing) })).then((done) => done && onEdit())}
+          onDelete={() => void save((now) => ({ lights: without(now, editing.id) })).then((done) => done && onEdit())}
           onCancel={() => onEdit()}
         />
       )}
@@ -141,7 +145,7 @@ function Tool({ label, onClick, children }: { label: string; onClick: () => void
   );
 }
 
-/** Só o mestre recebe `drag`; um cenário travado não sai do lugar. */
+/** Só o mestre recebe `drag`. Para o jogador é só desenho: nada que o cursor ache sob a névoa. */
 function AssetPiece({ asset, drag }: { asset: Asset; drag?: ReturnType<typeof useDrag> }) {
   const url = useImage(asset.image?.hash);
   const at = drag ? drag.at(asset) : asset;
@@ -149,10 +153,8 @@ function AssetPiece({ asset, drag }: { asset: Asset; drag?: ReturnType<typeof us
   const Tag = drag ? "button" : "div";
   return (
     <Tag
-      {...(drag && { type: "button" as const, ...drag.bind(asset, movable) })}
-      aria-label={asset.name}
-      title={asset.name}
-      className={`absolute ${movable ? "cursor-grab" : ""} ${asset.hidden ? "opacity-50" : ""}`}
+      {...(drag ? { type: "button" as const, "aria-label": asset.name, title: asset.name, ...drag.bind(asset, movable) } : { "aria-hidden": true })}
+      className={`absolute ${movable ? "cursor-grab" : ""} ${drag ? "" : "pointer-events-none"} ${asset.hidden ? "opacity-50" : ""}`}
       style={{ left: `${at.x}%`, top: `${at.y}%`, width: `${asset.width}%`, transform: `translate(-50%, -50%) rotate(${asset.rotation}deg)` }}
     >
       {url ? (

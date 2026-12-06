@@ -13,6 +13,7 @@ const MESSAGES = new Map(
     handshake: "Não foi possível estabelecer a conexão segura.",
     wrong_master: "Quem respondeu não é o mestre deste código.",
     rejected: "Recusado pelo mestre.",
+    image_full: "A imagem ficou grande demais, mesmo reduzida.",
     exists: "Essa campanha já existe neste PC.",
   }),
 );

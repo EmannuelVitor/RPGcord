@@ -4,6 +4,7 @@ import { type FormEvent, useState } from "react";
 import { core, newId, type Run, setInitiative } from "../core/api";
 import type { Command, Initiative, View } from "../core/types";
 import { isGm, tokenName } from "../map/pieces";
+import { MonsterCards } from "../prep/MonsterCards";
 import { Button } from "../ui/Button";
 import { Commit } from "../ui/Commit";
 import { Dialog } from "../ui/Dialog";
@@ -70,6 +71,8 @@ export function InitiativePanel({ view, run }: { view: View; run: Run }) {
           </li>
         ))}
       </ol>
+
+      <MonsterCards view={view} />
 
       {gm && (
         <>

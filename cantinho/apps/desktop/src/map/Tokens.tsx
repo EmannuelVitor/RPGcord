@@ -1,9 +1,10 @@
 // Os pinos: desenho, cartão de um pino e como pôr um novo.
 import { Eye, EyeOff, Lock, Plus, Trash2, Unlock, UserRound, X } from "lucide-react";
 import { useState } from "react";
-import { core, newId, type Run } from "../core/api";
+import { core, editToken, newId, type Run } from "../core/api";
 import { upload, useImage } from "../core/image";
-import type { Token, View } from "../core/types";
+import type { Token, TokenKind, View } from "../core/types";
+import { MonsterSheetEditor } from "../prep/MonsterSheetEditor";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
@@ -52,7 +53,7 @@ export function TokenCard({ view, token, run, onClose }: CardProps) {
   const campaign = view.campaign;
   const name = tokenName(view, token);
   return (
-    <div className="absolute bottom-3 right-3 flex w-72 flex-col gap-2 rounded-card border border-line-strong bg-surface p-3">
+    <div className="absolute bottom-3 right-3 flex max-h-[calc(100%-1.5rem)] w-80 flex-col gap-2 overflow-y-auto rounded-card border border-line-strong bg-surface p-3">
       <header className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <strong className="block truncate">{name}</strong>
@@ -68,7 +69,7 @@ export function TokenCard({ view, token, run, onClose }: CardProps) {
             {token.locked_by ? <><Unlock size={14} /> Liberar</> : <><Lock size={14} /> Fixar</>}
           </Button>
           {gm && (
-            <Button onClick={() => void run(() => core.execute(campaign, { type: "save_token", token: { ...token, hidden: !token.hidden } }))}>
+            <Button onClick={() => void run(() => editToken(campaign, token.id, (now) => ({ ...now, hidden: !now.hidden })))}>
               {token.hidden ? <><Eye size={14} /> Mostrar</> : <><EyeOff size={14} /> Ocultar</>}
             </Button>
           )}
@@ -77,6 +78,7 @@ export function TokenCard({ view, token, run, onClose }: CardProps) {
           </Button>
         </div>
       )}
+      {gm && "monster" in token.kind && token.kind.monster.sheet && <PinSheet view={view} id={token.id} monster={token.kind.monster} run={run} />}
       {removing && (
         <Dialog
           title={`Tirar “${name}” do mapa?`}
@@ -92,6 +94,26 @@ export function TokenCard({ view, token, run, onClose }: CardProps) {
         </Dialog>
       )}
     </div>
+  );
+}
+
+type Monster = Extract<TokenKind, { monster: unknown }>["monster"];
+
+/** A ficha de um pino de criatura, com o que os jogadores veem dela. Só o mestre a abre. */
+function PinSheet({ view, id, monster, run }: { view: View; id: string; monster: Monster; run: Run }) {
+  const edit = (change: (now: Monster) => Monster) =>
+    run(() => editToken(view.campaign, id, (now) => ("monster" in now.kind ? { ...now, kind: { monster: change(now.kind.monster) } } : now)));
+  const toggle = (key: string) =>
+    void edit((now) => {
+      const keys = now.revealed ?? [];
+      return { ...now, revealed: keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key] };
+    });
+  return (
+    <MonsterSheetEditor
+      sheet={monster.sheet!}
+      reveal={{ keys: monster.revealed ?? [], toggle }}
+      onChange={(change) => edit((now) => ({ ...now, sheet: change(now.sheet!) }))}
+    />
   );
 }
 

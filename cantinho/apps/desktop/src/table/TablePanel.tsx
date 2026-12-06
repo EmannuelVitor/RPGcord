@@ -61,13 +61,13 @@ function Members({ state, item, run, view }: Props & { view: View }) {
         </Button>
       )}
       {asking?.kind === "rename" && (
-        <Dialog title="Renomear campanha" confirm="Salvar" onCancel={close} onConfirm={() => void done(() => core.renameCampaign(item.campaign, name, description))}>
+        <Dialog title="Renomear campanha" confirm="Salvar" onCancel={close} onConfirm={() => void done(() => core.execute(item.campaign, { type: "rename_campaign", name, description }))}>
           <Field label="Nome" value={name} maxLength={80} autoFocus onChange={(e) => setName(e.target.value)} />
           <Field label="Descrição" value={description} maxLength={1000} onChange={(e) => setDescription(e.target.value)} />
         </Dialog>
       )}
       {asking?.kind === "remove" && (
-        <Dialog title={`Remover ${asking.name}?`} confirm="Remover" tone="danger" onCancel={close} onConfirm={() => void done(() => core.removeMember(item.campaign, asking.id))}>
+        <Dialog title={`Remover ${asking.name}?`} confirm="Remover" tone="danger" onCancel={close} onConfirm={() => void done(() => core.execute(item.campaign, { type: "remove_member", player: asking.id }))}>
           <p>A pessoa perde o acesso à mesa. Para voltar, precisa pedir para entrar de novo.</p>
         </Dialog>
       )}

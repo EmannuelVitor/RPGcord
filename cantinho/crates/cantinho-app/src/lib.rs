@@ -11,7 +11,9 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use cantinho_core::{authority::Backup, command::Command, error::ErrorCode, id::Id, text};
+use cantinho_core::{
+    authority::Backup, command::Command, error::ErrorCode, id::Id, map::ImageRef, text,
+};
 use cantinho_host::{Host, OsEntropy, SystemClock};
 use cantinho_lan::{identity::Identity, Notify, Shared};
 use cantinho_store::{FileStore, Storage};
@@ -129,6 +131,16 @@ impl App {
             data.codes.remove(&campaign);
             data.ports.remove(&campaign);
         })
+    }
+
+    /// Guarda uma imagem já reduzida pela tela; quem decide se serve é o `Host`.
+    pub fn add_image(&mut self, bytes: &[u8], width: u16, height: u16) -> Result<ImageRef, Error> {
+        Ok(self.host().add_image(bytes, width, height)?)
+    }
+
+    /// `None` enquanto os bytes não chegaram a este aparelho.
+    pub fn image(&self, hash: &str) -> Option<Vec<u8>> {
+        self.host().image(hash)
     }
 
     pub fn backup(&self, campaign: Id) -> Result<Vec<u8>, Error> {

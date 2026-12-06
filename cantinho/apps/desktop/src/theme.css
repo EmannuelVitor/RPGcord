@@ -52,6 +52,10 @@ body {
   @apply m-0 bg-bg font-sans text-sm text-ink;
 }
 
+input {
+  accent-color: var(--color-primary);
+}
+
 h1,
 h2,
 h3 {

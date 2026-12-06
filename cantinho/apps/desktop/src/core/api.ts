@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AppState, CampaignId, PlayerId } from "./types";
+import type { AppState, CampaignId, Command, ImageRef, PlayerId, Scene } from "./types";
 
 export type Restore = "restored" | "exists" | "cancelled";
 
@@ -10,10 +10,10 @@ export const core = {
   state: (selected: CampaignId | null) => invoke<AppState>("state", { selected }),
   setName: (name: string) => invoke("set_name", { name }),
   createCampaign: (name: string, description: string) => invoke<CampaignId>("create_campaign", { name, description }),
-  renameCampaign: (campaign: CampaignId, name: string, description: string) =>
-    invoke("execute", { campaign, command: { type: "rename_campaign", name, description } }),
-  removeMember: (campaign: CampaignId, player: PlayerId) =>
-    invoke("execute", { campaign, command: { type: "remove_member", player } }),
+  execute: (campaign: CampaignId, command: Command) => invoke("execute", { campaign, command }),
+  addImage: (bytes: Uint8Array, width: number, height: number) =>
+    invoke<ImageRef>("add_image", bytes, { headers: { width: String(width), height: String(height) } }),
+  image: (hash: string) => invoke<ArrayBuffer>("image", { hash }),
   remove: (campaign: CampaignId) => invoke("delete", { campaign }),
   leave: (campaign: CampaignId) => invoke("leave", { campaign }),
   openNetwork: (campaign: CampaignId) => invoke("open_network", { campaign }),
@@ -27,6 +27,27 @@ export const core = {
   pickBackup: () => invoke<Restore>("pick_backup"),
   confirmRestore: () => invoke("confirm_restore"),
 };
+
+/** O que mudar na cena; as listas se calculam a partir da cena como ela está agora. */
+export type SceneChange = Partial<Scene> | ((now: Scene) => Partial<Scene>);
+
+let writing: Promise<unknown> = Promise.resolve();
+
+/** O núcleo recebe a cena inteira: uma gravação por vez, sempre sobre a mais recente. */
+export function setScene(campaign: CampaignId, change: SceneChange) {
+  const next = writing
+    .catch(() => {})
+    .then(async () => {
+      const view = (await core.state(campaign)).snapshot?.view;
+      if (!view || view.scene === "away") throw "forbidden";
+      const now = view.scene.here;
+      return core.execute(campaign, { type: "set_scene", scene: { ...now, ...(typeof change === "function" ? change(now) : change) } });
+    });
+  writing = next;
+  return next;
+}
+
+export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 
 export type Run = (action: () => Promise<unknown>) => Promise<boolean>;
 

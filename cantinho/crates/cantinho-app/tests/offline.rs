@@ -106,3 +106,12 @@ fn a_damaged_config_is_not_overwritten() {
     assert_eq!(got.err(), Some(Error::Engine(ErrorCode::Storage)));
     assert_eq!(std::fs::read(&file).unwrap(), b"{");
 }
+
+#[test]
+fn an_image_is_kept_and_read_back() {
+    let dir = Dir::new();
+    let mut app = named(&dir, "Lia");
+    let image = app.add_image(WEBP, 20, 10).unwrap();
+    assert_eq!(app.image(&image.hash).as_deref(), Some(WEBP));
+    assert_eq!(app.add_image(b"nada", 1, 1).err(), Some(INVALID));
+}

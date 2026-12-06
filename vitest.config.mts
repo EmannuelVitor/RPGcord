@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   oxc: { jsx: { runtime: "automatic" } },
@@ -7,6 +7,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./tests/setup.ts"],
+    // o Cantinho em Tauri tem os próprios testes
+    exclude: [...configDefaults.exclude, "cantinho/**"],
     coverage: {
       provider: "v8",
       reporter: ["text", "html"],

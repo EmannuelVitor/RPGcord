@@ -1,0 +1,13 @@
+[package]
+name = "cantinho-app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+cantinho-core = { path = "../cantinho-core" }
+cantinho-host = { path = "../cantinho-host" }
+cantinho-lan = { path = "../cantinho-lan" }
+cantinho-store = { path = "../cantinho-store" }
+serde.workspace = true
+serde_json.workspace = true

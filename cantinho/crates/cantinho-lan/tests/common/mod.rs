@@ -15,7 +15,7 @@ use cantinho_core::{
     view::View,
 };
 use cantinho_host::{Host, OsEntropy, SystemClock};
-use cantinho_lan::{identity::Identity, Limits, Master, Player, Shared, Status};
+use cantinho_lan::{identity::Identity, silent, Limits, Master, Notify, Player, Shared, Status};
 use cantinho_store::MemoryStore;
 
 pub type Device = Shared<MemoryStore, SystemClock, OsEntropy>;
@@ -82,6 +82,14 @@ impl Table {
     }
 
     pub fn with(limits: Limits) -> Table {
+        Table::with_notice(limits, silent())
+    }
+
+    pub fn notifying(notice: Notify) -> Table {
+        Table::with_notice(limits(), notice)
+    }
+
+    pub fn with_notice(limits: Limits, notice: Notify) -> Table {
         let identity = Arc::new(Identity::temporary());
         let host = device(&identity);
         let campaign = host
@@ -96,6 +104,7 @@ impl Table {
             "Mestre",
             local(0),
             limits,
+            notice,
         )
         .unwrap();
         Table {
@@ -154,10 +163,15 @@ pub struct Seat {
 
 impl Seat {
     pub fn new(name: &str, code: &str) -> Seat {
+        Seat::notifying(name, code, silent())
+    }
+
+    pub fn notifying(name: &str, code: &str, notice: Notify) -> Seat {
         let identity = Arc::new(Identity::temporary());
         let host = device(&identity);
         let player =
-            Player::join_with(host.clone(), identity.clone(), name, code, limits()).unwrap();
+            Player::join_with(host.clone(), identity.clone(), name, code, limits(), notice)
+                .unwrap();
         Seat {
             identity,
             host,

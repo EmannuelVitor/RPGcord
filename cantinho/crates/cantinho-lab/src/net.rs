@@ -2,7 +2,7 @@
 
 use std::{
     collections::VecDeque,
-    net::{Ipv4Addr, SocketAddrV4, UdpSocket},
+    net::{Ipv4Addr, SocketAddrV4},
     path::Path,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
@@ -12,7 +12,7 @@ use cantinho_host::{Host, OsEntropy, SystemClock};
 use cantinho_lan::{
     code::Code,
     identity::{short_number, Identity},
-    is_local, LanError, Master, Player, Shared, Status,
+    LanError, Master, Player, Shared, Status,
 };
 use cantinho_store::{FileStore, Storage};
 use serde_json::{json, Map, Value};
@@ -26,6 +26,8 @@ enum Role {
     Master(Master<Store, SystemClock, OsEntropy>),
     Player(Player<Store, SystemClock, OsEntropy>),
 }
+
+pub use cantinho_lan::local_address;
 
 pub struct NetLab {
     host: Device,
@@ -49,18 +51,6 @@ fn open(dir: &Path) -> Result<(Arc<Identity>, Device), String> {
         Box::new(FileStore::open(dir.join("dados")).map_err(|_| lan(LanError::Storage))?);
     let host = Host::open(me.id(), store, SystemClock, OsEntropy).map_err(code)?;
     Ok((me, Arc::new(Mutex::new(host))))
-}
-
-/// O endereço deste PC na rede local, sem enviar nada; sem rede, só ele mesmo.
-pub fn local_address() -> Ipv4Addr {
-    let found = UdpSocket::bind("0.0.0.0:0").and_then(|socket| {
-        socket.connect("10.254.254.254:9")?;
-        socket.local_addr()
-    });
-    match found.map(|address| address.ip()) {
-        Ok(std::net::IpAddr::V4(ip)) if is_local(ip) => ip,
-        _ => Ipv4Addr::LOCALHOST,
-    }
 }
 
 impl NetLab {

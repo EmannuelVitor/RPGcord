@@ -30,7 +30,7 @@ use crate::{
     identity::{fingerprint, short_number, Identity},
     is_local,
     link::Link,
-    lock, Entropy, LanError, Limits, Shared, WAITING_FRAME,
+    lock, silent, Entropy, LanError, Limits, Notify, Shared, WAITING_FRAME,
 };
 
 const TICK: Duration = Duration::from_millis(20);
@@ -74,6 +74,7 @@ struct Inner<S: Storage, C: Clock, E: Entropy> {
     name: String,
     limits: Limits,
     seats: Mutex<Seats>,
+    notify: Notify,
     open: AtomicUsize,
     serial: AtomicU64,
     stopped: AtomicBool,
@@ -98,7 +99,7 @@ where
         name: &str,
         bind: SocketAddrV4,
     ) -> Result<Self, LanError> {
-        Self::open_with(host, me, campaign, name, bind, Limits::default())
+        Self::open_with(host, me, campaign, name, bind, Limits::default(), silent())
     }
 
     pub fn open_with(
@@ -108,6 +109,7 @@ where
         name: &str,
         bind: SocketAddrV4,
         limits: Limits,
+        notify: Notify,
     ) -> Result<Self, LanError> {
         let owns = lock(&host)
             .snapshot(campaign)
@@ -116,10 +118,7 @@ where
         if !owns {
             return Err(LanError::Invalid);
         }
-        let listener = TcpListener::bind(bind).map_err(|error| match error.kind() {
-            ErrorKind::AddrInUse => LanError::Busy,
-            _ => LanError::Io,
-        })?;
+        let listener = TcpListener::bind(bind).map_err(|error| bind_error(error.kind()))?;
         listener.set_nonblocking(true).map_err(|_| LanError::Io)?;
         let port = listener.local_addr().map_err(|_| LanError::Io)?.port();
         let inner = Arc::new(Inner {
@@ -129,6 +128,7 @@ where
             name: name.to_string(),
             limits,
             seats: Mutex::default(),
+            notify,
             open: AtomicUsize::new(0),
             serial: AtomicU64::new(0),
             stopped: AtomicBool::new(false),
@@ -168,16 +168,39 @@ where
 
     /// Aceitar põe a pessoa na campanha.
     pub fn accept(&self, id: PlayerId) -> Result<(), LanError> {
+        let result = self.inner.welcome(id);
+        (self.inner.notify)();
+        result
+    }
+
+    pub fn reject(&self, id: PlayerId) -> Result<(), LanError> {
+        let waiter = lock(&self.inner.seats).waiting.remove(&id);
+        waiter.ok_or(LanError::Invalid)?.link.send(Frame::Rejected);
+        (self.inner.notify)();
+        Ok(())
+    }
+
+    /// Chame depois de agir no `Host`.
+    pub fn flush(&self) {
         let mut host = lock(&self.inner.host);
         let mut seats = lock(&self.inner.seats);
+        self.inner.deliver(&mut host, &mut seats);
+    }
+}
+
+impl<S: Storage, C: Clock, E: Entropy> Inner<S, C, E> {
+    /// Põe quem aguardava na campanha e à mesa.
+    fn welcome(&self, id: PlayerId) -> Result<(), LanError> {
+        let mut host = lock(&self.host);
+        let mut seats = lock(&self.seats);
         let waiter = seats.waiting.remove(&id).ok_or(LanError::Invalid)?;
         let add = Command::AddMember {
             player: id,
             name: waiter.name,
         };
-        match host.execute(self.inner.campaign, add) {
+        match host.execute(self.campaign, add) {
             Ok(_) => {
-                self.inner.admit(&mut host, &mut seats, id, waiter.link);
+                self.admit(&mut host, &mut seats, id, waiter.link);
                 Ok(())
             }
             Err(error) => {
@@ -188,19 +211,6 @@ where
                 })
             }
         }
-    }
-
-    pub fn reject(&self, id: PlayerId) -> Result<(), LanError> {
-        let waiter = lock(&self.inner.seats).waiting.remove(&id);
-        waiter.ok_or(LanError::Invalid)?.link.send(Frame::Rejected);
-        Ok(())
-    }
-
-    /// Chame depois de agir no `Host`.
-    pub fn flush(&self) {
-        let mut host = lock(&self.inner.host);
-        let mut seats = lock(&self.inner.seats);
-        self.inner.deliver(&mut host, &mut seats);
     }
 }
 
@@ -224,7 +234,9 @@ where
     E: Entropy + 'static,
 {
     while !inner.stopped.load(Ordering::SeqCst) {
-        inner.expire();
+        if inner.expire() {
+            (inner.notify)();
+        }
         let Ok((stream, from)) = listener.accept() else {
             thread::sleep(TICK);
             continue;
@@ -261,8 +273,10 @@ impl<S: Storage, C: Clock, E: Entropy> Inner<S, C, E> {
             }
         }
         if let Some((id, receiver)) = entered {
+            (self.notify)();
             self.read(id, serial, receiver);
             self.leave(id, serial);
+            (self.notify)();
         }
     }
 
@@ -386,6 +400,8 @@ impl<S: Storage, C: Clock, E: Entropy> Inner<S, C, E> {
                 return;
             }
             self.deliver(&mut host, &mut lock(&self.seats));
+            drop(host);
+            (self.notify)();
         }
     }
 
@@ -407,8 +423,10 @@ impl<S: Storage, C: Clock, E: Entropy> Inner<S, C, E> {
         }
     }
 
-    fn expire(&self) {
+    /// Diz se alguém deixou de aguardar.
+    fn expire(&self) -> bool {
         let mut seats: MutexGuard<Seats> = lock(&self.seats);
+        let before = seats.waiting.len();
         seats.waiting.retain(|_, waiter| {
             let fresh = waiter.since.elapsed() < self.limits.waiting;
             if !fresh {
@@ -416,6 +434,7 @@ impl<S: Storage, C: Clock, E: Entropy> Inner<S, C, E> {
             }
             fresh
         });
+        seats.waiting.len() != before
     }
 }
 
@@ -424,4 +443,25 @@ fn members<S: Storage, C: Clock, E: Entropy>(host: &Host<S, C, E>, campaign: Id)
         .and_then(|snapshot| snapshot.view)
         .map(|view| view.members.into_keys().collect())
         .unwrap_or_default()
+}
+
+fn bind_error(kind: ErrorKind) -> LanError {
+    match kind {
+        // no Windows, uma porta de uma faixa reservada dá "sem permissão"
+        ErrorKind::AddrInUse | ErrorKind::PermissionDenied => LanError::Busy,
+        _ => LanError::Io,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_port_the_system_refuses_counts_as_busy() {
+        assert_eq!(bind_error(ErrorKind::AddrInUse), LanError::Busy);
+        // no Windows, uma porta de uma faixa reservada
+        assert_eq!(bind_error(ErrorKind::PermissionDenied), LanError::Busy);
+        assert_eq!(bind_error(ErrorKind::AddrNotAvailable), LanError::Io);
+    }
 }

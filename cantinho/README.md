@@ -8,6 +8,9 @@ Backend em Rust. Desenho em `docs/superpowers/specs/2026-11-30-cantinho-nucleo-d
 | `cantinho-store` | Gravação atômica por chave |
 | `cantinho-lan` | Jogo pela rede local: identidade, código de entrada, canal Noise, aceitação e reconexão |
 | `cantinho-host` | A única porta das interfaces: grava antes de adotar o estado e de enviar |
+| `cantinho-app` | Estado do aplicativo sobre o host e a rede, sem tela: nome, campanhas, mesa aberta |
+
+O app de PC está em `apps/desktop` (veja o README de lá); a bancada de testes, em `apps/teste`.
 
 ## Verificação
 

@@ -1,0 +1,76 @@
+import { Pencil, UserMinus } from "lucide-react";
+import { useState } from "react";
+import { core, type Run } from "../core/api";
+import type { AppState, CampaignItem, PlayerId, View } from "../core/types";
+import { Button } from "../ui/Button";
+import { Dialog } from "../ui/Dialog";
+import { Field } from "../ui/Field";
+import { netOf, NetworkSection } from "./NetworkSection";
+
+type Props = { state: AppState; item: CampaignItem; run: Run };
+type Asking = { kind: "rename" } | { kind: "remove"; id: PlayerId; name: string };
+
+export function TablePanel({ state, item, run }: Props) {
+  const view = state.snapshot?.view;
+  return (
+    <div className="flex flex-col gap-6">
+      <NetworkSection state={state} item={item} run={run} />
+      {view && <Members state={state} item={item} run={run} view={view} />}
+    </div>
+  );
+}
+
+function Members({ state, item, run, view }: Props & { view: View }) {
+  const [asking, setAsking] = useState<Asking>();
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const net = netOf(state.net, item);
+  const connected = net?.role === "master" ? net.connected : undefined;
+  const close = () => setAsking(undefined);
+  const done = async (action: () => Promise<unknown>) => {
+    if (await run(action)) close();
+  };
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="text-heading">Participantes</h3>
+      <ul className="flex flex-col gap-1">
+        {Object.entries(view.members).map(([id, member]) => (
+          <li key={id} className="flex items-center gap-2 rounded-control bg-surface-elevated px-3 py-2">
+            {connected && id !== view.gm && (
+              <span title={connected.includes(id) ? "conectado" : "fora"} className={`size-2 rounded-full ${connected.includes(id) ? "bg-ok" : "bg-ink-faint"}`} />
+            )}
+            <span className="min-w-0 flex-1 truncate">{member.name}</span>
+            <span className="text-ink-faint">{[id === view.gm && "mestre", id === view.you && "você"].filter(Boolean).join(", ")}</span>
+            {item.is_gm && id !== view.gm && (
+              <button type="button" aria-label={`Remover ${member.name}`} className="cursor-pointer text-danger" onClick={() => setAsking({ kind: "remove", id, name: member.name })}>
+                <UserMinus size={16} />
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {item.is_gm && (
+        <Button
+          onClick={() => {
+            setName(view.name);
+            setDescription(view.description);
+            setAsking({ kind: "rename" });
+          }}
+        >
+          <Pencil size={14} /> Renomear campanha
+        </Button>
+      )}
+      {asking?.kind === "rename" && (
+        <Dialog title="Renomear campanha" confirm="Salvar" onCancel={close} onConfirm={() => void done(() => core.renameCampaign(item.campaign, name, description))}>
+          <Field label="Nome" value={name} maxLength={80} autoFocus onChange={(e) => setName(e.target.value)} />
+          <Field label="Descrição" value={description} maxLength={1000} onChange={(e) => setDescription(e.target.value)} />
+        </Dialog>
+      )}
+      {asking?.kind === "remove" && (
+        <Dialog title={`Remover ${asking.name}?`} confirm="Remover" tone="danger" onCancel={close} onConfirm={() => void done(() => core.removeMember(item.campaign, asking.id))}>
+          <p>A pessoa perde o acesso à mesa. Para voltar, precisa pedir para entrar de novo.</p>
+        </Dialog>
+      )}
+    </section>
+  );
+}

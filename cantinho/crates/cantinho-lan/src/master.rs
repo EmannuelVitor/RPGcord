@@ -118,10 +118,7 @@ where
         if !owns {
             return Err(LanError::Invalid);
         }
-        let listener = TcpListener::bind(bind).map_err(|error| match error.kind() {
-            ErrorKind::AddrInUse => LanError::Busy,
-            _ => LanError::Io,
-        })?;
+        let listener = TcpListener::bind(bind).map_err(|error| bind_error(error.kind()))?;
         listener.set_nonblocking(true).map_err(|_| LanError::Io)?;
         let port = listener.local_addr().map_err(|_| LanError::Io)?.port();
         let inner = Arc::new(Inner {
@@ -446,4 +443,25 @@ fn members<S: Storage, C: Clock, E: Entropy>(host: &Host<S, C, E>, campaign: Id)
         .and_then(|snapshot| snapshot.view)
         .map(|view| view.members.into_keys().collect())
         .unwrap_or_default()
+}
+
+fn bind_error(kind: ErrorKind) -> LanError {
+    match kind {
+        // no Windows, uma porta de uma faixa reservada dá "sem permissão"
+        ErrorKind::AddrInUse | ErrorKind::PermissionDenied => LanError::Busy,
+        _ => LanError::Io,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_port_the_system_refuses_counts_as_busy() {
+        assert_eq!(bind_error(ErrorKind::AddrInUse), LanError::Busy);
+        // no Windows, uma porta de uma faixa reservada
+        assert_eq!(bind_error(ErrorKind::PermissionDenied), LanError::Busy);
+        assert_eq!(bind_error(ErrorKind::AddrNotAvailable), LanError::Io);
+    }
 }

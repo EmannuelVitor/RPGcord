@@ -184,3 +184,41 @@ fn only_the_owner_opens_and_only_a_player_leaves() {
         Err(Error::Engine(ErrorCode::Forbidden))
     );
 }
+
+#[test]
+fn another_port_may_be_asked_for_when_the_saved_one_is_taken() {
+    let dir = Dir::new();
+    let mut gm = named(&dir, "Lia");
+    let campaign = gm.create_campaign("Mesa", "").unwrap();
+    gm.open_network(campaign, HERE).unwrap();
+    let port = Code::parse(&code_of(&mut gm)).unwrap().addr.port();
+    gm.disconnect();
+    let _taken = TcpListener::bind((HERE, port)).unwrap();
+    gm.forget_port(campaign).unwrap();
+    gm.open_network(campaign, HERE).unwrap();
+    assert_ne!(Code::parse(&code_of(&mut gm)).unwrap().addr.port(), port);
+}
+
+#[test]
+fn a_table_that_fails_to_open_leaves_the_open_one_alone() {
+    let dir = Dir::new();
+    let mut gm = named(&dir, "Lia");
+    let first = gm.create_campaign("Mesa", "").unwrap();
+    let second = gm.create_campaign("Outra", "").unwrap();
+    gm.open_network(second, HERE).unwrap();
+    let port = Code::parse(&code_of(&mut gm)).unwrap().addr.port();
+    gm.open_network(first, HERE).unwrap();
+    let _taken = TcpListener::bind((HERE, port)).unwrap();
+    assert_eq!(
+        gm.open_network(second, HERE),
+        Err(Error::Lan(LanError::Busy))
+    );
+    assert!(matches!(
+        state(&mut gm, None).net,
+        Some(NetState::Master { campaign, .. }) if campaign == first
+    ));
+    // reabrir a que já está aberta usa a mesma porta
+    let code = code_of(&mut gm);
+    gm.open_network(first, HERE).unwrap();
+    assert_eq!(code_of(&mut gm), code);
+}

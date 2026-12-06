@@ -17,6 +17,7 @@ export const core = {
   remove: (campaign: CampaignId) => invoke("delete", { campaign }),
   leave: (campaign: CampaignId) => invoke("leave", { campaign }),
   openNetwork: (campaign: CampaignId) => invoke("open_network", { campaign }),
+  forgetPort: (campaign: CampaignId) => invoke("forget_port", { campaign }),
   join: (code: string) => invoke("join", { code }),
   reconnect: (campaign: CampaignId) => invoke("reconnect", { campaign }),
   disconnect: () => invoke("disconnect"),

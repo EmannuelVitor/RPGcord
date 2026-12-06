@@ -72,7 +72,10 @@ impl App {
     /// Abre a minha campanha. Em `127.0.0.1` só este PC alcança; em outro endereço, a rede local.
     pub fn open_network(&mut self, campaign: Id, advertise: Ipv4Addr) -> Result<(), Error> {
         let name = self.name()?;
-        self.disconnect();
+        // reabrir esta mesa precisa soltar a porta antes; outra conexão só cai se a nova abrir
+        if matches!(&self.net, Some(Net::Master { campaign: c, .. }) if *c == campaign) {
+            self.disconnect();
+        }
         let port = self.config.ports.get(&campaign).copied().unwrap_or(0);
         let listen = if advertise.is_loopback() {
             advertise
@@ -98,6 +101,13 @@ impl App {
             advertise,
         });
         Ok(())
+    }
+
+    /// Esquece a porta guardada: a próxima abertura escolhe outra, e o código muda.
+    pub fn forget_port(&mut self, campaign: Id) -> Result<(), Error> {
+        self.config.change(|data| {
+            data.ports.remove(&campaign);
+        })
     }
 
     pub fn join(&mut self, code: &str) -> Result<(), Error> {

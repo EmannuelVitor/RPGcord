@@ -27,14 +27,30 @@ export function NetworkSection(props: Props) {
 
 function Hosting({ state, item, run }: Props) {
   const net = netOf(state.net, item);
+  const [busy, setBusy] = useState(false);
+  const open = (fresh: boolean) =>
+    run(async () => {
+      if (fresh) await core.forgetPort(item.campaign);
+      setBusy(false);
+      await core.openNetwork(item.campaign).catch((code) => {
+        setBusy(code === "busy");
+        throw code;
+      });
+    });
   if (net?.role !== "master") {
     return (
       <>
         <p className="text-ink-dim">A mesa está fechada: ninguém entra nem recebe mudanças.</p>
         {state.net && <p className="text-warn">Abrir aqui fecha a outra conexão.</p>}
-        <Button tone="primary" onClick={() => void run(() => core.openNetwork(item.campaign))}>
+        <Button tone="primary" onClick={() => void open(false)}>
           Abrir na rede
         </Button>
+        {busy && (
+          <>
+            <p className="text-warn">Dá para usar outra porta, mas o código muda e os jogadores precisam do novo.</p>
+            <Button onClick={() => void open(true)}>Abrir com outra porta</Button>
+          </>
+        )}
       </>
     );
   }

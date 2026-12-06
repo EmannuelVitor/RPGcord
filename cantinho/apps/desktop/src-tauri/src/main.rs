@@ -72,6 +72,11 @@ fn open_network(app: State<Shared>, campaign: Id) -> Result<(), Error> {
 }
 
 #[tauri::command]
+fn forget_port(app: State<Shared>, campaign: Id) -> Result<(), Error> {
+    with(&app, |app| app.forget_port(campaign))
+}
+
+#[tauri::command]
 fn join(app: State<Shared>, code: String) -> Result<(), Error> {
     with(&app, |app| app.join(&code))
 }
@@ -187,6 +192,7 @@ fn main() {
             delete,
             leave,
             open_network,
+            forget_port,
             join,
             reconnect,
             disconnect,

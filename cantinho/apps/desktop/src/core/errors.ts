@@ -9,7 +9,7 @@ const MESSAGES = new Map(
     protocol: "Arquivo ou mensagem não reconhecido.",
     storage: "Não foi possível ler ou gravar os dados neste PC.",
     io: "Falha na rede.",
-    busy: "A porta desta mesa está sendo usada por outro programa.",
+    busy: "A porta desta mesa está ocupada ou bloqueada neste PC.",
     handshake: "Não foi possível estabelecer a conexão segura.",
     wrong_master: "Quem respondeu não é o mestre deste código.",
     rejected: "Recusado pelo mestre.",

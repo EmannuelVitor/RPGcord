@@ -1,5 +1,6 @@
 import { type InputHTMLAttributes, type TextareaHTMLAttributes, useEffect, useRef, useState } from "react";
 import { Field, inputStyle } from "./Field";
+import { save } from "./saving";
 
 /** O rascunho de um campo. Enquanto a pessoa digita, o que chega de fora não o apaga. */
 function useDraft(value: string | number, onCommit: (value: string) => unknown) {
@@ -19,9 +20,14 @@ function useDraft(value: string | number, onCommit: (value: string) => unknown) 
       if (!typing.current) return;
       typing.current = false;
       if (draft === String(value)) return;
-      await onCommit(draft);
-      // mostra o que ficou, mesmo que o Rust tenha ajustado
-      setSaved((n) => n + 1);
+      if (await save(() => onCommit(draft))) {
+        // mostra o que ficou, mesmo que o Rust tenha ajustado
+        setSaved((n) => n + 1);
+        return;
+      }
+      // não gravou: o texto fica, para tentar de novo
+      if (!typing.current) setDraft(draft);
+      typing.current = true;
     },
   };
 }

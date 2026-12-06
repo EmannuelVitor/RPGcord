@@ -1,11 +1,15 @@
 import { EyeOff, Minus, Plus, RotateCcw } from "lucide-react";
+import { useState } from "react";
+import { core, type Run } from "../core/api";
 import { useImage } from "../core/image";
-import type { Asset, Scene, Token, View } from "../core/types";
+import type { Asset, Id, Scene, View } from "../core/types";
+import { AddToken, Pin, TokenCard } from "./Tokens";
+import { useDrag } from "./useDrag";
 import { useViewport } from "./useViewport";
 import { Fog, Glows } from "./Overlays";
-import { isGm, sceneOf, tokenName } from "./pieces";
+import { isGm, sceneOf } from "./pieces";
 
-export function Board({ view }: { view: View }) {
+export function Board({ view, run }: { view: View; run: Run }) {
   const scene = sceneOf(view);
   if (!scene) {
     return (
@@ -16,16 +20,21 @@ export function Board({ view }: { view: View }) {
       </div>
     );
   }
-  return <Stage view={view} scene={scene} />;
+  return <Stage view={view} scene={scene} run={run} />;
 }
 
-function Stage({ view, scene }: { view: View; scene: Scene }) {
+function Stage({ view, scene, run }: { view: View; scene: Scene; run: Run }) {
   const url = useImage(scene.image?.hash);
   const port = useViewport(scene.image, scene.fit);
   const aspect = port.size.height / port.size.width;
   const gm = isGm(view);
   const assets = Object.values(view.assets).sort((a, b) => a.layer - b.layer);
   const tokens = Object.values(view.tokens);
+  const [picked, setPicked] = useState<Id>();
+  const card = picked ? view.tokens[picked] : undefined;
+  const drag = useDrag(port.map, (id, at) => run(() => core.execute(view.campaign, { type: "move_token", id, ...at })));
+  const pin = (kind: "hero" | "monster") =>
+    tokens.filter((t) => kind in t.kind).map((t) => <Pin key={t.id} view={view} token={t} drag={drag} onTap={() => setPicked(t.id)} />);
   const bounds = scene.bounds;
   const grid = scene.grid_size * port.zoom;
   const line = "color-mix(in oklab, var(--color-ink) 14%, transparent)";
@@ -42,11 +51,11 @@ function Stage({ view, scene }: { view: View; scene: Scene }) {
               />
             )}
             {assets.filter((a) => a.fog_affected).map((a) => <AssetPiece key={a.id} asset={a} />)}
-            {tokens.filter((t) => "monster" in t.kind).map((t) => <Pin key={t.id} view={view} token={t} />)}
+            {pin("monster")}
             {scene.fog && <Fog view={view} scene={scene} aspect={aspect} />}
             {assets.filter((a) => !a.fog_affected).map((a) => <AssetPiece key={a.id} asset={a} />)}
             <Glows scene={scene} aspect={aspect} />
-            {tokens.filter((t) => "hero" in t.kind).map((t) => <Pin key={t.id} view={view} token={t} />)}
+            {pin("hero")}
             {gm && bounds.enabled && (
               <div
                 className="pointer-events-none absolute border border-dashed border-warn"
@@ -62,6 +71,10 @@ function Stage({ view, scene }: { view: View; scene: Scene }) {
         <Tool label="Aumentar zoom" onClick={() => port.zoomBy(1.2)}><Plus size={16} /></Tool>
         <Tool label="Reenquadrar o mapa" onClick={port.reset}><RotateCcw size={15} /></Tool>
       </div>
+      <div className="absolute right-3 top-3">
+        <AddToken view={view} run={run} />
+      </div>
+      {card && <TokenCard key={card.id} view={view} token={card} run={run} onClose={() => setPicked(undefined)} />}
       <p className="pointer-events-none absolute left-3 top-3 rounded-control bg-surface px-2 py-1 text-meta text-ink-dim">{scene.name}</p>
     </div>
   );
@@ -88,19 +101,6 @@ function AssetPiece({ asset }: { asset: Asset }) {
       ) : (
         <span className="block truncate rounded-control border border-line bg-surface-elevated p-1 text-center text-micro">{asset.name}</span>
       )}
-    </div>
-  );
-}
-
-function Pin({ view, token }: { view: View; token: Token }) {
-  const url = useImage("monster" in token.kind ? token.kind.monster.image?.hash : undefined);
-  const name = tokenName(view, token);
-  return (
-    <div className={`absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center ${token.hidden ? "opacity-50" : ""}`} style={{ left: `${token.x}%`, top: `${token.y}%` }}>
-      <span className="flex size-9 items-center justify-center overflow-hidden rounded-full border-2 border-ink font-semibold" style={{ backgroundColor: token.color }}>
-        {url ? <img src={url} alt="" draggable={false} className="size-full object-cover" /> : name.slice(0, 2).toUpperCase()}
-      </span>
-      <span className="max-w-28 truncate rounded-control bg-scrim px-1 text-micro">{name}</span>
     </div>
   );
 }

@@ -45,7 +45,7 @@ export function Table({ state, item, run, onBack }: Props) {
           {view?.description && <p className="truncate text-ink-dim">{view.description}</p>}
         </header>
         {view ? (
-          <Board view={view} />
+          <Board view={view} run={run} />
         ) : (
           <div className="flex flex-1 items-center justify-center bg-bg-deep p-6 text-center text-ink-faint">
             Esta mesa não está disponível neste PC: ainda não chegou ou você foi removido.

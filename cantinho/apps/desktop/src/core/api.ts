@@ -28,6 +28,8 @@ export const core = {
   confirmRestore: () => invoke("confirm_restore"),
 };
 
+export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+
 export type Run = (action: () => Promise<unknown>) => Promise<boolean>;
 
 /** O estado inteiro, refeito depois de cada ação e quando a rede avisa. */

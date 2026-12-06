@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, Dices, Map as MapIcon, NotebookPen, ScrollText, Swords, Users, X } from "lucide-react";
+import { ArrowLeft, BookOpen, Dices, Map as MapIcon, NotebookPen, ScrollText, Swords, UserRound, Users, X } from "lucide-react";
 import { type PointerEvent, type ReactNode, useEffect, useState } from "react";
 import type { Run } from "../core/api";
 import { DicePanel } from "../game/DicePanel";
@@ -7,6 +7,7 @@ import { SheetPanel } from "../game/SheetPanel";
 import type { AppState, CampaignItem, Light } from "../core/types";
 import { JournalPanel } from "../prep/JournalPanel";
 import { NotesPanel } from "../prep/NotesPanel";
+import { NpcPanel } from "../prep/NpcPanel";
 import { Board } from "../map/Board";
 import { isGm, sceneOf } from "../map/pieces";
 import { ScenePanel } from "../map/ScenePanel";
@@ -24,7 +25,11 @@ const ALL = [
   ["notas", NotebookPen],
 ] as const;
 
-const TITLE = { mesa: "Mesa", cena: "Cena", ficha: "Ficha", dados: "Dados", iniciativa: "Iniciativa", diario: "Diário", notas: "Notas" };
+const GM_ONLY = [
+  ["npcs", UserRound],
+] as const;
+
+const TITLE = { mesa: "Mesa", cena: "Cena", ficha: "Ficha", dados: "Dados", iniciativa: "Iniciativa", diario: "Diário", notas: "Notas", npcs: "NPCs" };
 
 const WIDTH = { start: 340, min: 280, max: 560 };
 
@@ -34,6 +39,7 @@ export function Table({ state, item, run, onBack }: Props) {
   const [editing, setEditing] = useState<Light>();
   const [width, setWidth] = useState(WIDTH.start);
   const view = state.snapshot?.view;
+  const secrets = state.snapshot?.secrets;
   const pending = state.snapshot?.pending ?? [];
   const scene = view && isGm(view) ? sceneOf(view) : undefined;
   const net = netOf(state.net, item);
@@ -68,7 +74,7 @@ export function Table({ state, item, run, onBack }: Props) {
         <Tab icon={<ArrowLeft size={20} />} label="Início" onClick={onBack} />
         <Tab icon={<Users size={20} />} label="Mesa" active={panel === "mesa"} badge={requests} onClick={() => toggle("mesa")} />
         {scene && <Tab icon={<MapIcon size={20} />} label="Cena" active={panel === "cena"} onClick={() => toggle("cena")} />}
-        {ALL.map(([key, Icon]) => (
+        {[...ALL, ...(secrets ? GM_ONLY : [])].map(([key, Icon]) => (
           <Tab key={key} icon={<Icon size={20} />} label={TITLE[key]} active={panel === key} disabled={!view} onClick={() => toggle(key)} />
         ))}
       </nav>
@@ -113,6 +119,8 @@ export function Table({ state, item, run, onBack }: Props) {
               <JournalPanel view={view} run={run} />
             ) : panel === "notas" && view ? (
               <NotesPanel view={view} snapshot={state.snapshot!} run={run} />
+            ) : panel === "npcs" && view && secrets ? (
+              <NpcPanel view={view} npcs={secrets.npcs} run={run} />
             ) : (
               <TablePanel state={state} item={item} run={run} />
             )}

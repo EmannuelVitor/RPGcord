@@ -237,3 +237,25 @@ fn a_player_receives_the_map_image() {
         ana.image(&image.hash).as_deref() == Some(WEBP)
     });
 }
+
+#[test]
+fn what_a_player_does_offline_already_shows_on_their_sheet() {
+    let (a, b) = (Dir::new(), Dir::new());
+    let (mut gm, mut ana, campaign) = table(&a, &b);
+    gm.disconnect();
+    let sheet = "00000000000000000000000000000001";
+    ana.execute(
+        campaign,
+        json!({"type":"create_character","id":sheet,"owner":null,"name":"Ana","fields":{}}),
+    )
+    .unwrap();
+    ana.execute(
+        campaign,
+        json!({"type":"update_character","id":sheet,"name":"Nina","fields":{}}),
+    )
+    .unwrap();
+    let snapshot = state(&mut ana, Some(campaign)).snapshot.unwrap();
+    assert_eq!(snapshot.pending.len(), 2);
+    let view = snapshot.view.unwrap();
+    assert_eq!(view.characters.values().next().unwrap().name, "Nina");
+}

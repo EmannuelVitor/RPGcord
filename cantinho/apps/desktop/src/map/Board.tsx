@@ -1,15 +1,23 @@
-import { EyeOff, Minus, Plus, RotateCcw } from "lucide-react";
+import { EyeOff, Lightbulb, Minus, Plus, RotateCcw } from "lucide-react";
 import { useState } from "react";
-import { core, type Run } from "../core/api";
+import { core, type Run, setScene } from "../core/api";
 import { useImage } from "../core/image";
-import type { Asset, Id, Scene, View } from "../core/types";
+import type { Asset, Id, Light, Scene, View } from "../core/types";
+import { toPercent } from "./geometry";
+import { LightEditor } from "./LightEditor";
+import { has, newLight, without, withLight } from "./lights";
+import type { Tool as PointerTool } from "./tool";
+import { useBrush } from "./useBrush";
 import { AddToken, Pin, TokenCard } from "./Tokens";
 import { useDrag } from "./useDrag";
 import { useViewport } from "./useViewport";
 import { Fog, Glows } from "./Overlays";
 import { isGm, sceneOf } from "./pieces";
 
-export function Board({ view, run }: { view: View; run: Run }) {
+type Props = { view: View; run: Run; tool: PointerTool; editing?: Light; onEdit: (light?: Light) => void };
+
+export function Board(props: Props) {
+  const { view } = props;
   const scene = sceneOf(view);
   if (!scene) {
     return (
@@ -20,14 +28,21 @@ export function Board({ view, run }: { view: View; run: Run }) {
       </div>
     );
   }
-  return <Stage view={view} scene={scene} run={run} />;
+  return <Stage {...props} scene={scene} />;
 }
 
-function Stage({ view, scene, run }: { view: View; scene: Scene; run: Run }) {
+function Stage({ view, scene, run, tool, editing, onEdit }: Props & { scene: Scene }) {
   const url = useImage(scene.image?.hash);
   const port = useViewport(scene.image, scene.fit);
   const aspect = port.size.height / port.size.width;
   const gm = isGm(view);
+  const save = (change: Partial<Scene>) => run(() => setScene(view.campaign, scene, change));
+  const brush = useBrush(port.map, tool, scene.revealed, (revealed) => save({ revealed }));
+  const lamp = useDrag(port.map, (id, at) => save({ lights: scene.lights.map((l) => (l.id === id ? { ...l, ...at } : l)) }));
+  // o que está sendo pintado ou ajustado aparece antes de ser gravado
+  const shown: Scene = { ...scene, revealed: brush.areas, lights: editing ? withLight(scene, editing) : scene.lights };
+  const painting = scene.fog && (tool.kind === "reveal" || tool.kind === "hide");
+  const pointer = painting ? brush.handlers : tool.kind === "light" ? {} : port.pan;
   const assets = Object.values(view.assets).sort((a, b) => a.layer - b.layer);
   const tokens = Object.values(view.tokens);
   const [picked, setPicked] = useState<Id>();
@@ -40,9 +55,17 @@ function Stage({ view, scene, run }: { view: View; scene: Scene; run: Run }) {
   const line = "color-mix(in oklab, var(--color-ink) 14%, transparent)";
   return (
     <div className="relative min-h-0 flex-1 bg-bg-deep">
-      <div ref={port.scroller} className="absolute inset-0 cursor-grab overflow-hidden touch-none" {...port.pan}>
+      <div ref={port.scroller} className={`absolute inset-0 touch-none overflow-hidden ${tool.kind === "move" ? "cursor-grab" : "cursor-crosshair [&_button]:pointer-events-none"}`} {...pointer}>
         <div className="flex items-center justify-center" style={port.stage}>
-          <div ref={port.map} className="relative shrink-0 overflow-hidden bg-surface select-none" style={port.size}>
+          <div
+            ref={port.map}
+            className="relative shrink-0 overflow-hidden bg-surface select-none"
+            style={port.size}
+            onClick={(event) => {
+              if (tool.kind !== "light") return;
+              onEdit(newLight(toPercent({ x: event.clientX, y: event.clientY }, port.map.current!.getBoundingClientRect())));
+            }}
+          >
             {url && <img src={url} alt="Mapa da cena" draggable={false} className="size-full" />}
             {scene.grid && (
               <div
@@ -52,9 +75,26 @@ function Stage({ view, scene, run }: { view: View; scene: Scene; run: Run }) {
             )}
             {assets.filter((a) => a.fog_affected).map((a) => <AssetPiece key={a.id} asset={a} />)}
             {pin("monster")}
-            {scene.fog && <Fog view={view} scene={scene} aspect={aspect} />}
+            {shown.fog && <Fog view={view} scene={shown} aspect={aspect} />}
             {assets.filter((a) => !a.fog_affected).map((a) => <AssetPiece key={a.id} asset={a} />)}
-            <Glows scene={scene} aspect={aspect} />
+            <Glows scene={shown} aspect={aspect} />
+            {gm &&
+              shown.lights.map((light) => {
+                const at = lamp.at(light);
+                return (
+                  <button
+                    key={light.id}
+                    type="button"
+                    aria-label={`Luz ${light.name}`}
+                    title={light.name}
+                    className={`absolute flex size-6 -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center rounded-full border bg-scrim ${light.enabled ? "" : "opacity-50"}`}
+                    style={{ left: `${at.x}%`, top: `${at.y}%`, borderColor: light.color, color: light.color }}
+                    {...lamp.bind(light, true, () => onEdit(light))}
+                  >
+                    <Lightbulb size={13} />
+                  </button>
+                );
+              })}
             {pin("hero")}
             {gm && bounds.enabled && (
               <div
@@ -74,7 +114,17 @@ function Stage({ view, scene, run }: { view: View; scene: Scene; run: Run }) {
       <div className="absolute right-3 top-3">
         <AddToken view={view} run={run} />
       </div>
-      {card && <TokenCard key={card.id} view={view} token={card} run={run} onClose={() => setPicked(undefined)} />}
+      {editing && (
+        <LightEditor
+          light={editing}
+          isNew={!has(scene, editing)}
+          onChange={onEdit}
+          onSave={() => void save({ lights: withLight(scene, editing) }).then((done) => done && onEdit())}
+          onDelete={() => void save({ lights: without(scene, editing.id) }).then((done) => done && onEdit())}
+          onCancel={() => onEdit()}
+        />
+      )}
+      {card && !editing && <TokenCard key={card.id} view={view} token={card} run={run} onClose={() => setPicked(undefined)} />}
       <p className="pointer-events-none absolute left-3 top-3 rounded-control bg-surface px-2 py-1 text-meta text-ink-dim">{scene.name}</p>
     </div>
   );

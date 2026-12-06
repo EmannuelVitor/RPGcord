@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AppState, CampaignId, Command, ImageRef, PlayerId } from "./types";
+import type { AppState, CampaignId, Command, ImageRef, PlayerId, Scene } from "./types";
 
 export type Restore = "restored" | "exists" | "cancelled";
 
@@ -27,6 +27,10 @@ export const core = {
   pickBackup: () => invoke<Restore>("pick_backup"),
   confirmRestore: () => invoke("confirm_restore"),
 };
+
+/** O núcleo recebe a cena inteira. */
+export const setScene = (campaign: CampaignId, scene: Scene, change: Partial<Scene>) =>
+  core.execute(campaign, { type: "set_scene", scene: { ...scene, ...change } });
 
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 

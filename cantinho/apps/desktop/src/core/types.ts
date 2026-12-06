@@ -48,7 +48,49 @@ export type Scene = {
   excluded: PlayerId[];
 };
 
-export type Character = { id: Id; owner: PlayerId; controllers: PlayerId[]; name: string };
+export type FieldValue = boolean | number | string | { current: number; max: number };
+
+export type Character = { id: Id; owner: PlayerId; controllers: PlayerId[]; name: string; fields: Record<string, FieldValue> };
+
+export type Category = "attributes" | "skills" | "abilities" | "inventory";
+export type FieldType = "text" | "number" | "status" | "checkbox" | "counter" | "richtext";
+
+export type SheetField = {
+  id: string;
+  category: Category;
+  type: FieldType;
+  label: string;
+  placeholder?: string;
+  formula?: string;
+  defaultValue?: FieldValue;
+  defaultMax?: number;
+  min?: number;
+  max?: number;
+};
+
+export type Template = { name: string; version: number; systemId: string; systemName: string; fields: SheetField[] };
+
+export type RollMode = "sum" | "highest" | "lowest";
+
+export type RollSpec = { sides: number; quantity: number; modifier: number; mode: RollMode };
+
+export type Roll = {
+  id: Id;
+  player: PlayerId;
+  player_name: string;
+  spec: RollSpec;
+  outcome: { results: number[]; value: number; total: number };
+  created_at: number;
+};
+
+export type Initiative = {
+  entries: { id: Id; token: Id | null; name: string; value: number }[];
+  active: Id | null;
+  round: number;
+  running: boolean;
+};
+
+export type Catalog = { dice: number[]; presets: { id: string; name: string; description: string }[] };
 
 export type TokenKind =
   | { hero: { character: Id } }
@@ -87,6 +129,16 @@ export type Command =
   | { type: "rename_campaign"; name: string; description: string }
   | { type: "remove_member"; player: PlayerId }
   | { type: "create_character"; id: Id; owner: PlayerId | null; name: string; fields: Record<string, never> }
+  | { type: "update_character"; id: Id; name: string | null; fields: Record<string, FieldValue> }
+  | { type: "delete_character"; id: Id }
+  | { type: "link_character"; player: PlayerId; character: Id | null }
+  | { type: "set_template"; template: unknown }
+  | { type: "apply_preset"; preset: string }
+  | { type: "roll"; spec: RollSpec }
+  | { type: "delete_roll"; id: Id }
+  | { type: "set_initiative"; initiative: Initiative }
+  | { type: "advance_initiative"; forward: boolean }
+  | { type: "roll_initiative" }
   | { type: "set_scene"; scene: Scene }
   | { type: "save_token"; token: Token }
   | { type: "move_token"; id: Id; x: number; y: number }
@@ -101,7 +153,10 @@ export type View = {
   description: string;
   gm: PlayerId;
   you: PlayerId;
-  members: Record<PlayerId, { name: string }>;
+  members: Record<PlayerId, { name: string; character: Id | null }>;
+  template: Template;
+  rolls: Roll[];
+  initiative: Initiative;
   characters: Record<Id, Character>;
   scene: "away" | { here: Scene };
   tokens: Record<Id, Token>;
@@ -111,7 +166,7 @@ export type View = {
 export type Snapshot = {
   view: View | null;
   /** O que foi feito e o mestre ainda não confirmou. */
-  pending: unknown[];
+  pending: { command: Command }[];
 };
 
 export type Status =

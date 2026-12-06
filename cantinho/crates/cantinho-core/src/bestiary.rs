@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     id::Id,
+    map::ImageRef,
     text::{clean_line, clean_text, hex_color},
 };
 
@@ -41,6 +42,8 @@ pub struct Creature {
     pub initials: String,
     #[serde(default)]
     pub color: String,
+    #[serde(default)]
+    pub image: Option<ImageRef>,
     #[serde(default)]
     pub sheet: MonsterSheet,
 }
@@ -168,6 +171,7 @@ impl Creature {
             initials,
             name,
             color: hex_color(&self.color, "#b75252"),
+            image: ImageRef::checked(&self.image),
             sheet: self.sheet.normalized(),
         }
     }

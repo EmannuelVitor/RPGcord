@@ -7,11 +7,11 @@ use serde_json::Value;
 
 use crate::{
     bestiary::{Creature, Npc, MAX_CREATURES, MAX_NPCS},
-    dice::{self, RollSpec},
+    dice::{self, RollMode, RollSpec},
     env::Env,
     error::ErrorCode,
     id::{Id, PlayerId},
-    initiative::Initiative,
+    initiative::{Entry, Initiative},
     map::Scene,
     note::{Note, MAX_NOTE_SEQ},
     pieces::{self, Asset, Token, TokenKind, MAX_ASSETS},
@@ -21,7 +21,7 @@ use crate::{
         campaign_texts, required_name, Character, Member, Roll, State, MAX_CHARACTERS, MAX_MEMBERS,
         MAX_ROLLS,
     },
-    text::{clean_line, clean_text},
+    text::clean_text,
 };
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -103,6 +103,8 @@ pub enum Command {
     AdvanceInitiative {
         forward: bool,
     },
+    /// Um d20 para cada pino; o combate começa de novo.
+    RollInitiative,
     SaveCreature {
         creature: Creature,
     },
@@ -127,7 +129,7 @@ pub enum Command {
 /// Grava só os campos do modelo atual com valor válido; o resto é ignorado.
 /// O tamanho conta apenas o que o modelo atual mostra. Uma ficha que uma troca de modelo
 /// deixou acima do teto ainda aceita edições que não a aumentem.
-fn write_fields(
+pub(crate) fn write_fields(
     character: &mut Character,
     template: &Template,
     changes: &BTreeMap<String, Value>,
@@ -165,6 +167,34 @@ fn remove_member(state: &mut State, player: PlayerId) -> Result<(), ErrorCode> {
     }
     state.notes.retain(|_, note| note.is_shared());
     Ok(())
+}
+
+fn rolled_initiative(state: &State, env: &mut Env) -> Result<Initiative, ErrorCode> {
+    let d20 = RollSpec {
+        sides: 20,
+        quantity: 1,
+        modifier: 0,
+        mode: RollMode::Sum,
+    };
+    let mut entries = Vec::new();
+    for token in state.tokens.values() {
+        let name = match &token.kind {
+            TokenKind::Monster { name, .. } => Some(name),
+            TokenKind::Hero { character } => state.characters.get(character).map(|c| &c.name),
+        };
+        entries.push(Entry {
+            id: Id::random(env.entropy),
+            token: Some(token.id),
+            name: name.cloned().unwrap_or_default(),
+            // um d20 não passa de 20
+            value: dice::roll(&d20, env.entropy)?.1.value as i32,
+        });
+    }
+    let rolled = Initiative {
+        entries,
+        ..Initiative::default()
+    };
+    Ok(rolled.normalized().advanced(true))
 }
 
 /// Aplica um comando de `author`. Devolve o estado novo; em caso de erro nada muda.
@@ -245,13 +275,7 @@ pub fn apply(
             if next.characters.len() >= MAX_CHARACTERS {
                 return Err(ErrorCode::Full);
             }
-            let mut character = Character {
-                id: *id,
-                owner,
-                controllers: BTreeSet::from([owner]),
-                name: clean_line(name, 100),
-                fields: BTreeMap::new(),
-            };
+            let mut character = Character::new(*id, owner, name);
             write_fields(&mut character, &next.template, fields)?;
             next.characters.insert(*id, character);
             if let Some(member) = next.members.get_mut(&owner) {
@@ -262,7 +286,7 @@ pub fn apply(
             let character = next.characters.get_mut(id).ok_or(ErrorCode::NotFound)?;
             allow(is_gm || character.controllers.contains(&author))?;
             if let Some(name) = name {
-                character.name = clean_line(name, 100);
+                character.rename(name);
             }
             write_fields(character, &next.template, fields)?;
         }
@@ -344,11 +368,15 @@ pub fn apply(
         }
         Command::SetInitiative { initiative } => {
             allow(is_gm)?;
-            next.initiative = initiative.normalized();
+            next.initiative = state.initiative.replaced_by(initiative);
         }
         Command::AdvanceInitiative { forward } => {
             allow(is_gm)?;
             next.initiative = next.initiative.advanced(*forward);
+        }
+        Command::RollInitiative => {
+            allow(is_gm)?;
+            next.initiative = rolled_initiative(state, env)?;
         }
         Command::SaveCreature { creature } => {
             allow(is_gm)?;
@@ -417,7 +445,6 @@ pub(crate) mod tests {
     use serde_json::{json, Value};
 
     use super::*;
-    use crate::dice::{RollMode, RollSpec};
     use crate::env::FixedEntropy;
     use crate::error::ErrorCode::{self, *};
     use crate::sheet::FieldValue;
@@ -801,6 +828,62 @@ pub(crate) mod tests {
         let one = json!({"fields":[{"id":"r4","category":"skills","label":"x","type":"richtext"}]});
         s = run(&s, GM, Command::SetTemplate { template: one }).unwrap();
         assert!(run(&s, A, update(10, &[("r4", json!("a".repeat(20_000)))])).is_ok());
+    }
+
+    fn entry(n: u8) -> crate::initiative::Entry {
+        crate::initiative::Entry {
+            id: id(n),
+            token: None,
+            name: format!("E{n}"),
+            value: 100 - i32::from(n),
+        }
+    }
+
+    fn order(s: &State, entries: &[u8], active: u8) -> State {
+        let initiative = Initiative {
+            entries: entries.iter().map(|&n| entry(n)).collect(),
+            active: Some(id(active)),
+            round: 2,
+            running: true,
+        };
+        run(s, GM, Command::SetInitiative { initiative }).unwrap()
+    }
+
+    #[test]
+    fn removing_the_active_entry_passes_the_turn_on() {
+        let s = order(&table(), &[1, 2, 3], 2);
+        assert_eq!(order(&s, &[1, 3], 2).initiative.active, Some(id(3)));
+        // o último passa para o primeiro
+        let s = order(&table(), &[1, 2, 3], 3);
+        assert_eq!(order(&s, &[1, 2], 3).initiative.active, Some(id(1)));
+        assert_eq!(order(&s, &[], 3).initiative.active, None);
+    }
+
+    #[test]
+    fn the_master_rolls_for_every_token() {
+        let token = crate::pieces::Token {
+            id: id(50),
+            x: 1.0,
+            y: 1.0,
+            color: String::new(),
+            hidden: true,
+            locked_by: None,
+            vision: None,
+            kind: TokenKind::Hero { character: id(10) },
+        };
+        let save = Command::SaveToken {
+            token: Box::new(token),
+        };
+        let s = run(&table(), GM, save).unwrap();
+        assert_eq!(run(&s, A, Command::RollInitiative).unwrap_err(), Forbidden);
+        let rolled = run(&s, GM, Command::RollInitiative).unwrap().initiative;
+        let first = &rolled.entries[0];
+        assert_eq!((first.token, first.name.as_str()), (Some(id(50)), "P10"));
+        assert!((1..=20).contains(&first.value));
+        assert_eq!(
+            (rolled.active, rolled.round, rolled.running),
+            (Some(first.id), 1, true)
+        );
     }
 
     #[test]

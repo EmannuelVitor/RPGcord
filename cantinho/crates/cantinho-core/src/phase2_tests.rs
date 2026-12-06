@@ -279,3 +279,12 @@ fn files_from_phase_one_still_open() {
     let state: State = serde_json::from_value(raw).unwrap();
     assert_eq!(state, table());
 }
+
+#[test]
+fn a_creature_keeps_only_a_valid_image() {
+    let mut with = creature(40, "Lobo");
+    with.image = serde_json::from_value(json!({"hash":"a".repeat(64),"width":10,"height":10})).ok();
+    assert_eq!(with.normalized().image, with.image);
+    with.image = serde_json::from_value(json!({"hash":"../x","width":10,"height":10})).ok();
+    assert_eq!(with.normalized().image, None);
+}

@@ -12,7 +12,8 @@ use std::{
 };
 
 use cantinho_core::{
-    authority::Backup, command::Command, error::ErrorCode, id::Id, map::ImageRef, text,
+    authority::Backup, command::Command, error::ErrorCode, id::Id, map::ImageRef, note::Note, text,
+    view,
 };
 use cantinho_host::{Host, OsEntropy, SystemClock};
 use cantinho_lan::{identity::Identity, Notify, Shared};
@@ -22,7 +23,7 @@ use serde_json::Value;
 use config::Config;
 pub use error::Error;
 use net::Net;
-pub use state::{AppState, CampaignItem, NetState};
+pub use state::{catalog, AppState, CampaignItem, Catalog, NetState, PresetItem};
 
 type Store = Box<dyn Storage>;
 type Device = Shared<Store, SystemClock, OsEntropy>;
@@ -74,11 +75,17 @@ impl App {
                 summary,
             })
             .collect();
+        let mut snapshot = selected.and_then(|campaign| host.snapshot(campaign));
+        if let Some(snapshot) = &mut snapshot {
+            if let Some(seen) = &mut snapshot.view {
+                view::expect(seen, snapshot.pending.iter().map(|p| &p.command));
+            }
+        }
         Ok(AppState {
             me: self.me.id(),
             name: self.config.name.clone(),
             campaigns,
-            snapshot: selected.and_then(|campaign| host.snapshot(campaign)),
+            snapshot,
             net,
         })
     }
@@ -110,6 +117,16 @@ impl App {
         Ok(())
     }
 
+    /// A minha nota; sem compartilhar, não sai deste aparelho.
+    pub fn save_note(&mut self, campaign: Id, note: Value) -> Result<(), Error> {
+        let note: Note = serde_json::from_value(note).map_err(|_| ErrorCode::Invalid)?;
+        let result = self
+            .host()
+            .save_note(campaign, &note.content, note.with_gm, note.with);
+        self.flush();
+        Ok(result?)
+    }
+
     /// Apaga deste aparelho uma campanha minha (ou um arquivo estragado).
     pub fn delete(&mut self, campaign: Id) -> Result<(), Error> {
         let summary = self
@@ -131,6 +148,13 @@ impl App {
             data.codes.remove(&campaign);
             data.ports.remove(&campaign);
         })
+    }
+
+    /// O modelo de ficha da campanha, num arquivo que pode ser importado de volta.
+    pub fn template_file(&self, campaign: Id) -> Result<Vec<u8>, Error> {
+        let view = self.host().snapshot(campaign).and_then(|s| s.view);
+        let template = view.ok_or(ErrorCode::NotFound)?.template;
+        serde_json::to_vec_pretty(&template).map_err(|_| ErrorCode::Storage.into())
     }
 
     /// Guarda uma imagem já reduzida pela tela; quem decide se serve é o `Host`.

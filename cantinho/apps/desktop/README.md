@@ -1,8 +1,10 @@
 # Cantinho do RPG da Yoru: app de PC
 
-A tela de verdade, ainda em construção. Já tem o seu nome, as campanhas, a mesa na rede local, os
-participantes, a cópia de segurança (que ainda não leva imagens) e o mapa: imagem, cenários, pinos, névoa,
-luzes, limites e quem está fora da cena. Fichas, dados, iniciativa e o resto vêm nas próximas.
+A tela de verdade no PC. Tem o seu nome, as campanhas, a mesa na rede local, os participantes, a cópia
+de segurança (que ainda não leva imagens), o mapa (imagem, cenários, pinos, névoa, luzes, limites e quem
+está fora da cena), fichas e modelos, dados, iniciativa, diário e notas. Só o mestre tem NPCs e preparar
+mesa (modelo de ficha e bestiário); ele revela aos poucos a ficha de cada pino de criatura, e os jogadores
+a veem na iniciativa. Ficam de fora chat, convites, presença, chamadas e música.
 
 ## Abrir (Windows)
 
@@ -34,4 +36,6 @@ Os dados ficam em `%APPDATA%\app.yoru.cantinho`. Em compilação de desenvolvime
 | Ponte com o Rust, tipos e tradução de erros | `src/core/` |
 | Telas | `src/home/`, `src/table/`, peças em `src/ui/` |
 | O mapa | `src/map/` (as contas, com testes, em `geometry.ts`) |
+| Fichas, dados e iniciativa | `src/game/` |
+| Diário, notas, NPCs, bestiário e inimigos | `src/prep/` |
 | Cores e fontes copiadas do Yoru | `src/theme.css` |

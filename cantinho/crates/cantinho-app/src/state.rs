@@ -1,6 +1,10 @@
 //! O que a tela recebe.
 
-use cantinho_core::id::{Id, PlayerId};
+use cantinho_core::{
+    dice,
+    id::{Id, PlayerId},
+    presets::presets,
+};
 use cantinho_host::{Snapshot, Summary};
 use cantinho_lan::{Status, Waiting};
 use serde::Serialize;
@@ -11,6 +15,34 @@ pub struct CampaignItem {
     pub summary: Summary,
     /// Dá para reconectar sem digitar o código.
     pub has_code: bool,
+}
+
+/// O que não muda: os dados que existem e os modelos de ficha prontos.
+#[derive(Serialize)]
+pub struct Catalog {
+    pub dice: &'static [u16],
+    pub presets: Vec<PresetItem>,
+}
+
+#[derive(Serialize)]
+pub struct PresetItem {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub description: &'static str,
+}
+
+pub fn catalog() -> Catalog {
+    Catalog {
+        dice: &dice::DICE,
+        presets: presets()
+            .iter()
+            .map(|preset| PresetItem {
+                id: &preset.id,
+                name: &preset.name,
+                description: &preset.description,
+            })
+            .collect(),
+    }
 }
 
 #[derive(Serialize)]

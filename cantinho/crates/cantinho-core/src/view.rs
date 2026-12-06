@@ -5,12 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    command::{write_fields, Command},
     id::{Id, PlayerId},
     initiative::Initiative,
     map::SceneView,
     note::{OwnNote, Sharing},
     pieces::{visible_assets, visible_tokens, Asset, Token, TokenKind},
-    sheet::{shown_fields, Template},
+    sheet::{default_value, shown_fields, Template},
     state::{Character, Member, Roll, State},
 };
 
@@ -187,6 +188,43 @@ pub fn view_for(state: &State, who: PlayerId) -> Option<View> {
     })
 }
 
+/// A visão como a tela a mostra: com as fichas criadas e editadas que ainda aguardam o mestre,
+/// e com o valor inicial nos campos nunca preenchidos.
+pub fn expect<'a>(view: &mut View, waiting: impl IntoIterator<Item = &'a Command>) {
+    for command in waiting {
+        match command {
+            Command::CreateCharacter {
+                id, name, fields, ..
+            } if !view.characters.contains_key(id) => {
+                let mut character = Character::new(*id, view.you, name);
+                // quem decide se cabe é o mestre
+                let _ = write_fields(&mut character, &view.template, fields);
+                view.characters.insert(*id, character);
+                if let Some(member) = view.members.get_mut(&view.you) {
+                    member.character.get_or_insert(*id);
+                }
+            }
+            Command::UpdateCharacter { id, name, fields } => {
+                if let Some(character) = view.characters.get_mut(id) {
+                    if let Some(name) = name {
+                        character.rename(name);
+                    }
+                    let _ = write_fields(character, &view.template, fields);
+                }
+            }
+            _ => {}
+        }
+    }
+    for character in view.characters.values_mut() {
+        for field in &view.template.fields {
+            character
+                .fields
+                .entry(field.id.clone())
+                .or_insert_with(|| default_value(field));
+        }
+    }
+}
+
 /// Para jogadores, sem as entradas ligadas a pinos ocultos: o nome já entregaria a surpresa.
 fn visible_initiative(state: &State, who: PlayerId) -> Initiative {
     let mut initiative = state.initiative.clone();
@@ -289,6 +327,29 @@ mod tests {
     fn stranger_gets_no_view() {
         assert!(view_for(&table(), who(STRANGER)).is_none());
         assert_eq!(views(&table(), A).you, who(A));
+    }
+
+    #[test]
+    fn what_awaits_the_master_shows_with_initial_values_and_limits() {
+        let template = json!({"fields":[
+            {"id":"hp","category":"attributes","label":"Vida","type":"status","defaultValue":5,"max":10},
+            {"id":"x","category":"skills","label":"X","type":"text"}]});
+        let s = run(&table(), GM, Command::SetTemplate { template }).unwrap();
+        let mut view = views(&s, B);
+        let waiting = [
+            create(11, None),
+            update(11, &[("hp", json!({"current":99,"max":8}))]),
+            update(99, &[]),
+        ];
+        expect(&mut view, waiting.iter());
+        let mine = &view.characters[&id(11)];
+        assert!(mine.owner == who(B) && mine.controllers.contains(&who(B)));
+        assert_eq!(view.members[&who(B)].character, Some(id(11)));
+        let status = |current, max| FieldValue::Status { current, max };
+        assert_eq!(mine.fields["hp"], status(10.0, 8.0));
+        assert_eq!(mine.fields["x"], FieldValue::Text(String::new()));
+        // quem não foi editado mostra os valores iniciais
+        assert_eq!(view.characters[&id(10)].fields["hp"], status(5.0, 5.0));
     }
 
     #[test]

@@ -115,3 +115,27 @@ fn an_image_is_kept_and_read_back() {
     assert_eq!(app.image(&image.hash).as_deref(), Some(WEBP));
     assert_eq!(app.add_image(b"nada", 1, 1).err(), Some(INVALID));
 }
+
+#[test]
+fn a_new_sheet_shows_the_initial_values() {
+    let dir = Dir::new();
+    let mut app = named(&dir, "Lia");
+    let id = app.create_campaign("Mesa", "").unwrap();
+    let sheet = "00000000000000000000000000000001";
+    app.execute(
+        id,
+        json!({"type":"create_character","id":sheet,"owner":null,"name":"Lia","fields":{}}),
+    )
+    .unwrap();
+    let view = state(&mut app, Some(id)).snapshot.unwrap().view.unwrap();
+    let filled = view.characters.values().next().unwrap().fields.len();
+    assert_eq!(filled, view.template.fields.len());
+}
+
+#[test]
+fn the_catalog_brings_dice_and_ready_templates() {
+    let catalog = cantinho_app::catalog();
+    assert_eq!(catalog.dice, [4, 6, 8, 10, 12, 20, 100]);
+    assert_eq!(catalog.presets[0].id, "rpgcord-universal");
+    assert_eq!(catalog.presets.len(), 6);
+}

@@ -7,7 +7,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use cantinho_app::{App, AppState, Error};
+use cantinho_app::{App, AppState, Catalog, Error};
 use cantinho_core::{
     error::ErrorCode,
     id::{Id, PlayerId},
@@ -45,6 +45,11 @@ fn state(app: State<Shared>, selected: Option<Id>) -> Result<AppState, Error> {
 }
 
 #[tauri::command]
+fn catalog() -> Catalog {
+    cantinho_app::catalog()
+}
+
+#[tauri::command]
 fn set_name(app: State<Shared>, name: String) -> Result<(), Error> {
     with(&app, |app| app.set_name(&name))
 }
@@ -57,6 +62,11 @@ fn create_campaign(app: State<Shared>, name: String, description: String) -> Res
 #[tauri::command]
 fn execute(app: State<Shared>, campaign: Id, command: Value) -> Result<(), Error> {
     with(&app, |app| app.execute(campaign, command))
+}
+
+#[tauri::command]
+fn save_note(app: State<Shared>, campaign: Id, note: Value) -> Result<(), Error> {
+    with(&app, |app| app.save_note(campaign, note))
 }
 
 #[tauri::command]
@@ -136,11 +146,22 @@ fn image(app: State<Shared>, hash: String) -> Result<Response, Error> {
 #[tauri::command(async)]
 fn export_backup(window: AppHandle, app: State<Shared>, campaign: Id) -> Result<(), Error> {
     let bytes = with(&app, |app| app.backup(campaign))?;
+    save_file(&window, "Cópia do Cantinho", "cantinho-copia.json", bytes)
+}
+
+#[tauri::command(async)]
+fn export_template(window: AppHandle, app: State<Shared>, campaign: Id) -> Result<(), Error> {
+    let bytes = with(&app, |app| app.template_file(campaign))?;
+    save_file(&window, "Modelo de ficha", "modelo-de-ficha.json", bytes)
+}
+
+/// Pergunta onde salvar; desistir não é erro.
+fn save_file(window: &AppHandle, kind: &str, name: &str, bytes: Vec<u8>) -> Result<(), Error> {
     let chosen = window
         .dialog()
         .file()
-        .add_filter("Cópia do Cantinho", &["json"])
-        .set_file_name("cantinho-copia.json")
+        .add_filter(kind, &["json"])
+        .set_file_name(name)
         .blocking_save_file();
     match chosen.map(|file| file.into_path()) {
         Some(Ok(path)) => fs::write(path, bytes).map_err(|_| STORAGE),
@@ -213,9 +234,11 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state,
+            catalog,
             set_name,
             create_campaign,
             execute,
+            save_note,
             delete,
             leave,
             open_network,
@@ -226,6 +249,7 @@ fn main() {
             accept,
             reject,
             export_backup,
+            export_template,
             pick_backup,
             confirm_restore,
             add_image,

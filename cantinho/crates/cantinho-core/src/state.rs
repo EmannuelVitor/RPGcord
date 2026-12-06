@@ -37,6 +37,25 @@ pub struct Character {
     pub fields: BTreeMap<String, FieldValue>,
 }
 
+impl Character {
+    /// Uma ficha em branco, controlada por quem a possui.
+    pub(crate) fn new(id: Id, owner: PlayerId, name: &str) -> Character {
+        let mut character = Character {
+            id,
+            owner,
+            controllers: BTreeSet::from([owner]),
+            name: String::new(),
+            fields: BTreeMap::new(),
+        };
+        character.rename(name);
+        character
+    }
+
+    pub(crate) fn rename(&mut self, name: &str) {
+        self.name = clean_line(name, 100);
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Roll {
     pub id: Id,

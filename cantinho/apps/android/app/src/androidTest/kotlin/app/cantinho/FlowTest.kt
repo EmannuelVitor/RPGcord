@@ -8,12 +8,15 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import org.junit.Rule
 import org.junit.Test
 
@@ -66,6 +69,16 @@ class FlowTest {
             screen.onAllNodesWithText("Criatura do mestre").fetchSemanticsNodes().isNotEmpty()
         }
         tap("Fechar")
+
+        // névoa: escolher o pincel volta ao mapa com a barra; um traço e "Mover" a recolhe
+        tap("Cena")
+        tap("Cobrir o mapa com névoa")
+        tap("Revelar")
+        see("Pincel (10%)")
+        screen.onNodeWithTag("mapa").performTouchInput { swipeRight() }
+        // no tablet o painel ao lado também tem "Mover"
+        screen.onAllNodesWithText("Mover").onFirst().performClick()
+        screen.waitUntilDoesNotExist(hasText("Pincel (10%)"), 10_000)
 
         tap("Mesa")
         recreate()

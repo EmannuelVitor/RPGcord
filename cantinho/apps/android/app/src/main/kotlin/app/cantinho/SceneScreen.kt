@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -69,7 +70,7 @@ fun SceneScreen(board: Board, scene: Scene, change: Change, painting: Boolean?, 
         players.forEach { member ->
             val out = member.id in scene.excluded
             Row(
-                Modifier.fillMaxWidth().toggleable(out, role = Role.Checkbox) { change({ exclude(it.view, member.id, !out) }) {} },
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(out, role = Role.Checkbox) { change({ exclude(it.view, member.id, !out) }) {} },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(member.name, Modifier.weight(1f))

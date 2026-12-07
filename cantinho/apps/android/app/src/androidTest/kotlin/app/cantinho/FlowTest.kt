@@ -1,5 +1,6 @@
 package app.cantinho
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
@@ -15,8 +16,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
@@ -40,6 +43,12 @@ class FlowTest {
 
     /** Como girar o aparelho: a Activity é refeita. */
     private fun recreate() = screen.activityRule.scenario.recreate()
+
+    /** As áreas reveladas gravadas na única campanha do teste. */
+    private fun revealed(): Int {
+        val campaign = parseHome(unwrap(Core.state(null))).campaigns.single().id
+        return parseBoard(unwrap(Core.state(campaign)))!!.scene!!.revealed.size
+    }
 
     @Test
     fun nameCampaignAndMap() {
@@ -70,12 +79,26 @@ class FlowTest {
         }
         tap("Fechar")
 
-        // névoa: escolher o pincel volta ao mapa com a barra; um traço e "Mover" a recolhe
+        // névoa: escolher o pincel volta ao mapa com a barra, e "Mover" a recolhe
         tap("Cena")
         tap("Cobrir o mapa com névoa")
         tap("Revelar")
         see("Pincel (10%)")
+        // com o pincel na mão, dois dedos ainda dão zoom
+        screen.onNodeWithTag("mapa").performTouchInput {
+            val near = Offset(20f, 0f)
+            val apart = Offset(300f, 0f)
+            pinch(center - near, center - apart, center + near, center + apart)
+        }
+        // e o traço começado pelo primeiro dedo é jogado fora
+        screen.waitUntilDoesNotExist(hasText("120%"), 10_000)
+        assertEquals(0, revealed())
+        // tocar na porcentagem reenquadra
+        screen.onNode(hasText("%", substring = true) and hasClickAction()).performClick()
+        tap("+")
+        // um dedo só pinta, e o traço é gravado ao soltar
         screen.onNodeWithTag("mapa").performTouchInput { swipeRight() }
+        screen.waitUntil(10_000) { revealed() > 0 }
         // no tablet o painel ao lado também tem "Mover"
         screen.onAllNodesWithText("Mover").onFirst().performClick()
         screen.waitUntilDoesNotExist(hasText("Pincel (10%)"), 10_000)

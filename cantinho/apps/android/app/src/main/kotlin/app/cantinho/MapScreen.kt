@@ -86,6 +86,7 @@ fun MapScreen(
     requests: Int,
     onBack: () -> Unit,
     onMove: MovePin,
+    drafts: Drafts,
     editNote: EditNote,
     execute: Execute,
     onImage: (Uri?) -> Unit,
@@ -108,7 +109,7 @@ fun MapScreen(
     fun Panel(name: String) {
         when {
             name == "mesa" -> table()
-            name == "notas" && board != null -> NotesScreen(board.notes, board.gm, editNote)
+            name == "notas" && board != null -> NotesScreen(board.campaign, board.notes, board.gm, drafts, editNote)
             name == "dados" && board != null -> DiceScreen(board.dice, board.gm, execute)
             // escolhida a imagem, volta ao mapa para vê-la
             name == "cena" && scene != null -> SceneScreen(scene) { from ->

@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
                                 requests = (netOf(current.net, item) as? Net.Master)?.waiting?.size ?: 0,
                                 onBack = { model.select(null) },
                                 onMove = { id, to, done -> model.moveToken(map.campaign, id, to, done) },
+                                drafts = model.drafts,
                                 editNote = { change, done -> model.editNote(map.campaign, change, done) },
                                 execute = { command, done -> model.execute(map.campaign, command, done) },
                                 onImage = { from -> model.setMapImage(map.campaign, from) },

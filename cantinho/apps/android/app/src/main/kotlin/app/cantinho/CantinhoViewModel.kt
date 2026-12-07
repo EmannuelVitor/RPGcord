@@ -40,6 +40,8 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
     /** A ação que espera a pessoa aceitar fechar a conexão aberta; aqui para a pergunta sobreviver ao giro. */
     var switching by mutableStateOf<(() -> Unit)?>(null)
 
+    val drafts = Drafts()
+
     private val files = app.contentResolver
 
     @Volatile private var selected: String? = null

@@ -40,6 +40,8 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
     /** A ação que espera a pessoa aceitar fechar a conexão aberta; aqui para a pergunta sobreviver ao giro. */
     var switching by mutableStateOf<(() -> Unit)?>(null)
 
+    val drafts = Drafts()
+
     private val files = app.contentResolver
 
     @Volatile private var selected: String? = null
@@ -133,11 +135,21 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
     /** Troca o mapa de fundo; `null` tira. A cena vai inteira, como está gravada agora. */
     fun setMapImage(campaign: String, from: Uri?) = run {
         val image: Any = from?.let { files.upload(it) } ?: JSONObject.NULL
+        rewrite(campaign) { view ->
+            val scene = view.optJSONObject("scene")?.getJSONObject("here") ?: throw CoreException("not_found")
+            JSONObject().put("type", "set_scene").put("scene", scene.put("image", image))
+        }
+    }
+
+    /** O comando é montado sobre o que está gravado agora, não sobre o que a tela desenhou. */
+    fun change(campaign: String, command: (view: JSONObject) -> JSONObject, done: (Boolean) -> Unit) = run(done) {
+        rewrite(campaign, command)
+    }
+
+    private fun rewrite(campaign: String, command: (JSONObject) -> JSONObject) {
         val state = unwrap(Core.state(campaign)) as JSONObject
-        val view = state.optJSONObject("snapshot")?.optJSONObject("view")
-        val scene = view?.optJSONObject("scene")?.getJSONObject("here") ?: throw CoreException("not_found")
-        val command = JSONObject().put("type", "set_scene").put("scene", scene.put("image", image))
-        unwrap(Core.execute(campaign, command.toString()))
+        val view = state.optJSONObject("snapshot")?.optJSONObject("view") ?: throw CoreException("not_found")
+        unwrap(Core.execute(campaign, command(view).toString()))
     }
 
     fun ask(action: () -> String) = run { unwrap(action()) }

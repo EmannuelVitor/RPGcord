@@ -104,13 +104,16 @@ private fun Mine(name: String, status: List<Status>) {
             Text(it.label, Modifier.weight(1f))
             Text("${it.current}/${it.max}")
         }
-        LinearProgressIndicator(
-            { if (it.max > 0) it.current.toFloat() / it.max else 0f },
-            Modifier.fillMaxWidth(),
-            drawStopIndicator = {},
-        )
+        Bar(it.current.toDouble(), it.max.toDouble())
     }
 }
+
+@Composable
+fun Bar(current: Double, max: Double) = LinearProgressIndicator(
+    { if (max > 0) (current / max).toFloat() else 0f },
+    Modifier.fillMaxWidth(),
+    drawStopIndicator = {},
+)
 
 @Composable
 private fun NumberField(label: String, value: String, modifier: Modifier, onChange: (String) -> Unit) = OutlinedTextField(

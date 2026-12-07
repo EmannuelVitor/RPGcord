@@ -65,6 +65,7 @@ data class Board(
     val members: List<Member> = emptyList(),
     val dice: Dice = Dice(),
     val sheets: Sheets = Sheets(),
+    val initiative: Initiative = Initiative(),
 ) {
     /** Como na tela do PC; quem decide de verdade é o núcleo. */
     fun movable(token: Token) = gm || (token.mine && !token.locked)
@@ -139,18 +140,21 @@ fun parseBoard(state: Any): Board? {
     val you = view.getString("you")
     val characters = view.getJSONObject("characters")
     val assets = view.getJSONObject("assets")
+    val gm = view.getString("gm") == you
+    val tokens = view.getJSONObject("tokens").values { id, json -> token(id, json, characters, you) }
     return Board(
         campaign = view.getString("campaign"),
         name = view.getString("name"),
-        gm = view.getString("gm") == you,
+        gm = gm,
         // fora da cena vem o texto "away"
         scene = view.optJSONObject("scene")?.let { scene(it.getJSONObject("here")) },
-        tokens = view.getJSONObject("tokens").values { id, json -> token(id, json, characters, you) },
+        tokens = tokens,
         assets = assets.keys().asSequence().map { assets.getJSONObject(it) }
             .sortedBy { it.getInt("layer") }.map(::asset).toList(),
         notes = parseNotes(snapshot, view),
         dice = parseDice(snapshot, view),
         sheets = parseSheets(snapshot, view),
+        initiative = parseInitiative(view, gm, tokens),
         members = view.getJSONObject("members").values { id, json ->
             Member(id, json.getString("name"), gm = id == view.getString("gm"), you = id == you)
         },

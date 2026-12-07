@@ -117,6 +117,19 @@ pub fn create_campaign(name: &str, description: &str) -> String {
     with_app(|app| app.create_campaign(name, description))
 }
 
+fn parse_json(text: &str) -> Result<Value, Error> {
+    serde_json::from_str(text).map_err(|_| INVALID)
+}
+
+/// `command` é o mesmo JSON que a tela do PC manda; quem valida é o núcleo.
+pub fn execute(campaign: &str, command: &str) -> String {
+    with_app(|app| app.execute(parse_id(campaign)?, parse_json(command)?))
+}
+
+pub fn save_note(campaign: &str, note: &str) -> String {
+    with_app(|app| app.save_note(parse_id(campaign)?, parse_json(note)?))
+}
+
 #[cfg(test)]
 mod tests {
     use std::{
@@ -185,6 +198,38 @@ mod tests {
         let hash = added.unwrap().hash;
         assert_eq!(image(&hash), webp);
         assert!(image("nada").is_empty());
+
+        // um comando como o da tela do PC: o pino anda, e o que o núcleo recusa volta como código
+        let pin = format!("{:032x}", 1);
+        let place = json!({ "type": "save_token", "token": { "id": pin, "x": 10, "y": 10,
+            "color": "#b75252", "hidden": false, "kind": { "monster": { "name": "Lobo" } } } });
+        assert_eq!(
+            parse(execute(&id, &place.to_string())),
+            json!({ "ok": null })
+        );
+        let walk = json!({ "type": "move_token", "id": pin, "x": 40, "y": 60 });
+        assert_eq!(
+            parse(execute(&id, &walk.to_string())),
+            json!({ "ok": null })
+        );
+        let moved = parse(state(Some(&id)));
+        let token = &moved["ok"]["snapshot"]["view"]["tokens"][&pin];
+        assert_eq!(token["x"].as_f64(), Some(40.0));
+        assert_eq!(token["y"].as_f64(), Some(60.0));
+        let nobody = json!({ "type": "move_token", "id": format!("{:032x}", 2), "x": 1, "y": 1 });
+        assert_eq!(
+            parse(execute(&id, &nobody.to_string())),
+            json!({ "err": "not_found" })
+        );
+        assert_eq!(parse(execute(&id, "{")), json!({ "err": "invalid" }));
+
+        let note = json!({ "content": "pista", "with_gm": false, "with": [] });
+        assert_eq!(
+            parse(save_note(&id, &note.to_string())),
+            json!({ "ok": null })
+        );
+        assert_eq!(parse(state(Some(&id)))["ok"]["snapshot"]["note"], note);
+        assert_eq!(parse(save_note(&id, "1")), json!({ "err": "invalid" }));
 
         // fechada, volta a recusar
         close();

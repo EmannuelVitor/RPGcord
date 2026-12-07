@@ -34,3 +34,16 @@ data class Camera(val zoom: Float = 1f, val offset: Offset = Offset.Zero) {
         return Camera(next, Offset(moved.x.coerceIn(-x, x), moved.y.coerceIn(-y, y)))
     }
 }
+
+fun Rect.at(x: Float, y: Float) = Offset(left + width * x / 100, top + height * y / 100)
+
+/** Onde fica, em % do mapa, o que estava em `from` e andou `by` pixels, sem sair do mapa. */
+fun Rect.dragged(from: Offset, by: Offset) = Offset(
+    (from.x + by.x * 100 / width).coerceIn(0f, 100f),
+    (from.y + by.y * 100 / height).coerceIn(0f, 100f),
+)
+
+/** O pino que o dedo pega: o de cima entre os que posso mover. Sem pino, o gesto é do mapa. */
+fun Board.grab(map: Rect, finger: Offset, reach: Float): Token? =
+    // os heróis são desenhados por cima das criaturas
+    tokens.sortedBy { it.hero }.lastOrNull { movable(it) && (map.at(it.x, it.y) - finger).getDistance() <= reach }

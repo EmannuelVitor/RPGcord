@@ -44,12 +44,21 @@ class MainActivity : ComponentActivity() {
                 BackHandler(map != null) { model.select(null) }
                 // o mapa usa a tela toda
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(if (map == null) 16.dp else 0.dp)) {
-                    error?.let { Text("Erro: $it", color = MaterialTheme.colorScheme.error) }
+                    error?.let {
+                        // tocar dispensa o aviso
+                        Text(message(it), Modifier.fillMaxWidth().clickable(onClick = model::clearError).padding(8.dp), color = MaterialTheme.colorScheme.error)
+                    }
                     val current = home
                     when {
                         current == null -> Text("Abrindo a mesa...")
                         current.name == null -> NameStep(model::setName)
-                        map != null -> MapScreen(map.board, map.reading) { model.select(null) }
+                        map != null -> MapScreen(
+                            map.board,
+                            map.reading,
+                            onBack = { model.select(null) },
+                            onMove = { id, to, done -> model.moveToken(map.campaign, id, to, done) },
+                            editNote = { change, done -> model.editNote(map.campaign, change, done) },
+                        )
                         else -> Campaigns(current, model::select, model::createCampaign)
                     }
                 }

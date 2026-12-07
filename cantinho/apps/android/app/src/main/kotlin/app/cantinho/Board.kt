@@ -35,6 +35,9 @@ data class Token(
     val image: String?,
     val vision: Float?,
     val mine: Boolean = false,
+    val id: String = "",
+    /** Fixado no lugar: só o mestre move. */
+    val locked: Boolean = false,
 )
 
 data class Asset(
@@ -56,7 +59,11 @@ data class Board(
     val scene: Scene?,
     val tokens: List<Token>,
     val assets: List<Asset>,
+    val notes: Notes = Notes(),
 ) {
+    /** Como na tela do PC; quem decide de verdade é o núcleo. */
+    fun movable(token: Token) = gm || (token.mine && !token.locked)
+
     /** Os heróis cuja visão abre a névoa para mim, como em Overlays.tsx. */
     val eyes get() = tokens.filter { it.hero && (gm || scene?.sharedVision == true || it.mine) }
 
@@ -68,7 +75,7 @@ private fun JSONObject.float(key: String) = getDouble(key).toFloat()
 
 private fun <T> JSONArray.map(read: (JSONObject) -> T) = List(length()) { read(getJSONObject(it)) }
 
-private fun <T> JSONObject.values(read: (JSONObject) -> T) = keys().asSequence().sorted().map { read(getJSONObject(it)) }.toList()
+private fun <T> JSONObject.values(read: (String, JSONObject) -> T) = keys().asSequence().sorted().map { read(it, getJSONObject(it)) }.toList()
 
 private fun image(json: JSONObject?) = json?.let { ImageRef(it.getString("hash"), it.getInt("width"), it.getInt("height")) }
 
@@ -88,7 +95,7 @@ private fun scene(json: JSONObject) = Scene(
         .map { Light(it.float("x"), it.float("y"), it.float("bright"), it.float("dim"), it.float("intensity"), it.getString("color")) },
 )
 
-private fun token(json: JSONObject, characters: JSONObject, you: String): Token {
+private fun token(id: String, json: JSONObject, characters: JSONObject, you: String): Token {
     val kind = json.getJSONObject("kind")
     val monster = kind.optJSONObject("monster")
     val character = kind.optJSONObject("hero")?.let { characters.optJSONObject(it.getString("character")) }
@@ -104,6 +111,8 @@ private fun token(json: JSONObject, characters: JSONObject, you: String): Token 
         vision = if (json.isNull("vision")) null else json.float("vision"),
         mine = character != null &&
             (character.getString("owner") == you || (0 until controllers!!.length()).any { controllers.getString(it) == you }),
+        id = id,
+        locked = !json.isNull("locked_by"),
     )
 }
 
@@ -120,7 +129,8 @@ private fun asset(json: JSONObject) = Asset(
 
 /** `null` enquanto este aparelho não tem a visão da campanha. */
 fun parseBoard(state: Any): Board? {
-    val view = (state as JSONObject).optJSONObject("snapshot")?.optJSONObject("view") ?: return null
+    val snapshot = (state as JSONObject).optJSONObject("snapshot") ?: return null
+    val view = snapshot.optJSONObject("view") ?: return null
     val you = view.getString("you")
     val characters = view.getJSONObject("characters")
     val assets = view.getJSONObject("assets")
@@ -130,8 +140,9 @@ fun parseBoard(state: Any): Board? {
         gm = view.getString("gm") == you,
         // fora da cena vem o texto "away"
         scene = view.optJSONObject("scene")?.let { scene(it.getJSONObject("here")) },
-        tokens = view.getJSONObject("tokens").values { token(it, characters, you) },
+        tokens = view.getJSONObject("tokens").values { id, json -> token(id, json, characters, you) },
         assets = assets.keys().asSequence().map { assets.getJSONObject(it) }
             .sortedBy { it.getInt("layer") }.map(::asset).toList(),
+        notes = parseNotes(snapshot, view),
     )
 }

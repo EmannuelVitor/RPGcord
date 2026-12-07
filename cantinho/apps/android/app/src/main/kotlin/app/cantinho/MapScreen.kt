@@ -231,8 +231,8 @@ fun MapScreen(
                         shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surfaceContainer,
                     ) {
-                        val height = Modifier.heightIn(max = 380.dp)
-                        if (draft != null) Editor(draft, scene, height) else Card(board, card!!, height)
+                        // o editor é mais baixo que o cartão, para sobrar mapa onde ver a luz
+                        if (draft != null) Editor(draft, scene, Modifier.heightIn(max = 300.dp)) else Card(board, card!!, Modifier.heightIn(max = 380.dp))
                     }
                 }
             }
@@ -388,7 +388,8 @@ private fun Stage(
                             return@awaitEachGesture
                         }
                         val reach = 24.dp.toPx()
-                        val light = current.touchedLight(map, down.position, reach)
+                        // o marcador é menor que o pino: com o mesmo alcance, roubaria o toque na criatura ao lado
+                        val light = current.touchedLight(map, down.position, 16.dp.toPx())
                         val token = if (light == null) current.touched(map, down.position, reach) else null
                         val id = light?.id ?: token?.id ?: return@awaitEachGesture
                         val from = light?.let { Offset(it.x, it.y) } ?: Offset(token!!.x, token.y)

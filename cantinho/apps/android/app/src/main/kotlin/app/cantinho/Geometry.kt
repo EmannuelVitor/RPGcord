@@ -3,6 +3,7 @@ package app.cantinho
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import kotlin.math.hypot
 
 // As mesmas contas de apps/desktop/src/map/geometry.ts: posições em % do mapa, raios em % da largura.
 
@@ -47,3 +48,15 @@ fun Rect.dragged(from: Offset, by: Offset) = Offset(
 fun Board.touched(map: Rect, finger: Offset, reach: Float): Token? =
     // os heróis são desenhados por cima das criaturas
     tokens.sortedBy { it.hero }.lastOrNull { (gm || it.hero) && (map.at(it.x, it.y) - finger).getDistance() <= reach }
+
+/** `at` na janela, em % do mapa. */
+fun Rect.percent(at: Offset) = dragged(Offset.Zero, at - topLeft)
+
+/** `aspect` é a altura do mapa dividida pela largura. */
+private fun distance(a: Offset, b: Offset, aspect: Float) = hypot(a.x - b.x, (a.y - b.y) * aspect)
+
+fun stroke(areas: List<Area>, at: Offset, reveal: Boolean, radius: Float, aspect: Float): List<Area> =
+    if (reveal) areas + Area(at.x, at.y, radius) else areas.filter { distance(Offset(it.x, it.y), at, aspect) > radius }
+
+/** Sem isto um arraste curto geraria centenas de círculos quase iguais. */
+fun farEnough(last: Offset?, at: Offset, radius: Float, aspect: Float) = last == null || distance(last, at, aspect) >= radius / 2

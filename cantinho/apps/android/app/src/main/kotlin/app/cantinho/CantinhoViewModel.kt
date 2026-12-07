@@ -132,13 +132,10 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
         unwrap(Core.saveNote(campaign, change(snapshot.getJSONObject("note")).toString()))
     }
 
-    /** Troca o mapa de fundo; `null` tira. A cena vai inteira, como está gravada agora. */
+    /** Troca o mapa de fundo; `null` tira. */
     fun setMapImage(campaign: String, from: Uri?) = run {
         val image: Any = from?.let { files.upload(it) } ?: JSONObject.NULL
-        rewrite(campaign) { snapshot ->
-            val scene = snapshot.view.optJSONObject("scene")?.getJSONObject("here") ?: throw CoreException("not_found")
-            JSONObject().put("type", "set_scene").put("scene", scene.put("image", image))
-        }
+        rewrite(campaign) { snapshot -> setScene(snapshot.view) { put("image", image) } }
     }
 
     /** O comando é montado sobre o que está gravado agora, não sobre o que a tela desenhou. */

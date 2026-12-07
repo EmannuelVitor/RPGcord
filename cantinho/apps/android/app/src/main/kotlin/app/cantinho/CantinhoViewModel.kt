@@ -25,6 +25,10 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
     private val _opened = MutableStateFlow<Opened?>(null)
     val opened: StateFlow<Opened?> = _opened
 
+    /** Entre mandar o código e ser aceito. */
+    private val _joining = MutableStateFlow(false)
+    val joining: StateFlow<Boolean> = _joining
+
     @Volatile private var selected: String? = null
     private var reading = 0
 
@@ -49,10 +53,18 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
     // uma leitura por vez: a mais velha não passa por cima da mais nova
     @Synchronized
     private fun load() {
-        val campaign = selected
-        val state = unwrap(Core.state(campaign))
+        var campaign = selected
+        var state = unwrap(Core.state(campaign))
+        // aceito: da espera direto para a mesa
+        val accepted = if (_joining.value) (parseHome(state).net as? Net.Player)?.online else null
+        if (accepted != null) {
+            selected = accepted
+            campaign = accepted
+            state = unwrap(Core.state(accepted))
+        }
         _home.value = parseHome(state)
         _opened.value = campaign?.let { Opened(it, parseBoard(state), ++reading) }
+        if (accepted != null) _joining.value = false
     }
 
     private fun reload() {
@@ -99,6 +111,25 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
         val snapshot = state.optJSONObject("snapshot") ?: throw CoreException("not_found")
         unwrap(Core.saveNote(campaign, change(snapshot.getJSONObject("note")).toString()))
     }
+
+    fun ask(action: () -> String) = run { unwrap(action()) }
+
+    fun join(code: String) {
+        select(null)
+        // só espera depois de a conexão antiga ter sido trocada
+        run({ ok ->
+            _joining.value = ok
+            changes.changed()
+        }) { unwrap(Core.join(code)) }
+    }
+
+    fun cancelJoining() {
+        _joining.value = false
+        ask(Core::disconnect)
+    }
+
+    // espera o mestre confirmar, por isso roda fora da tela como as outras
+    fun leave(campaign: String) = ask { Core.leave(campaign) }
 
     fun clearError() {
         _error.value = null

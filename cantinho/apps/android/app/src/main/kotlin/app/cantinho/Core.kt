@@ -21,6 +21,15 @@ object Core {
     @JvmStatic external fun createCampaign(name: String, description: String): String
     @JvmStatic external fun execute(campaign: String, command: String): String
     @JvmStatic external fun saveNote(campaign: String, note: String): String
+    @JvmStatic external fun openNetwork(campaign: String): String
+    @JvmStatic external fun forgetPort(campaign: String): String
+    @JvmStatic external fun join(code: String): String
+    @JvmStatic external fun reconnect(campaign: String): String
+    @JvmStatic external fun disconnect(): String
+    @JvmStatic external fun accept(player: String): String
+    @JvmStatic external fun reject(player: String): String
+    /** Pode esperar uns segundos o mestre confirmar. */
+    @JvmStatic external fun leave(campaign: String): String
     /** Vazio enquanto a imagem não chegou a este aparelho. */
     @JvmStatic external fun image(hash: String): ByteArray
 }

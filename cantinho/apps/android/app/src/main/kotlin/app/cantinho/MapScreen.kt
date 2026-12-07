@@ -71,22 +71,39 @@ typealias MovePin = (id: String, to: Offset, done: () -> Unit) -> Unit
 
 /** `reading` muda a cada leitura do núcleo: é quando se tenta de novo a imagem que faltava. */
 @Composable
-fun MapScreen(board: Board?, reading: Int, onBack: () -> Unit, onMove: MovePin, editNote: EditNote) {
-    var notes by rememberSaveable { mutableStateOf(false) }
+fun MapScreen(
+    board: Board?,
+    reading: Int,
+    title: String,
+    requests: Int,
+    onBack: () -> Unit,
+    onMove: MovePin,
+    editNote: EditNote,
+    table: @Composable () -> Unit,
+) {
+    // "mesa", "notas" ou o mapa
+    var panel by rememberSaveable { mutableStateOf<String?>(null) }
     // aqui para o zoom não se perder ao ir às notas e voltar
     var camera by remember(board?.campaign) { mutableStateOf(Camera()) }
-    BackHandler(notes) { notes = false }
+    BackHandler(panel != null) { panel = null }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ if (notes) notes = false else onBack() }) { Text("Voltar") }
-            val title = board?.let { listOfNotNull(it.name, it.scene?.name).joinToString(" · ") }.orEmpty()
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (board != null && !notes) TextButton({ notes = true }) { Text("Notas") }
+            TextButton({ if (panel != null) panel = null else onBack() }) { Text("Voltar") }
+            val heading = board?.let { listOfNotNull(it.name, it.scene?.name).joinToString(" · ") } ?: title
+            Text(heading, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (panel == null) {
+                TextButton({ panel = "mesa" }) { Text(if (requests > 0) "Mesa ($requests)" else "Mesa") }
+                if (board != null) TextButton({ panel = "notas" }) { Text("Notas") }
+            }
         }
         val scene = board?.scene
         when {
-            board == null -> Text("Esta campanha ainda não tem o que mostrar.", Modifier.padding(16.dp))
-            notes -> NotesScreen(board.notes, board.gm, editNote)
+            panel == "mesa" -> table()
+            board == null -> Text(
+                "Esta mesa não está disponível neste aparelho: ainda não chegou ou você foi removido.",
+                Modifier.padding(16.dp),
+            )
+            panel == "notas" -> NotesScreen(board.notes, board.gm, editNote)
             scene == null -> Text(
                 "Você está fora da cena atual. O mestre escondeu este mapa da sua personagem.",
                 Modifier.padding(16.dp),

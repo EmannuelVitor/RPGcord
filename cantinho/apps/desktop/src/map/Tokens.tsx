@@ -1,7 +1,7 @@
 // Os pinos: desenho, cartão de um pino e como pôr um novo.
 import { Eye, EyeOff, Lock, Plus, Trash2, Unlock, UserRound, X } from "lucide-react";
 import { useState } from "react";
-import { core, editToken, newId, type Run } from "../core/api";
+import { core, editToken, enqueue, newId, type Run } from "../core/api";
 import { upload, useImage } from "../core/image";
 import type { Token, TokenKind, View } from "../core/types";
 import { MonsterSheetEditor } from "../prep/MonsterSheetEditor";
@@ -65,7 +65,7 @@ export function TokenCard({ view, token, run, onClose }: CardProps) {
       </header>
       {handles && (
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => void run(() => core.execute(campaign, { type: "lock_token", id: token.id, locked: !token.locked_by }))}>
+          <Button onClick={() => void run(() => enqueue(campaign, { type: "lock_token", id: token.id, locked: !token.locked_by }))}>
             {token.locked_by ? <><Unlock size={14} /> Liberar</> : <><Lock size={14} /> Fixar</>}
           </Button>
           {gm && (

@@ -28,13 +28,19 @@ export function TemplateEditor({ view, run, onClose }: { view: View; run: Run; o
   const [fields, setFields] = useState(view.template.fields);
   const [preset, setPreset] = useState(view.template.systemId);
   const [asking, setAsking] = useState<Asking>();
+  const [dirty, setDirty] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const chosen = presets.find((p) => p.id === preset) ?? presets[0];
   const send = (command: Command) => run(() => core.execute(view.campaign, command));
 
-  const change = (id: string, patch: Partial<SheetField>) => setFields((all) => all.map((f) => (f.id === id ? { ...f, ...patch } : f)));
+  const edit = (action: () => void) => {
+    setDirty(true);
+    action();
+  };
+  const change = (id: string, patch: Partial<SheetField>) => edit(() => setFields((all) => all.map((f) => (f.id === id ? { ...f, ...patch } : f))));
   /** Troca de lugar com o vizinho da mesma categoria. */
   const move = (id: string, by: -1 | 1) =>
-    setFields((all) => {
+    edit(() => setFields((all) => {
       const from = all.findIndex((f) => f.id === id);
       let to = from + by;
       while (all[to] && all[to].category !== all[from].category) to += by;
@@ -42,7 +48,7 @@ export function TemplateEditor({ view, run, onClose }: { view: View; run: Run; o
       const next = [...all];
       [next[from], next[to]] = [next[to], next[from]];
       return next;
-    });
+    }));
 
   const importFile = async (file: File) => {
     let template: unknown;
@@ -62,8 +68,8 @@ export function TemplateEditor({ view, run, onClose }: { view: View; run: Run; o
 
   return (
     <div className="flex flex-col gap-5">
-      <Button className="self-start" onClick={onClose}>
-        <ArrowLeft size={14} /> Voltar às fichas
+      <Button className="self-start" onClick={() => (dirty ? setLeaving(true) : onClose())}>
+        <ArrowLeft size={14} /> Voltar
       </Button>
       <section className="flex flex-col gap-2">
         <h3 className="text-heading">Modelos prontos</h3>
@@ -90,7 +96,7 @@ export function TemplateEditor({ view, run, onClose }: { view: View; run: Run; o
         </Button>
       </section>
 
-      <Field label="Nome do modelo" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
+      <Field label="Nome do modelo" value={name} maxLength={120} onChange={(e) => edit(() => setName(e.target.value))} />
       {(Object.keys(CATEGORIES) as Category[]).map((category) => (
         <section key={category} className="flex flex-col gap-2">
           <h3 className="text-heading">{CATEGORIES[category]}</h3>
@@ -118,27 +124,33 @@ export function TemplateEditor({ view, run, onClose }: { view: View; run: Run; o
                   <Button aria-label={`Descer ${field.label}`} onClick={() => move(field.id, 1)}>
                     <ArrowDown size={14} />
                   </Button>
-                  <Button aria-label={`Tirar ${field.label}`} onClick={() => setFields((all) => all.filter((f) => f.id !== field.id))}>
+                  <Button aria-label={`Tirar ${field.label}`} onClick={() => edit(() => setFields((all) => all.filter((f) => f.id !== field.id)))}>
                     <Trash2 size={14} />
                   </Button>
                 </div>
               </article>
             ))}
-          <Button className="self-start" onClick={() => setFields((all) => [...all, { id: newId(), category, type: "text", label: "Novo campo" }])}>
+          <Button className="self-start" onClick={() => edit(() => setFields((all) => [...all, { id: newId(), category, type: "text", label: "Novo campo" }]))}>
             <Plus size={14} /> Campo
           </Button>
         </section>
       ))}
       <p className="text-ink-faint">O que já foi preenchido continua guardado e volta se o campo voltar.</p>
+      {fields.some((f) => !f.label.trim()) && <p className="text-danger">Todo campo precisa de um rótulo.</p>}
       <Button
         tone="primary"
         className="justify-center"
-        disabled={name === view.template.name && fields === view.template.fields}
-        onClick={() => void send({ type: "set_template", template: { name, fields } })}
+        disabled={!dirty || fields.some((f) => !f.label.trim())}
+        onClick={() => void send({ type: "set_template", template: { name, fields } }).then((saved) => saved && setDirty(false))}
       >
         Salvar modelo
       </Button>
 
+      {leaving && (
+        <Dialog title="Descartar as alterações?" confirm="Descartar" tone="danger" onCancel={() => setLeaving(false)} onConfirm={onClose}>
+          <p>O que você mudou no modelo e não salvou será perdido.</p>
+        </Dialog>
+      )}
       {asking && (
         <Dialog
           title={asking.title}

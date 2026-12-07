@@ -5,7 +5,7 @@ const MESSAGES = new Map(
     forbidden: "Só quem tem permissão pode fazer isso.",
     not_found: "Não encontrado.",
     invalid: "Algum dado não é válido. Confira e tente de novo.",
-    full: "Chegou ao limite.",
+    full: "Passou do limite de itens ou de tamanho (a ficha de uma criatura grande demais não vira pino).",
     protocol: "Arquivo ou mensagem não reconhecido.",
     storage: "Não foi possível ler ou gravar os dados neste PC.",
     io: "Falha na rede.",

@@ -80,6 +80,13 @@ export const editCreature = (campaign: CampaignId, id: Id, change: (now: Creatur
 export const editNpc = (campaign: CampaignId, id: Id, change: (now: Npc) => Npc) =>
   queued(campaign, ({ secrets }) => core.execute(campaign, { type: "save_npc", npc: change(found(secrets?.npcs[id])) }));
 
+/** Comando que depende da criatura como está gravada agora, e não como a tela a desenhou. */
+export const withCreature = (campaign: CampaignId, id: Id, command: (now: Creature) => Command) =>
+  queued(campaign, ({ secrets }) => core.execute(campaign, command(found(secrets?.creatures[id]))));
+
+/** Para o que não lê a visão, mas não pode passar na frente de uma edição que ainda vai ser gravada. */
+export const enqueue = (campaign: CampaignId, command: Command) => queued(campaign, () => core.execute(campaign, command));
+
 // as exclusões entram na mesma fila, para uma edição atrasada não recriar o que foi apagado
 export const deleteCreature = (campaign: CampaignId, id: Id) => queued(campaign, () => core.execute(campaign, { type: "delete_creature", id }));
 

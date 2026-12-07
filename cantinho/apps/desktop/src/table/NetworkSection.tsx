@@ -56,6 +56,7 @@ function Hosting({ state, item, run }: Props) {
   }
   return (
     <>
+      {net.local_only && <p className="text-warn">Sem rede local neste PC: só quem está neste PC consegue entrar com este código.</p>}
       <Field label="Código de entrada" className="font-mono text-xs" readOnly value={net.code} onFocus={(e) => e.target.select()} />
       <div className="flex gap-2">
         <Button onClick={() => void run(() => navigator.clipboard.writeText(net.code))}>

@@ -56,6 +56,7 @@ impl Net {
             } => NetState::Master {
                 campaign: *campaign,
                 code: master.code(*advertise),
+                local_only: advertise.is_loopback(),
                 waiting: master.waiting(),
                 connected: master.connected(),
             },

@@ -28,7 +28,7 @@ export async function upload(file: File) {
   return firstThatFits(SIZES, async (size) => {
     const { bytes, width, height } = await encode(bitmap, size);
     return core.addImage(bytes, width, height);
-  });
+  }).finally(() => bitmap.close());
 }
 
 const urls = new Map<string, string>();

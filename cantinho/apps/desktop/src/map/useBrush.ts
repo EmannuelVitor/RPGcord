@@ -1,5 +1,5 @@
 // O pincel da névoa: o traço fica na tela e é gravado uma vez, ao soltar.
-import { type PointerEvent, type RefObject, useRef, useState } from "react";
+import { type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
 import type { Area } from "../core/types";
 import { farEnough, type Point, stroke, toPercent } from "./geometry";
 import type { Tool } from "./tool";
@@ -7,6 +7,13 @@ import type { Tool } from "./tool";
 export function useBrush(map: RefObject<HTMLDivElement | null>, tool: Tool, revealed: Area[], commit: (areas: Area[]) => Promise<unknown>) {
   const [areas, setAreas] = useState<Area[]>();
   const painting = useRef<{ areas: Area[]; last?: Point } | undefined>(undefined);
+
+  // largar o pincel (Esc, outro painel) no meio do traço joga o traço fora
+  useEffect(() => {
+    if (tool.kind === "reveal" || tool.kind === "hide") return;
+    painting.current = undefined;
+    setAreas(undefined);
+  }, [tool.kind]);
 
   const paint = (event: PointerEvent) => {
     const now = painting.current;

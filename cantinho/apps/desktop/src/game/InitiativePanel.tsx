@@ -1,7 +1,7 @@
 // A ordem de turnos. Quem ordena e passa a vez é o Rust; só o mestre mexe.
 import { ChevronLeft, ChevronRight, Dices, Plus, RotateCcw, Swords, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import { core, newId, type Run, setInitiative } from "../core/api";
+import { enqueue, newId, type Run, setInitiative } from "../core/api";
 import type { Command, Initiative, View } from "../core/types";
 import { isGm, tokenName } from "../map/pieces";
 import { MonsterCards } from "../prep/MonsterCards";
@@ -18,7 +18,7 @@ export function InitiativePanel({ view, run }: { view: View; run: Run }) {
   const [asking, setAsking] = useState<Asking>();
   const { entries, active, round, running } = view.initiative;
   const gm = isGm(view);
-  const send = (command: Command) => run(() => core.execute(view.campaign, command));
+  const send = (command: Command) => run(() => enqueue(view.campaign, command));
   const change: Change = (next) => run(() => setInitiative(view.campaign, next));
   const current = running ? entries.find((e) => e.id === active) : undefined;
 

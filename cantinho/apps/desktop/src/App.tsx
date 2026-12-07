@@ -6,11 +6,13 @@ import { Home } from "./home/Home";
 import { Welcome } from "./home/Welcome";
 import { Joining } from "./table/Joining";
 import { Table } from "./table/Table";
+import { Dialog } from "./ui/Dialog";
 import { ErrorBanner } from "./ui/ErrorBanner";
 
 export function App() {
   const [selected, setSelected] = useState<CampaignId | null>(null);
   const [joining, setJoining] = useState(false);
+  const [switching, setSwitching] = useState<() => void>();
   const { state, error, run, clearError } = useApp(selected);
 
   // aceito: da espera direto para a mesa
@@ -26,10 +28,13 @@ export function App() {
 
   const item = state.campaigns.find((c) => c.campaign === selected);
 
+  // trocar de mesa fecha a conexão aberta; antes, pergunta
+  const guarded = (action: () => void) => (state.net ? setSwitching(() => action) : action());
+
   const open = (target: CampaignItem) => {
     setSelected(target.campaign);
     const connected = state.net?.campaign === target.campaign;
-    if (!target.is_gm && target.has_code && !connected) void run(() => core.reconnect(target.campaign));
+    if (!target.is_gm && target.has_code && !connected) guarded(() => void run(() => core.reconnect(target.campaign)));
   };
 
   const join = async (code: string) => {
@@ -53,7 +58,20 @@ export function App() {
       ) : item ? (
         <Table key={item.campaign} state={state} item={item} run={run} onBack={() => setSelected(null)} />
       ) : (
-        <Home state={state} run={run} onOpen={open} onJoin={(code) => void join(code)} />
+        <Home state={state} run={run} onOpen={open} onJoin={(code) => guarded(() => void join(code))} />
+      )}
+      {switching && (
+        <Dialog
+          title="Trocar de mesa?"
+          confirm="Trocar"
+          onCancel={() => setSwitching(undefined)}
+          onConfirm={() => {
+            switching();
+            setSwitching(undefined);
+          }}
+        >
+          <p>A conexão com a mesa aberta agora será fechada.</p>
+        </Dialog>
       )}
       {error && <ErrorBanner code={error} onClose={clearError} />}
     </>

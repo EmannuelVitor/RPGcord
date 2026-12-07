@@ -61,6 +61,8 @@ pub enum NetState {
     Master {
         campaign: Id,
         code: String,
+        /// Só este PC alcança: não há rede local.
+        local_only: bool,
         waiting: Vec<Waiting>,
         connected: Vec<PlayerId>,
     },

@@ -28,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -112,8 +113,21 @@ fun MapScreen(
     // o pino cujo cartão está aberto; some junto com o pino
     var picked by rememberSaveable(board?.campaign) { mutableStateOf<String?>(null) }
     val card = board?.takeIf { scene != null }?.tokens?.find { it.id == picked }
+    // o pincel: `true` revela, `false` encobre, nulo move
+    var painting by rememberSaveable(board?.campaign) { mutableStateOf<Boolean?>(null) }
+    var radius by rememberSaveable { mutableIntStateOf(10) }
+    val tool = painting?.takeIf { board?.gm == true && scene?.fog == true }?.let { FogTool(it, radius) }
+
+    // no celular, pegar o pincel volta ao mapa
+    fun pick(reveal: Boolean?) {
+        painting = reveal
+        picked = null
+        if (reveal != null && !tablet) panel = null
+    }
     BackHandler(covered) { panel = null }
     BackHandler(card != null && !covered) { picked = null }
+    // sair do pincel no meio do traço joga o traço fora
+    BackHandler(tool != null && !covered) { painting = null }
 
     @Composable
     fun Card(board: Board, token: Token, modifier: Modifier) =
@@ -128,7 +142,7 @@ fun MapScreen(
             name == "dados" && board != null -> DiceScreen(board.dice, board.gm, execute)
             name == "iniciativa" && board != null -> InitiativeScreen(board.campaign, board.initiative, board.gm, drafts, change, execute)
             // escolhida a imagem, volta ao mapa para vê-la
-            name == "cena" && scene != null -> SceneScreen(scene) { from ->
+            name == "cena" && scene != null -> SceneScreen(board!!, scene, change, painting, ::pick) { from ->
                 panel = null
                 onImage(from)
             }
@@ -147,8 +161,14 @@ fun MapScreen(
                 Modifier.padding(16.dp),
             )
             else -> Box(Modifier.fillMaxSize()) {
-                Stage(board, scene, reading, camera, { camera = it }, onMove) { picked = it }
-                AddPin(board, onNewPin, onPlaceMine, Modifier.align(Alignment.TopEnd).padding(12.dp))
+                Stage(board, scene, reading, camera, { camera = it }, onMove, tool, { areas, done ->
+                    change({ setScene(it.view) { putAreas(areas) } }) { done() }
+                }) { picked = it }
+                if (tool == null) {
+                    AddPin(board, onNewPin, onPlaceMine, Modifier.align(Alignment.TopEnd).padding(12.dp))
+                } else {
+                    BrushBar(tool, ::pick, { radius = it }, Modifier.align(Alignment.TopCenter).padding(12.dp))
+                }
                 // no celular o cartão sobe de baixo; no tablet ocupa o painel do lado
                 if (!tablet && card != null) {
                     Surface(
@@ -166,6 +186,7 @@ fun MapScreen(
         val colors = if (name == shown && !(tablet && card != null)) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.textButtonColors()
         TextButton({
             picked = null
+            painting = null
             panel = name
         }, colors = colors) { Text(label) }
     }
@@ -175,6 +196,7 @@ fun MapScreen(
             TextButton({
                 when {
                     covered -> panel = null
+                    tool != null -> painting = null
                     !tablet && card != null -> picked = null
                     else -> onBack()
                 }
@@ -222,6 +244,8 @@ private fun Stage(
     camera: Camera,
     onCamera: (Camera) -> Unit,
     onMove: MovePin,
+    tool: FogTool?,
+    onPaint: (areas: List<Area>, done: () -> Unit) -> Unit,
     onTap: (id: String) -> Unit,
 ) {
     val images by produceState(emptyMap<String, ImageBitmap>(), board.images, reading) {
@@ -231,6 +255,11 @@ private fun Stage(
     }
     val text = rememberTextMeasurer()
     var held by remember(board.campaign) { mutableStateOf<Held?>(null) }
+    // a névoa como está sendo pintada: o traço em curso, ou o solto e ainda sendo gravado
+    var drawing by remember(board.campaign) { mutableStateOf<List<Area>?>(null) }
+    var pending by remember(board.campaign) { mutableStateOf<List<Area>?>(null) }
+    val revealed by rememberUpdatedState(scene.revealed)
+    val paint by rememberUpdatedState(onPaint)
     // só o desenho do pino acompanha o dedo; a névoa segue a visão do núcleo, como no PC
     val shown = board.copy(
         tokens = board.tokens.map { token ->
@@ -251,14 +280,39 @@ private fun Stage(
         Canvas(
             Modifier.fillMaxSize()
                 .testTag("mapa")
-                .pointerInput(view, base) {
-                    detectTransformGestures { at, pan, factor, _ -> move(at, pan, factor) }
+                .pointerInput(view, base, tool) {
+                    if (tool == null) detectTransformGestures { at, pan, factor, _ -> move(at, pan, factor) }
                 }
                 // recebe os toques antes do gesto do mapa: o que consome aqui não arrasta o mapa
-                .pointerInput(view, base) {
+                .pointerInput(view, base, tool) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         val map = mapRect()
+                        if (tool != null) {
+                            // fora do mapa não pinta, mas a pinça vale
+                            val inside = down.position in map
+                            val line = FogStroke(pending ?: revealed, tool)
+                            try {
+                                val done = brush(down, { at ->
+                                    if (inside) {
+                                        line.paint(map.percent(at), map.height / map.width)
+                                        drawing = line.areas
+                                    }
+                                }) { at, pan, factor ->
+                                    drawing = null
+                                    move(at, pan, factor)
+                                }
+                                if (done && inside) {
+                                    val sent = line.areas
+                                    pending = sent
+                                    paint(sent) { if (pending === sent) pending = null }
+                                }
+                            } finally {
+                                // trocar de ferramenta cancela o gesto aqui
+                                drawing = null
+                            }
+                            return@awaitEachGesture
+                        }
                         val token = current.touched(map, down.position, 24.dp.toPx()) ?: return@awaitEachGesture
                         val from = Offset(token.x, token.y)
                         var drag: Held? = null
@@ -294,7 +348,7 @@ private fun Stage(
                 if (scene.grid) grid(map, scene.gridSize.dp.toPx() * camera.zoom)
                 board.assets.filter { it.underFog }.forEach { asset(it, map, images, text) }
                 shown.tokens.filter { !it.hero }.forEach { pin(it, map, images, text) }
-                if (scene.fog) fog(board, scene, map)
+                if (scene.fog) fog(board, scene.copy(revealed = drawing ?: pending ?: scene.revealed), map)
                 board.assets.filter { !it.underFog }.forEach { asset(it, map, images, text) }
                 glows(scene.lights, map)
                 shown.tokens.filter { it.hero }.forEach { pin(it, map, images, text) }

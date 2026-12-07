@@ -118,6 +118,11 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
         unwrap(Core.execute(campaign, command.toString()))
     }
 
+    /** Um comando que não depende do que está gravado; `done` quando o núcleo responde. */
+    fun execute(campaign: String, command: JSONObject, done: () -> Unit) = run({ done() }) {
+        unwrap(Core.execute(campaign, command.toString()))
+    }
+
     /** A mudança é aplicada sobre a nota gravada agora, não sobre a que a tela desenhou. */
     fun editNote(campaign: String, change: (JSONObject) -> JSONObject, done: (Boolean) -> Unit) = run(done) {
         val state = unwrap(Core.state(campaign)) as JSONObject

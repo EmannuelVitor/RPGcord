@@ -2,11 +2,13 @@ package app.cantinho
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import org.junit.Rule
 import org.junit.Test
@@ -59,5 +61,12 @@ class FlowTest {
         screen.activityRule.scenario.onActivity { tablet = it.resources.configuration.smallestScreenWidthDp >= 600 }
         if (!tablet) tap("Voltar")
         see("120%")
+
+        tap("Dados")
+        tap("Rolar 1d20")
+        // o histórico fica abaixo dos controles: rola até a rolagem aparecer
+        val rolled = hasText("1d20 · Somar todos")
+        screen.waitUntil(10_000) { runCatching { screen.onNode(hasScrollToNodeAction()).performScrollToNode(rolled) }.isSuccess }
+        screen.onNode(rolled).assertIsDisplayed()
     }
 }

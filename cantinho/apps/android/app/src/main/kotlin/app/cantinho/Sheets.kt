@@ -107,8 +107,6 @@ fun statusWith(value: Any?, part: String, to: Double): JSONObject {
 
 fun newId() = UUID.randomUUID().toString().replace("-", "")
 
-private fun command(type: String) = JSONObject().put("type", type)
-
 fun createCharacter(id: String, name: String): JSONObject =
     command("create_character").put("id", id).put("owner", JSONObject.NULL).put("name", name).put("fields", JSONObject())
 

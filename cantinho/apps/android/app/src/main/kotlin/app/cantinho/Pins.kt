@@ -35,7 +35,7 @@ fun Board.handles(token: Token) = gm || token.mine
 
 val Board.missingPin get() = !gm && tokens.none { it.mine }
 
-private fun command(type: String) = JSONObject().put("type", type)
+fun command(type: String): JSONObject = JSONObject().put("type", type)
 
 /** Um pino novo, no centro do mapa; sem cor, o núcleo escolhe. */
 private fun newToken(id: String, kind: JSONObject, color: String = ""): JSONObject = command("save_token").put(
@@ -44,9 +44,9 @@ private fun newToken(id: String, kind: JSONObject, color: String = ""): JSONObje
         .put("locked_by", JSONObject.NULL).put("vision", JSONObject.NULL).put("kind", kind),
 )
 
-/** `image`: a referência devolvida pelo núcleo, se houver. */
-fun monsterPin(id: String, name: String, color: String, image: JSONObject?): JSONObject {
-    val monster = JSONObject().put("name", name).put("image", image ?: JSONObject.NULL)
+/** `image`: a referência devolvida pelo núcleo, se houver. Sem `sheet`, o núcleo cria uma vazia. */
+fun monsterPin(id: String, name: String, color: String, image: JSONObject?, sheet: JSONObject? = null): JSONObject {
+    val monster = JSONObject().put("name", name).put("image", image ?: JSONObject.NULL).putOpt("sheet", sheet)
     return newToken(id, JSONObject().put("monster", monster), color)
 }
 

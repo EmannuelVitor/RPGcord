@@ -73,6 +73,8 @@ data class Board(
     val dice: Dice = Dice(),
     val sheets: Sheets = Sheets(),
     val initiative: Initiative = Initiative(),
+    /** O bestiário: nulo para quem o núcleo não manda os segredos. */
+    val creatures: List<Creature>? = null,
 ) {
     /** Como na tela do PC; quem decide de verdade é o núcleo. */
     fun movable(token: Token) = gm || (token.mine && !token.locked)
@@ -170,6 +172,7 @@ fun parseBoard(state: Any): Board? {
         dice = parseDice(snapshot, view),
         sheets = parseSheets(snapshot, view),
         initiative = parseInitiative(view, gm, tokens),
+        creatures = parseCreatures(snapshot),
         members = view.getJSONObject("members").values { id, json ->
             Member(id, json.getString("name"), gm = id == view.getString("gm"), you = id == you)
         },

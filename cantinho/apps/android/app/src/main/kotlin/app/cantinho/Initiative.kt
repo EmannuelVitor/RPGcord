@@ -69,8 +69,6 @@ fun parseInitiative(view: JSONObject, gm: Boolean, tokens: List<Token>): Initiat
     )
 }
 
-private fun command(type: String) = JSONObject().put("type", type)
-
 private fun setInitiative(initiative: JSONObject) = command("set_initiative").put("initiative", initiative)
 
 /** A ordem gravada agora em `view`, com as entradas trocadas. */

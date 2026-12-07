@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
 class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
@@ -15,19 +16,42 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
-    init {
-        run { unwrap(Core.open(app.filesDir.path)) }
-    }
+    private val changes = Changes()
 
-    /** Roda o pedido fora da tela e, no fim, relê a lista. */
-    private fun run(request: () -> Unit) {
+    init {
+        // o Rust só avisa que mudou; a lista é relida aqui, fora da tela
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                request()
-                _home.value = parseHome(unwrap(Core.state(null)))
-                _error.value = null
+                unwrap(Core.open(app.filesDir.path, changes))
             } catch (e: CoreException) {
                 _error.value = e.code
+                return@launch
+            }
+            changes.flow.onStart { emit(Unit) }.collect { reload() }
+        }
+    }
+
+    private fun load() {
+        _home.value = parseHome(unwrap(Core.state(null)))
+    }
+
+    private fun reload() = attempt(::load)
+
+    private fun attempt(step: () -> Unit) {
+        try {
+            step()
+            _error.value = null
+        } catch (e: CoreException) {
+            _error.value = e.code
+        }
+    }
+
+    /** Roda a ação fora da tela; a lista se atualiza pelo aviso do núcleo ou, se ele não vier, aqui. */
+    private fun run(action: () -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            attempt {
+                action()
+                load()
             }
         }
     }
@@ -35,4 +59,8 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
     fun setName(name: String) = run { unwrap(Core.setName(name)) }
 
     fun createCampaign(name: String) = run { unwrap(Core.createCampaign(name, "")) }
+
+    override fun onCleared() {
+        Core.close()
+    }
 }

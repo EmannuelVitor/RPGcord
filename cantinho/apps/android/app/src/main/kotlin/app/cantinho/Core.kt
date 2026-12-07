@@ -2,13 +2,19 @@ package app.cantinho
 
 import org.json.JSONObject
 
+/** O Rust chama `changed()` quando algo muda, de qualquer thread. */
+fun interface CoreListener {
+    fun changed()
+}
+
 /** O núcleo Rust. Cada função devolve JSON: `{"ok": ...}` ou `{"err": "codigo"}`. */
 object Core {
     init {
         System.loadLibrary("cantinho_android")
     }
 
-    @JvmStatic external fun open(dir: String): String
+    @JvmStatic external fun open(dir: String, listener: CoreListener): String
+    @JvmStatic external fun close()
     @JvmStatic external fun state(selected: String?): String
     @JvmStatic external fun catalog(): String
     @JvmStatic external fun setName(name: String): String

@@ -6,7 +6,7 @@ use jni::{
     JNIEnv, JavaVM,
 };
 
-use crate::{catalog, close, create_campaign, image, open, set_name, state};
+use crate::{catalog, close, create_campaign, execute, image, open, save_note, set_name, state};
 
 fn read(env: &mut JNIEnv, text: &JString) -> String {
     env.get_string(text).map(String::from).unwrap_or_default()
@@ -82,6 +82,30 @@ pub extern "system" fn Java_app_cantinho_Core_createCampaign(
     let name = read(&mut env, &name);
     let description = read(&mut env, &description);
     write(&env, create_campaign(&name, &description))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_app_cantinho_Core_execute(
+    mut env: JNIEnv,
+    _: JClass,
+    campaign: JString,
+    command: JString,
+) -> jstring {
+    let campaign = read(&mut env, &campaign);
+    let command = read(&mut env, &command);
+    write(&env, execute(&campaign, &command))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_app_cantinho_Core_saveNote(
+    mut env: JNIEnv,
+    _: JClass,
+    campaign: JString,
+    note: JString,
+) -> jstring {
+    let campaign = read(&mut env, &campaign);
+    let note = read(&mut env, &note);
+    write(&env, save_note(&campaign, &note))
 }
 
 #[no_mangle]

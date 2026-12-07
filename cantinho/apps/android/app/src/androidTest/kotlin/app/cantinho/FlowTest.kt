@@ -50,11 +50,13 @@ class FlowTest {
     /** Como girar o aparelho: a Activity é refeita. */
     private fun recreate() = screen.activityRule.scenario.recreate()
 
-    /** A cena gravada na única campanha do teste. */
-    private fun scene(): Scene {
+    /** O que está gravado na única campanha do teste. */
+    private fun board(): Board {
         val campaign = parseHome(unwrap(Core.state(null))).campaigns.single().id
-        return parseBoard(unwrap(Core.state(campaign)))!!.scene!!
+        return parseBoard(unwrap(Core.state(campaign)))!!
     }
+
+    private fun scene() = board().scene!!
 
     private fun revealed() = scene().revealed.size
 
@@ -152,5 +154,17 @@ class FlowTest {
         screen.onNodeWithText("Adicionar").performScrollTo().performClick()
         screen.waitUntilDoesNotExist(hasText("Ninguém na ordem de iniciativa."), 10_000)
         screen.onNode(hasText("Orc")).performScrollTo().assertIsDisplayed()
+
+        // bestiário: a criatura vira pino, e apagá-la não tira o pino
+        if (!tablet) tap("Voltar")
+        screen.onNodeWithText("Preparar").performScrollTo().performClick()
+        tap("Nova criatura")
+        screen.waitUntil(10_000) { board().creatures!!.size == 1 }
+        scrollTap("Pôr no mapa")
+        screen.waitUntil(10_000) { board().tokens.size == 2 }
+        scrollTap("Apagar criatura")
+        tap("Apagar")
+        screen.waitUntil(10_000) { board().creatures!!.isEmpty() }
+        assertEquals(2, board().tokens.size)
     }
 }

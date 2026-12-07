@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import org.junit.Rule
@@ -75,5 +76,14 @@ class FlowTest {
         val rolled = hasText("1d20 · Somar todos")
         screen.waitUntil(10_000) { runCatching { screen.onNode(hasScrollToNodeAction()).performScrollToNode(rolled) }.isSuccess }
         screen.onNode(rolled).assertIsDisplayed()
+
+        if (!tablet) tap("Voltar")
+        // o último botão da linha pode estar fora da tela no celular
+        screen.onNodeWithText("Iniciativa").performScrollTo().performClick()
+        see("Ninguém na ordem de iniciativa.")
+        screen.onNode(hasSetTextAction() and hasText("Nome")).performScrollTo().performTextInput("Orc")
+        screen.onNodeWithText("Adicionar").performScrollTo().performClick()
+        screen.waitUntilDoesNotExist(hasText("Ninguém na ordem de iniciativa."), 10_000)
+        screen.onNode(hasText("Orc")).performScrollTo().assertIsDisplayed()
     }
 }

@@ -73,7 +73,10 @@ pub fn table(app: &mut App, campaign: Id, player: PlayerId) -> Vec<String> {
         66,
         "#b75252",
         false,
-        json!({ "monster": { "name": "Lobo", "image": wolf } }),
+        json!({ "monster": { "name": "Lobo", "image": wolf, "revealed": ["health", "attribute:f"],
+            "sheet": { "level": 3, "hp": 8, "maxHp": 12,
+                "attributes": [{ "id": "f", "label": "Força", "value": "14" },
+                               { "id": "s", "label": "Segredo", "value": "OCULTO" }] } } }),
     );
     token(
         6,
@@ -92,6 +95,11 @@ pub fn table(app: &mut App, campaign: Id, player: PlayerId) -> Vec<String> {
             "x": x, "y": y, "width": 12, "rotation": 15, "fog_affected": fog_affected } }),
         );
     }
+    let entry = |n: u8, token: u8, name: &str, value: u8| json!({ "id": id(n), "token": id(token), "name": name, "value": value });
+    run(
+        json!({ "type": "set_initiative", "initiative": { "round": 1, "running": true, "active": id(11),
+        "entries": [entry(10, 6, "Emboscada", 18), entry(11, 5, "Lobo", 14), entry(12, 3, "Bia", 11)] } }),
+    );
     [map, wolf, chest]
         .into_iter()
         .map(|image| image.hash)

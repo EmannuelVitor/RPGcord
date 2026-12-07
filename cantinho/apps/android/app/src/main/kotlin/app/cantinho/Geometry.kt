@@ -49,6 +49,12 @@ fun Board.touched(map: Rect, finger: Offset, reach: Float): Token? =
     // os heróis são desenhados por cima das criaturas
     tokens.sortedBy { it.hero }.lastOrNull { (gm || it.hero) && (map.at(it.x, it.y) - finger).getDistance() <= reach }
 
+/** O marcador de luz sob o dedo, só do mestre. Fica sobre as criaturas e sob os heróis. */
+fun Board.touchedLight(map: Rect, finger: Offset, reach: Float): Light? {
+    if (!gm || touched(map, finger, reach)?.hero == true) return null
+    return scene?.lights?.lastOrNull { (map.at(it.x, it.y) - finger).getDistance() <= reach }
+}
+
 /** `at` na janela, em % do mapa. */
 fun Rect.percent(at: Offset) = dragged(Offset.Zero, at - topLeft)
 

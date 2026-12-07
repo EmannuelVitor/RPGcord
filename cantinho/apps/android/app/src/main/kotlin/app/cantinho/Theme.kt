@@ -24,7 +24,7 @@ private val Accent = Color(0xFF8B5CF6)
 val Ink = Color(0xFFF4F2FF)
 private val InkDim = Color(0xFFA7A9C2)
 val Scrim = Color(0x9E050507)
-private val Warn = Color(0xFFFBBF25)
+val Warn = Color(0xFFFBBF25)
 private val Danger = Color(0xFFFB7185)
 private val Line = Color(0xFF2A3048)
 

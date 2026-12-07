@@ -14,15 +14,16 @@ class BoardTest {
           "a":{"x":10,"y":20,"color":"#112233","hidden":false,"locked_by":null,"vision":null,"kind":{"hero":{"character":"p1"}}},
           "b":{"x":30,"y":40,"color":"#445566","hidden":true,"locked_by":null,"vision":9,"kind":{"monster":{"name":"Lobo","image":{"hash":"h2","width":8,"height":8}}}}},
         "assets":{
-          "z":{"name":"Baú","image":null,"x":1,"y":2,"width":10,"rotation":45,"layer":2,"hidden":false,"fog_affected":false},
-          "y":{"name":"Mesa","image":{"hash":"h3","width":4,"height":2},"x":3,"y":4,"width":5,"rotation":0,"layer":1,"hidden":true,"fog_affected":true}}}}}""",
+          "z":{"name":"Baú","image":null,"x":1,"y":2,"width":10,"rotation":45,"layer":2,"hidden":false,"fog_affected":false,"locked":true},
+          "y":{"name":"Mesa","image":{"hash":"h3","width":4,"height":2},"x":3,"y":4,"width":5,"rotation":0,"layer":1,"hidden":true,"fog_affected":true,"locked":false}}}}}""",
     )
 
     private val here = """{"here":{"name":"Caverna","image":{"hash":"h1","width":800,"height":600},"grid":true,"grid_size":48,
         "fit":"contain","fog":true,"vision":"individual","vision_radius":14,
+        "bounds":{"enabled":true,"left":3,"top":5,"right":97,"bottom":95},
         "revealed":[{"x":1,"y":2,"radius":3}],
-        "lights":[{"x":5,"y":6,"bright":8,"dim":16,"intensity":0.5,"color":"#ffd27a","enabled":true},
-                  {"x":0,"y":0,"bright":1,"dim":3,"intensity":1,"color":"#ffffff","enabled":false}]}}"""
+        "lights":[{"id":"l1","name":"Fogueira","x":5,"y":6,"bright":8,"dim":16,"intensity":0.5,"color":"#ffd27a","enabled":true},
+                  {"id":"l2","name":"Vela","x":0,"y":0,"bright":1,"dim":3,"intensity":1,"color":"#ffffff","enabled":false}]}}"""
 
     @Test
     fun readsSceneTokensAndAssets() {
@@ -31,8 +32,10 @@ class BoardTest {
         val scene = board.scene!!
         assertEquals(ImageRef("h1", 800, 600), scene.image)
         assertEquals(listOf(Area(1f, 2f, 3f)), scene.revealed)
-        // luz apagada não desenha nada
-        assertEquals(listOf(Light(5f, 6f, 8f, 16f, 0.5f, "#ffd27a")), scene.lights)
+        // a apagada vem, para o mestre editá-la; quem desenha usa só as acesas
+        assertEquals(Light("l1", "Fogueira", 5f, 6f, 8f, 16f, 0.5f, "#ffd27a", true), scene.lights[0])
+        assertEquals(listOf("l1"), scene.lights.lit().map { it.id })
+        assertEquals(Bounds(true, 3f, 5f, 97f, 95f), scene.bounds)
         assertEquals(
             listOf(
                 Token(10f, 20f, "#112233", false, "Bia", hero = true, image = null, vision = null, mine = true, id = "a", players = "Ana"),
@@ -42,6 +45,7 @@ class BoardTest {
         )
         // por camada
         assertEquals(listOf("Mesa", "Baú"), board.assets.map { it.name })
+        assertEquals(listOf("y" to false, "z" to true), board.assets.map { it.id to it.locked })
         assertEquals(setOf("h1", "h2", "h3"), board.images)
     }
 

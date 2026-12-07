@@ -34,25 +34,64 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
-// Do painel da cena do PC (map/ScenePanel.tsx): o mapa de fundo, a névoa e quem está na cena.
+// O painel da cena do PC (map/ScenePanel.tsx e map/AssetsSection.tsx, sem criar nem editar cenários).
+
+private val FITS = listOf("contain" to "Inteiro", "cover" to "Preencher", "stretch" to "Esticar")
+private val SIDES = listOf("left" to "Esquerda", "right" to "Direita", "top" to "Topo", "bottom" to "Base")
+
+/** Sem o ".0" dos números inteiros. */
+private fun Float.plain() = toString().removeSuffix(".0")
 
 /** `painting`: o pincel escolhido (ver [ToolButtons]). `onImage` com `from` nulo tira a imagem. */
 @Composable
-fun SceneScreen(board: Board, scene: Scene, change: Change, painting: Boolean?, onTool: (reveal: Boolean?) -> Unit, onImage: (from: Uri?) -> Unit) {
+fun SceneScreen(
+    board: Board,
+    scene: Scene,
+    drafts: Drafts,
+    change: Change,
+    painting: Boolean?,
+    onTool: (reveal: Boolean?) -> Unit,
+    onPlaceLight: () -> Unit,
+    onEditLight: (Light) -> Unit,
+    onImage: (from: Uri?) -> Unit,
+) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { from -> from?.let(onImage) }
     var covering by rememberSaveable { mutableStateOf(false) }
     fun save(edit: JSONObject.() -> Unit) = change({ setScene(it.view, edit) }) {}
 
+    @Composable
+    fun Typed(name: String, label: String, value: String, modifier: Modifier, keyboard: KeyboardType, write: (String) -> Command) =
+        CommitField(
+            drafts, "${board.campaign}/cena/$name", value, label,
+            { typed, done -> change({ write(typed)(it.view) }, done) },
+            modifier, maxChars = 80, keyboard = keyboard,
+        )
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Typed("nome", "Nome da cena", scene.name, Modifier.fillMaxWidth(), KeyboardType.Text) { name -> { setScene(it) { put("name", name) } } }
         Text("Imagem do mapa", style = MaterialTheme.typography.titleMedium)
         Button({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
             Text("Escolher imagem")
         }
         if (scene.image != null) OutlinedButton({ onImage(null) }) { Text("Tirar a imagem") }
+        Text("Ajuste")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FITS.forEach { (value, label) -> FilterChip(value == scene.fit, { save { put("fit", value) } }, { Text(label) }) }
+        }
+        SwitchRow("Grade", scene.grid) { save { put("grid", it) } }
+        if (scene.grid) {
+            Typed("grade", "Tamanho da grade", scene.gridSize.toString(), Modifier.fillMaxWidth(), KeyboardType.Number) { typed ->
+                { setScene(it) { put("grid_size", gridSize(typed)) } }
+            }
+        }
 
         Text("Névoa", style = MaterialTheme.typography.titleMedium)
         SwitchRow("Cobrir o mapa com névoa", scene.fog) {
@@ -63,6 +102,47 @@ fun SceneScreen(board: Board, scene: Scene, change: Change, painting: Boolean?, 
             ToolButtons(painting, onTool)
             OutlinedButton({ covering = true }) { Text("Cobrir tudo") }
             Vision(board, scene, change, ::save)
+        }
+
+        Text("Luzes", style = MaterialTheme.typography.titleMedium)
+        Button(onPlaceLight) { Text("Colocar luz") }
+        scene.lights.forEach { light ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(light.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Switch(
+                    light.enabled,
+                    { on -> change({ editLight(it.view, light.id) { put("enabled", on) } }) {} },
+                    Modifier.semantics { contentDescription = "Acender ${light.name}" },
+                )
+                TextButton({ onEditLight(light) }) { Text("Editar") }
+                TextButton({ change({ deleteLight(it.view, light.id) }) {} }) { Text("Apagar") }
+            }
+        }
+
+        Text("Movimento", style = MaterialTheme.typography.titleMedium)
+        val bounds = scene.bounds
+        SwitchRow("Limitar o movimento dos jogadores", bounds.enabled) { on -> change({ editBounds(it.view) { put("enabled", on) } }) {} }
+        if (bounds.enabled) {
+            val values = listOf(bounds.left, bounds.right, bounds.top, bounds.bottom)
+            SIDES.zip(values).chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { (side, value) ->
+                        Typed(side.first, side.second, value.plain(), Modifier.weight(1f), KeyboardType.Decimal) { typed ->
+                            { editBounds(it) { put(side.first, percentTyped(typed)) } }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (board.assets.isNotEmpty()) Text("Cenários", style = MaterialTheme.typography.titleMedium)
+        board.assets.forEach { asset ->
+            fun toggle(key: String, to: Boolean) = change({ editAsset(it.view, asset.id) { put(key, to) } }) {}
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(asset.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TextButton({ toggle("hidden", !asset.hidden) }) { Text(if (asset.hidden) "Mostrar" else "Ocultar") }
+                TextButton({ toggle("locked", !asset.locked) }) { Text(if (asset.locked) "Destravar" else "Travar") }
+            }
         }
 
         val players = board.members.filter { !it.gm }
@@ -86,8 +166,11 @@ fun SceneScreen(board: Board, scene: Scene, change: Change, painting: Boolean?, 
     }
 }
 
+/** Um comando montado sobre a visão gravada. */
+private typealias Command = (view: JSONObject) -> JSONObject
+
 @Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
         Switch(checked, null)

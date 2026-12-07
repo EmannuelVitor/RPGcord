@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -67,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import kotlin.math.roundToInt
 
 // Mostra a visão, toca e arrasta pinos: o desenho segue apps/desktop/src/map (Board.tsx, Overlays.tsx, Tokens.tsx).
@@ -112,7 +115,12 @@ fun MapScreen(
     val covered = !tablet && shown != null
     // o pino cujo cartão está aberto; some junto com o pino
     var picked by rememberSaveable(board?.campaign) { mutableStateOf<String?>(null) }
-    val card = board?.takeIf { scene != null }?.tokens?.find { it.id == picked }
+    // a luz em edição, ainda não gravada; e se o próximo toque no mapa cria uma
+    var lamp by rememberSaveable(board?.campaign, stateSaver = LightSaver) { mutableStateOf<Light?>(null) }
+    var placing by rememberSaveable(board?.campaign) { mutableStateOf(false) }
+    val draft = lamp?.takeIf { board?.gm == true && scene != null }
+    // o editor de luz tem a vez sobre o cartão, como no PC
+    val card = board?.takeIf { scene != null && draft == null }?.tokens?.find { it.id == picked }
     // o pincel: `true` revela, `false` encobre, nulo move
     var painting by rememberSaveable(board?.campaign) { mutableStateOf<Boolean?>(null) }
     var radius by rememberSaveable { mutableIntStateOf(10) }
@@ -122,16 +130,43 @@ fun MapScreen(
     fun pick(reveal: Boolean?) {
         painting = reveal
         picked = null
+        placing = false
+        lamp = null
         if (reveal != null && !tablet) panel = null
+    }
+
+    // fecha cartão, pincel e luz; no celular, volta ao mapa
+    fun toMap(light: Light? = null, place: Boolean = false) {
+        pick(null)
+        lamp = light
+        placing = place
+        if (!tablet) panel = null
     }
     BackHandler(covered) { panel = null }
     BackHandler(card != null && !covered) { picked = null }
     // sair do pincel no meio do traço joga o traço fora
     BackHandler(tool != null && !covered) { painting = null }
+    BackHandler(placing && !covered) { placing = false }
+    BackHandler(draft != null && !covered) { lamp = null }
 
     @Composable
     fun Card(board: Board, token: Token, modifier: Modifier) =
         key(token.id) { PinCard(board, token, drafts, change, execute, { picked = null }, modifier) }
+
+    @Composable
+    fun Editor(light: Light, scene: Scene, modifier: Modifier) {
+        // só fecha se gravou, e se ainda é a mesma luz
+        fun write(command: (JSONObject) -> JSONObject) = change({ command(it.view) }) { ok -> if (ok && lamp?.id == light.id) lamp = null }
+        LightEditor(
+            light,
+            isNew = scene.lights.none { it.id == light.id },
+            onChange = { lamp = it },
+            onSave = { write { saveLight(it, light) } },
+            onDelete = { write { deleteLight(it, light.id) } },
+            onCancel = { lamp = null },
+            modifier,
+        )
+    }
 
     @Composable
     fun Panel(name: String) {
@@ -142,7 +177,9 @@ fun MapScreen(
             name == "dados" && board != null -> DiceScreen(board.dice, board.gm, execute)
             name == "iniciativa" && board != null -> InitiativeScreen(board.campaign, board.initiative, board.gm, drafts, change, execute)
             // escolhida a imagem, volta ao mapa para vê-la
-            name == "cena" && scene != null -> SceneScreen(board!!, scene, change, painting, ::pick) { from ->
+            name == "cena" && scene != null -> SceneScreen(
+                board!!, scene, drafts, change, painting, ::pick, { toMap(place = true) }, { toMap(it) },
+            ) { from ->
                 panel = null
                 onImage(from)
             }
@@ -161,21 +198,42 @@ fun MapScreen(
                 Modifier.padding(16.dp),
             )
             else -> Box(Modifier.fillMaxSize()) {
-                Stage(board, scene, reading, camera, { camera = it }, onMove, tool, { areas, done ->
+                // o rascunho aparece no mapa antes de ser gravado
+                val lit = if (draft == null) scene else scene.copy(lights = scene.lights.with(draft))
+                val lights = LightGestures(
+                    placing = placing && board.gm,
+                    place = { toMap(newLight(newId(), it)) },
+                    edit = { toMap(it) },
+                    // com o editor aberto, arrastar ajusta o rascunho: senão o "Salvar" desfaria o arraste
+                    move = { id, at, done ->
+                        val open = lamp?.takeIf { it.id == id }
+                        if (open != null) {
+                            lamp = open.copy(x = at.x, y = at.y)
+                            done()
+                        } else {
+                            change({ editLight(it.view, id) { putPlace(at) } }) { done() }
+                        }
+                    },
+                )
+                Stage(board.copy(scene = lit), lit, reading, camera, { camera = it }, onMove, tool, { areas, done ->
                     change({ setScene(it.view) { putAreas(areas) } }) { done() }
-                }) { picked = it }
-                if (tool == null) {
-                    AddPin(board, onNewPin, onPlaceMine, Modifier.align(Alignment.TopEnd).padding(12.dp))
-                } else {
-                    BrushBar(tool, ::pick, { radius = it }, Modifier.align(Alignment.TopCenter).padding(12.dp))
+                }, lights) { picked = it }
+                val top = Modifier.align(Alignment.TopCenter).padding(12.dp)
+                when {
+                    tool != null -> BrushBar(tool, ::pick, { radius = it }, top)
+                    lights.placing -> PlaceBar({ placing = false }, top)
+                    else -> AddPin(board, onNewPin, onPlaceMine, Modifier.align(Alignment.TopEnd).padding(12.dp))
                 }
-                // no celular o cartão sobe de baixo; no tablet ocupa o painel do lado
-                if (!tablet && card != null) {
+                // no celular o cartão e o editor de luz sobem de baixo; no tablet ocupam o painel do lado
+                if (!tablet && (card != null || draft != null)) {
                     Surface(
                         Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
                         shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surfaceContainer,
-                    ) { Card(board, card, Modifier.heightIn(max = 380.dp)) }
+                    ) {
+                        // o editor é mais baixo que o cartão, para sobrar mapa onde ver a luz
+                        if (draft != null) Editor(draft, scene, Modifier.heightIn(max = 300.dp)) else Card(board, card!!, Modifier.heightIn(max = 380.dp))
+                    }
                 }
             }
         }
@@ -183,12 +241,11 @@ fun MapScreen(
 
     @Composable
     fun Tab(name: String, label: String) {
-        val colors = if (name == shown && !(tablet && card != null)) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.textButtonColors()
+        val selected = name == shown && !(tablet && (card != null || draft != null))
         TextButton({
-            picked = null
-            painting = null
+            pick(null)
             panel = name
-        }, colors = colors) { Text(label) }
+        }, colors = if (selected) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.textButtonColors()) { Text(label) }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -197,6 +254,8 @@ fun MapScreen(
                 when {
                     covered -> panel = null
                     tool != null -> painting = null
+                    placing -> placing = false
+                    !tablet && draft != null -> lamp = null
                     !tablet && card != null -> picked = null
                     else -> onBack()
                 }
@@ -222,7 +281,11 @@ fun MapScreen(
                 Box(Modifier.weight(1f).fillMaxHeight()) { MapArea() }
                 VerticalDivider()
                 Box(Modifier.width(340.dp).fillMaxHeight()) {
-                    if (board != null && card != null) Card(board, card, Modifier.fillMaxSize()) else Panel(shown!!)
+                    when {
+                        draft != null && scene != null -> Editor(draft, scene, Modifier.fillMaxSize())
+                        board != null && card != null -> Card(board, card, Modifier.fillMaxSize())
+                        else -> Panel(shown!!)
+                    }
                 }
             }
         } else if (shown != null) {
@@ -233,8 +296,11 @@ fun MapScreen(
     }
 }
 
-/** Um pino fora do lugar da visão: sob o dedo, ou solto e ainda sendo gravado. */
+/** Um pino ou marcador de luz fora do lugar da visão: sob o dedo, ou solto e ainda sendo gravado. */
 private class Held(val id: String, val at: Offset)
+
+/** O que o mapa faz com as luzes: colocar com um toque, abrir e arrastar o marcador. */
+private class LightGestures(val placing: Boolean, val place: (at: Offset) -> Unit, val edit: (Light) -> Unit, val move: MovePin)
 
 @Composable
 private fun Stage(
@@ -246,6 +312,7 @@ private fun Stage(
     onMove: MovePin,
     tool: FogTool?,
     onPaint: (areas: List<Area>, done: () -> Unit) -> Unit,
+    lights: LightGestures,
     onTap: (id: String) -> Unit,
 ) {
     val images by produceState(emptyMap<String, ImageBitmap>(), board.images, reading) {
@@ -269,6 +336,7 @@ private fun Stage(
     val current by rememberUpdatedState(shown)
     val look by rememberUpdatedState(camera)
     val tap by rememberUpdatedState(onTap)
+    val lamps by rememberUpdatedState(lights)
     BoxWithConstraints(Modifier.fillMaxSize().background(BackgroundDeep)) {
         val view = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         val image = scene.image?.let { Size(it.width.toFloat(), it.height.toFloat()) }
@@ -284,7 +352,7 @@ private fun Stage(
                     if (tool == null) detectTransformGestures { at, pan, factor, _ -> move(at, pan, factor) }
                 }
                 // recebe os toques antes do gesto do mapa: o que consome aqui não arrasta o mapa
-                .pointerInput(view, base, tool) {
+                .pointerInput(view, base, tool, lights.placing) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         val map = mapRect()
@@ -313,8 +381,18 @@ private fun Stage(
                             }
                             return@awaitEachGesture
                         }
-                        val token = current.touched(map, down.position, 24.dp.toPx()) ?: return@awaitEachGesture
-                        val from = Offset(token.x, token.y)
+                        if (lamps.placing) {
+                            // arrastar e dar zoom continuam valendo: só o toque parado coloca
+                            val up = waitForUpOrCancellation()
+                            if (up != null && down.position in map) lamps.place(map.percent(up.position))
+                            return@awaitEachGesture
+                        }
+                        val reach = 24.dp.toPx()
+                        // o marcador é menor que o pino: com o mesmo alcance, roubaria o toque na criatura ao lado
+                        val light = current.touchedLight(map, down.position, 16.dp.toPx())
+                        val token = if (light == null) current.touched(map, down.position, reach) else null
+                        val id = light?.id ?: token?.id ?: return@awaitEachGesture
+                        val from = light?.let { Offset(it.x, it.y) } ?: Offset(token!!.x, token.y)
                         var drag: Held? = null
                         while (true) {
                             val event = awaitPointerEvent()
@@ -324,16 +402,17 @@ private fun Stage(
                             val by = change.position - down.position
                             if (drag == null && by.getDistance() < viewConfiguration.touchSlop) {
                                 if (change.pressed) continue
-                                tap(token.id)
+                                if (light != null) lamps.edit(light) else tap(id)
                                 return@awaitEachGesture
                             }
                             // não posso mover: o arraste é do mapa
-                            if (!current.movable(token)) break
+                            if (token != null && !current.movable(token)) break
                             change.consume()
-                            drag = Held(token.id, map.dragged(from, by)).also { held = it }
+                            drag = Held(id, map.dragged(from, by)).also { held = it }
                             if (!change.pressed) {
                                 val dropped = drag
-                                onMove(dropped.id, dropped.at) { if (held === dropped) held = null }
+                                val move = if (light != null) lamps.move else onMove
+                                move(dropped.id, dropped.at) { if (held === dropped) held = null }
                                 return@awaitEachGesture
                             }
                         }
@@ -350,8 +429,16 @@ private fun Stage(
                 shown.tokens.filter { !it.hero }.forEach { pin(it, map, images, text) }
                 if (scene.fog) fog(board, scene.copy(revealed = drawing ?: pending ?: scene.revealed), map)
                 board.assets.filter { !it.underFog }.forEach { asset(it, map, images, text) }
-                glows(scene.lights, map)
+                glows(scene.lights.lit(), map)
+                // como o pino, só o marcador acompanha o dedo
+                if (board.gm) {
+                    scene.lights.forEach { light ->
+                        val at = held?.takeIf { it.id == light.id }?.at ?: Offset(light.x, light.y)
+                        marker(light, map.at(at.x, at.y))
+                    }
+                }
                 shown.tokens.filter { it.hero }.forEach { pin(it, map, images, text) }
+                if (board.gm && scene.bounds.enabled) limits(scene.bounds, map)
             }
         }
         Surface(
@@ -462,7 +549,7 @@ private fun DrawScope.fog(board: Board, scene: Scene, map: Rect) {
     board.eyes.forEach {
         hole(map.at(it.x, it.y), map.radius(it.vision ?: scene.visionRadius), 0.58f to 0f, 0.82f to 0x77 / 255f, 1f to 1f)
     }
-    scene.lights.forEach {
+    scene.lights.lit().forEach {
         val dark = 1 - it.intensity
         hole(map.at(it.x, it.y), map.radius(it.dim), 0f to dark, it.bright / it.dim to dark, 1f to 1f)
     }
@@ -470,6 +557,23 @@ private fun DrawScope.fog(board: Board, scene: Scene, map: Rect) {
         drawCircle(Color.Transparent, map.radius(it.radius), map.at(it.x, it.y), blendMode = BlendMode.DstIn)
     }
     drawIntoCanvas { it.restore() }
+}
+
+/** Onde o mestre pega a luz; apagada, fica mais fraca. */
+private fun DrawScope.marker(light: Light, center: Offset) {
+    val alpha = if (light.enabled) 1f else 0.5f
+    val tint = color(light.color)
+    drawCircle(Scrim, 12.dp.toPx(), center, alpha)
+    drawCircle(tint, 12.dp.toPx(), center, alpha, Stroke(1.5.dp.toPx()))
+    drawCircle(tint, 4.dp.toPx(), center, alpha)
+}
+
+/** O tracejado de onde os jogadores podem andar. */
+private fun DrawScope.limits(bounds: Bounds, map: Rect) {
+    val corner = map.at(bounds.left, bounds.top)
+    val end = map.at(bounds.right, bounds.bottom)
+    val dashes = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()))
+    drawRect(Warn, corner, Size(end.x - corner.x, end.y - corner.y), style = Stroke(1.5.dp.toPx(), pathEffect = dashes))
 }
 
 private fun DrawScope.glows(lights: List<Light>, map: Rect) = lights.forEach {

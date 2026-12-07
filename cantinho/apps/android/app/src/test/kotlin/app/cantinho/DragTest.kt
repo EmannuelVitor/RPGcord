@@ -56,4 +56,17 @@ class DragTest {
         assertFalse(movable(pin("a", 50f, 50f)))
         assertTrue(movable(pin("a", 50f, 50f, locked = true), gm = true))
     }
+
+    @Test
+    fun onlyTheGmGrabsALightAndHeroesStayOnTop() {
+        val lamp = newLight("luz", Offset(50f, 50f))
+        val scene = Scene("Cena", null, false, 48, "contain", false, false, 14f, emptyList(), lights = listOf(lamp))
+        fun grabbed(gm: Boolean, vararg tokens: Token) =
+            board(gm, *tokens).copy(scene = scene).touchedLight(map, Offset(200f, 100f), 24f)?.id
+        assertEquals("luz", grabbed(true))
+        // a luz é desenhada sobre as criaturas e sob os heróis
+        assertEquals("luz", grabbed(true, pin("lobo", 50f, 50f, hero = false)))
+        assertNull(grabbed(true, pin("heroi", 50f, 50f)))
+        assertNull(grabbed(false))
+    }
 }

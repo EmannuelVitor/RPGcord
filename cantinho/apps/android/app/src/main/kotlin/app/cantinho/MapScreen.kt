@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.MaterialTheme
@@ -85,17 +87,18 @@ fun MapScreen(
     onBack: () -> Unit,
     onMove: MovePin,
     editNote: EditNote,
+    execute: Execute,
     onImage: (Uri?) -> Unit,
     table: @Composable () -> Unit,
 ) {
-    // "mesa", "cena", "notas" ou o mapa
+    // "mesa", "cena", "notas", "dados" ou o mapa
     var panel by rememberSaveable { mutableStateOf<String?>(null) }
     // aqui para o zoom não se perder ao ir às notas e voltar
     var camera by rememberSaveable(board?.campaign, stateSaver = CameraSaver) { mutableStateOf(Camera()) }
     val tablet = isTablet()
     val scene = board?.scene
     // o painel pedido, se ainda faz sentido
-    val asked = panel?.takeIf { it == "mesa" || (it == "notas" && board != null) || (it == "cena" && scene != null) }
+    val asked = panel?.takeIf { it == "mesa" || ((it == "notas" || it == "dados") && board != null) || (it == "cena" && scene != null) }
     // no tablet o painel fica ao lado do mapa, sempre à vista como no PC; no celular ele toma a tela
     val shown = if (tablet) asked ?: "mesa" else asked
     val covered = !tablet && shown != null
@@ -106,6 +109,7 @@ fun MapScreen(
         when {
             name == "mesa" -> table()
             name == "notas" && board != null -> NotesScreen(board.notes, board.gm, editNote)
+            name == "dados" && board != null -> DiceScreen(board.dice, board.gm, execute)
             // escolhida a imagem, volta ao mapa para vê-la
             name == "cena" && scene != null -> SceneScreen(scene) { from ->
                 panel = null
@@ -140,10 +144,16 @@ fun MapScreen(
             TextButton({ if (covered) panel = null else onBack() }) { Text("Voltar") }
             val heading = board?.let { listOfNotNull(it.name, it.scene?.name).joinToString(" · ") } ?: title
             Text(heading, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!covered) {
+        }
+        if (!covered) {
+            // numa linha própria e rolável: ao lado do título não cabem no celular
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                 Tab("mesa", if (requests > 0) "Mesa ($requests)" else "Mesa")
                 if (board?.gm == true) Tab("cena", "Cena")
-                if (board != null) Tab("notas", "Notas")
+                if (board != null) {
+                    Tab("notas", "Notas")
+                    Tab("dados", "Dados")
+                }
             }
         }
         if (tablet) {

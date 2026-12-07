@@ -7,7 +7,7 @@ fun interface CoreListener {
     fun changed()
 }
 
-/** O núcleo Rust. Cada função devolve JSON: `{"ok": ...}` ou `{"err": "codigo"}`. */
+/** O núcleo Rust. Devolve JSON: `{"ok": ...}` ou `{"err": "codigo"}`; só `image`, bytes. */
 object Core {
     init {
         System.loadLibrary("cantinho_android")
@@ -19,6 +19,8 @@ object Core {
     @JvmStatic external fun catalog(): String
     @JvmStatic external fun setName(name: String): String
     @JvmStatic external fun createCampaign(name: String, description: String): String
+    /** Vazio enquanto a imagem não chegou a este aparelho. */
+    @JvmStatic external fun image(hash: String): ByteArray
 }
 
 /** Código de erro do núcleo, o mesmo que a tela do PC recebe. */

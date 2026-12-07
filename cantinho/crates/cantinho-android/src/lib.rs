@@ -97,6 +97,14 @@ pub fn state(selected: Option<&str>) -> String {
     with_app(|app| app.state(selected.map(parse_id).transpose()?))
 }
 
+/// Os bytes da imagem; vazio se ela ainda não está neste aparelho. A exceção à resposta em JSON.
+pub fn image(hash: &str) -> Vec<u8> {
+    catch_unwind(|| lock().as_ref().and_then(|open| open.app.image(hash)))
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+}
+
 pub fn catalog() -> String {
     call(|| value(cantinho_app::catalog()))
 }
@@ -171,9 +179,17 @@ mod tests {
         assert_eq!(parse(state(Some("xx"))), json!({ "err": "invalid" }));
         assert!(parse(catalog())["ok"]["dice"].is_array());
 
+        // a imagem volta como bytes; a que não existe, vazia
+        let webp = b"RIFF\0\0\0\0WEBPresto";
+        let added = lock().as_mut().unwrap().app.add_image(webp, 1, 1);
+        let hash = added.unwrap().hash;
+        assert_eq!(image(&hash), webp);
+        assert!(image("nada").is_empty());
+
         // fechada, volta a recusar
         close();
         assert_eq!(parse(state(None)), json!({ "err": "invalid" }));
+        assert!(image(&hash).is_empty());
     }
 
     #[test]

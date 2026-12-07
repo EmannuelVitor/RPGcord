@@ -1,0 +1,249 @@
+package app.cantinho
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+// Só mostra a visão: o desenho segue apps/desktop/src/map (Board.tsx, Overlays.tsx, Tokens.tsx).
+
+private val Background = Color(0xFF0D0E18)
+private val MapSurface = Color(0xFF151728)
+private val Ink = Color(0xFFF3F1FF)
+private val Scrim = Color(0x9E050507)
+
+private fun color(hex: String) = Color(android.graphics.Color.parseColor(hex))
+
+/** `reading` muda a cada leitura do núcleo: é quando se tenta de novo a imagem que faltava. */
+@Composable
+fun MapScreen(board: Board?, reading: Int, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onBack) { Text("Voltar") }
+            val title = board?.let { listOfNotNull(it.name, it.scene?.name).joinToString(" · ") }.orEmpty()
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        val scene = board?.scene
+        when {
+            board == null -> Text("Esta campanha ainda não tem o que mostrar.", Modifier.padding(16.dp))
+            scene == null -> Text(
+                "Você está fora da cena atual. O mestre escondeu este mapa da sua personagem.",
+                Modifier.padding(16.dp),
+            )
+            else -> Stage(board, scene, reading)
+        }
+    }
+}
+
+@Composable
+private fun Stage(board: Board, scene: Scene, reading: Int) {
+    val images by produceState(emptyMap<String, ImageBitmap>(), board.images, reading) {
+        value = withContext(Dispatchers.IO) {
+            board.images.mapNotNull { hash -> Images.load(hash)?.let { hash to it } }.toMap()
+        }
+    }
+    val text = rememberTextMeasurer()
+    var camera by remember(board.campaign) { mutableStateOf(Camera()) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Background)) {
+        val view = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+        val image = scene.image?.let { Size(it.width.toFloat(), it.height.toFloat()) }
+        val base = fitSize(view, image, scene.fit)
+        val center = Offset(view.width / 2, view.height / 2)
+        fun move(at: Offset, pan: Offset, factor: Float) {
+            camera = camera.move(view, base, at, pan, factor)
+        }
+        Canvas(
+            Modifier.fillMaxSize().pointerInput(view, base) {
+                detectTransformGestures { at, pan, factor, _ -> move(at, pan, factor) }
+            },
+        ) {
+            // ao girar a tela, o deslocamento antigo volta para dentro dos limites
+            val map = camera.move(view, base, Offset.Zero, Offset.Zero, 1f).rect(view, base)
+            clipRect(map.left, map.top, map.right, map.bottom) {
+                drawRect(MapSurface, map.topLeft, map.size)
+                scene.image?.let { images[it.hash] }?.let { picture(it, map) }
+                if (scene.grid) grid(map, scene.gridSize.dp.toPx() * camera.zoom)
+                board.assets.filter { it.underFog }.forEach { asset(it, map, images, text) }
+                board.tokens.filter { !it.hero }.forEach { pin(it, map, images, text) }
+                if (scene.fog) fog(board, scene, map)
+                board.assets.filter { !it.underFog }.forEach { asset(it, map, images, text) }
+                glows(scene.lights, map)
+                board.tokens.filter { it.hero }.forEach { pin(it, map, images, text) }
+            }
+        }
+        Surface(Modifier.align(Alignment.BottomStart).padding(12.dp), shape = MaterialTheme.shapes.medium) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ move(center, Offset.Zero, 1 / 1.2f) }) { Text("−") }
+                // tocar na porcentagem reenquadra
+                TextButton({ camera = Camera() }) { Text("${(camera.zoom * 100).roundToInt()}%") }
+                TextButton({ move(center, Offset.Zero, 1.2f) }) { Text("+") }
+            }
+        }
+    }
+}
+
+private fun Rect.at(x: Float, y: Float) = Offset(left + width * x / 100, top + height * y / 100)
+
+private fun Rect.radius(percent: Float) = width * percent / 100
+
+private fun DrawScope.picture(bitmap: ImageBitmap, into: Rect, alpha: Float = 1f) = drawImage(
+    bitmap,
+    dstOffset = IntOffset(into.left.roundToInt(), into.top.roundToInt()),
+    dstSize = IntSize(into.width.roundToInt(), into.height.roundToInt()),
+    alpha = alpha,
+)
+
+private fun DrawScope.grid(map: Rect, step: Float) {
+    val line = Ink.copy(alpha = 0.14f)
+    var x = map.left
+    while (x < map.right) {
+        drawLine(line, Offset(x, map.top), Offset(x, map.bottom), 1.dp.toPx())
+        x += step
+    }
+    var y = map.top
+    while (y < map.bottom) {
+        drawLine(line, Offset(map.left, y), Offset(map.right, y), 1.dp.toPx())
+        y += step
+    }
+}
+
+/** Uma linha de texto centrada em `x`, sobre um fundo escuro. */
+private fun DrawScope.label(text: TextMeasurer, value: String, x: Float, top: Float, alpha: Float) {
+    val laid = text.measure(
+        value,
+        TextStyle(color = Ink, fontSize = 11.sp),
+        overflow = TextOverflow.Ellipsis,
+        maxLines = 1,
+        constraints = Constraints(maxWidth = 112.dp.roundToPx()),
+    )
+    val corner = Offset(x - laid.size.width / 2, top)
+    drawRect(Scrim, corner, Size(laid.size.width.toFloat(), laid.size.height.toFloat()), alpha)
+    drawText(laid, topLeft = corner, alpha = alpha)
+}
+
+private fun DrawScope.asset(asset: Asset, map: Rect, images: Map<String, ImageBitmap>, text: TextMeasurer) {
+    val center = map.at(asset.x, asset.y)
+    val width = map.radius(asset.width)
+    val alpha = if (asset.hidden) 0.5f else 1f
+    val bitmap = asset.image?.let { images[it.hash] }
+    rotate(asset.rotation, center) {
+        if (bitmap == null) {
+            label(text, asset.name, center.x, center.y - 8.dp.toPx(), alpha)
+        } else {
+            val size = Size(width, width * bitmap.height / bitmap.width)
+            picture(bitmap, Rect(center - Offset(size.width / 2, size.height / 2), size), alpha)
+        }
+    }
+}
+
+private fun DrawScope.pin(token: Token, map: Rect, images: Map<String, ImageBitmap>, text: TextMeasurer) {
+    val radius = 18.dp.toPx()
+    val alpha = if (token.hidden) 0.5f else 1f
+    // círculo e nome juntos ficam centrados no ponto
+    val center = map.at(token.x, token.y) - Offset(0f, 8.dp.toPx())
+    val circle = Rect(center, radius)
+    drawCircle(color(token.color), radius, center, alpha)
+    val bitmap = token.image?.let { images[it] }
+    if (bitmap == null) {
+        val initials = text.measure(token.name.take(2).uppercase(), TextStyle(color = Ink, fontSize = 13.sp))
+        drawText(initials, topLeft = center - Offset(initials.size.width / 2f, initials.size.height / 2f), alpha = alpha)
+    } else {
+        // preenche o círculo sem deformar
+        val scale = maxOf(circle.width / bitmap.width, circle.height / bitmap.height)
+        val size = Size(bitmap.width * scale, bitmap.height * scale)
+        clipPath(Path().apply { addOval(circle) }) {
+            picture(bitmap, Rect(center - Offset(size.width / 2, size.height / 2), size), alpha)
+        }
+    }
+    drawCircle(Ink, radius, center, alpha, Stroke(2.dp.toPx()))
+    label(text, token.name, center.x, circle.bottom, alpha)
+}
+
+/** Preto sobre o mapa; cada visão, luz e área revelada apaga a sua parte (DstIn multiplica o que sobra). */
+private fun DrawScope.fog(board: Board, scene: Scene, map: Rect) {
+    // Círculo e gradiente acabam fora do mapa, opacos: no fim deles a GPU do emulador deixa frestas.
+    // Não trocar por drawRect: gradiente com DstIn num retângulo derruba o renderizador do emulador.
+    val far = map.width + map.height
+    fun hole(center: Offset, radius: Float, vararg stops: Pair<Float, Float>) {
+        val scaled = stops.map { (at, alpha) -> at * radius / far to Color.Black.copy(alpha = alpha) }
+        val brush = Brush.radialGradient(*(scaled + (1f to Color.Black)).toTypedArray(), center = center, radius = far)
+        drawCircle(brush, far, center, blendMode = BlendMode.DstIn)
+    }
+    // um pixel a mais que o recorte, para a borda do mapa não aparecer sob a névoa
+    val cover = map.inflate(1f)
+    drawIntoCanvas { it.saveLayer(cover, Paint()) }
+    // o mestre enxerga através da névoa
+    drawRect(Color.Black, cover.topLeft, cover.size, alpha = if (board.gm) 0.5f else 1f)
+    board.eyes.forEach {
+        hole(map.at(it.x, it.y), map.radius(it.vision ?: scene.visionRadius), 0.58f to 0f, 0.82f to 0x77 / 255f, 1f to 1f)
+    }
+    scene.lights.forEach {
+        val dark = 1 - it.intensity
+        hole(map.at(it.x, it.y), map.radius(it.dim), 0f to dark, it.bright / it.dim to dark, 1f to 1f)
+    }
+    scene.revealed.forEach {
+        drawCircle(Color.Transparent, map.radius(it.radius), map.at(it.x, it.y), blendMode = BlendMode.DstIn)
+    }
+    drawIntoCanvas { it.restore() }
+}
+
+private fun DrawScope.glows(lights: List<Light>, map: Rect) = lights.forEach {
+    val center = map.at(it.x, it.y)
+    val radius = map.radius(it.dim)
+    val tint = color(it.color)
+    val brush = Brush.radialGradient(
+        0f to tint.copy(alpha = it.intensity * 0.6f),
+        it.bright / it.dim to tint.copy(alpha = it.intensity * 0.35f),
+        1f to tint.copy(alpha = 0f),
+        center = center,
+        radius = radius,
+    )
+    drawCircle(brush, radius, center)
+}

@@ -1,0 +1,137 @@
+package app.cantinho
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+// A visão de uma campanha, como o núcleo a entrega para quem vê: o que não veio, não se desenha.
+
+data class ImageRef(val hash: String, val width: Int, val height: Int)
+
+data class Area(val x: Float, val y: Float, val radius: Float)
+
+data class Light(val x: Float, val y: Float, val bright: Float, val dim: Float, val intensity: Float, val color: String)
+
+data class Scene(
+    val name: String,
+    val image: ImageRef?,
+    val grid: Boolean,
+    val gridSize: Int,
+    val fit: String,
+    val fog: Boolean,
+    val sharedVision: Boolean,
+    val visionRadius: Float,
+    val revealed: List<Area>,
+    /** Só as acesas. */
+    val lights: List<Light>,
+)
+
+data class Token(
+    val x: Float,
+    val y: Float,
+    val color: String,
+    val hidden: Boolean,
+    val name: String,
+    val hero: Boolean,
+    val image: String?,
+    val vision: Float?,
+    val mine: Boolean = false,
+)
+
+data class Asset(
+    val x: Float,
+    val y: Float,
+    val width: Float,
+    val rotation: Float,
+    val name: String,
+    val image: ImageRef?,
+    val hidden: Boolean,
+    val underFog: Boolean,
+)
+
+data class Board(
+    val campaign: String,
+    val name: String,
+    val gm: Boolean,
+    /** `null`: estou fora da cena atual. */
+    val scene: Scene?,
+    val tokens: List<Token>,
+    val assets: List<Asset>,
+) {
+    /** Os heróis cuja visão abre a névoa para mim, como em Overlays.tsx. */
+    val eyes get() = tokens.filter { it.hero && (gm || scene?.sharedVision == true || it.mine) }
+
+    val images: Set<String>
+        get() = (listOfNotNull(scene?.image?.hash) + tokens.mapNotNull { it.image } + assets.mapNotNull { it.image?.hash }).toSet()
+}
+
+private fun JSONObject.float(key: String) = getDouble(key).toFloat()
+
+private fun <T> JSONArray.map(read: (JSONObject) -> T) = List(length()) { read(getJSONObject(it)) }
+
+private fun <T> JSONObject.values(read: (JSONObject) -> T) = keys().asSequence().sorted().map { read(getJSONObject(it)) }.toList()
+
+private fun image(json: JSONObject?) = json?.let { ImageRef(it.getString("hash"), it.getInt("width"), it.getInt("height")) }
+
+private fun scene(json: JSONObject) = Scene(
+    name = json.getString("name"),
+    image = image(json.optJSONObject("image")),
+    grid = json.getBoolean("grid"),
+    gridSize = json.getInt("grid_size"),
+    fit = json.getString("fit"),
+    fog = json.getBoolean("fog"),
+    sharedVision = json.getString("vision") == "shared",
+    visionRadius = json.float("vision_radius"),
+    revealed = json.getJSONArray("revealed").map { Area(it.float("x"), it.float("y"), it.float("radius")) },
+    lights = json.getJSONArray("lights")
+        .map { it }
+        .filter { it.getBoolean("enabled") }
+        .map { Light(it.float("x"), it.float("y"), it.float("bright"), it.float("dim"), it.float("intensity"), it.getString("color")) },
+)
+
+private fun token(json: JSONObject, characters: JSONObject, you: String): Token {
+    val kind = json.getJSONObject("kind")
+    val monster = kind.optJSONObject("monster")
+    val character = kind.optJSONObject("hero")?.let { characters.optJSONObject(it.getString("character")) }
+    val controllers = character?.getJSONArray("controllers")
+    return Token(
+        x = json.float("x"),
+        y = json.float("y"),
+        color = json.getString("color"),
+        hidden = json.getBoolean("hidden"),
+        name = monster?.getString("name") ?: character?.getString("name")?.ifEmpty { null } ?: "Herói",
+        hero = monster == null,
+        image = image(monster?.optJSONObject("image"))?.hash,
+        vision = if (json.isNull("vision")) null else json.float("vision"),
+        mine = character != null &&
+            (character.getString("owner") == you || (0 until controllers!!.length()).any { controllers.getString(it) == you }),
+    )
+}
+
+private fun asset(json: JSONObject) = Asset(
+    x = json.float("x"),
+    y = json.float("y"),
+    width = json.float("width"),
+    rotation = json.float("rotation"),
+    name = json.getString("name"),
+    image = image(json.optJSONObject("image")),
+    hidden = json.getBoolean("hidden"),
+    underFog = json.getBoolean("fog_affected"),
+)
+
+/** `null` enquanto este aparelho não tem a visão da campanha. */
+fun parseBoard(state: Any): Board? {
+    val view = (state as JSONObject).optJSONObject("snapshot")?.optJSONObject("view") ?: return null
+    val you = view.getString("you")
+    val characters = view.getJSONObject("characters")
+    val assets = view.getJSONObject("assets")
+    return Board(
+        campaign = view.getString("campaign"),
+        name = view.getString("name"),
+        gm = view.getString("gm") == you,
+        // fora da cena vem o texto "away"
+        scene = view.optJSONObject("scene")?.let { scene(it.getJSONObject("here")) },
+        tokens = view.getJSONObject("tokens").values { token(it, characters, you) },
+        assets = assets.keys().asSequence().map { assets.getJSONObject(it) }
+            .sortedBy { it.getInt("layer") }.map(::asset).toList(),
+    )
+}

@@ -311,7 +311,10 @@ fn state_survives_a_config_write_failure() {
     until("mesa", || {
         matches!(
             ana.state(None).map(|s| s.net),
-            Ok(Some(NetState::Player { status: Status::Online { .. }, .. }))
+            Ok(Some(NetState::Player {
+                status: Status::Online { .. },
+                ..
+            }))
         )
     });
 }
@@ -324,6 +327,9 @@ fn a_table_opened_on_loopback_says_only_this_pc_reaches_it() {
     gm.open_network(campaign, HERE).unwrap();
     assert!(matches!(
         state(&mut gm, None).net,
-        Some(NetState::Master { local_only: true, .. })
+        Some(NetState::Master {
+            local_only: true,
+            ..
+        })
     ));
 }

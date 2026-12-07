@@ -6,7 +6,10 @@ use jni::{
     JNIEnv, JavaVM,
 };
 
-use crate::{catalog, close, create_campaign, execute, image, open, save_note, set_name, state};
+use crate::{
+    accept, catalog, close, create_campaign, disconnect, execute, forget_port, image, join, leave,
+    open, open_network, reconnect, reject, save_note, set_name, state,
+};
 
 fn read(env: &mut JNIEnv, text: &JString) -> String {
     env.get_string(text).map(String::from).unwrap_or_default()
@@ -63,16 +66,6 @@ pub extern "system" fn Java_app_cantinho_Core_catalog(env: JNIEnv, _: JClass) ->
 }
 
 #[no_mangle]
-pub extern "system" fn Java_app_cantinho_Core_setName(
-    mut env: JNIEnv,
-    _: JClass,
-    name: JString,
-) -> jstring {
-    let name = read(&mut env, &name);
-    write(&env, set_name(&name))
-}
-
-#[no_mangle]
 pub extern "system" fn Java_app_cantinho_Core_createCampaign(
     mut env: JNIEnv,
     _: JClass,
@@ -117,4 +110,31 @@ pub extern "system" fn Java_app_cantinho_Core_image(
     let hash = read(&mut env, &hash);
     env.byte_array_from_slice(&image(&hash))
         .map_or(std::ptr::null_mut(), |bytes| bytes.into_raw())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_app_cantinho_Core_disconnect(env: JNIEnv, _: JClass) -> jstring {
+    write(&env, disconnect())
+}
+
+/// As chamadas que recebem um texto só.
+macro_rules! one_text {
+    ($($java:ident => $act:path),* $(,)?) => {$(
+        #[no_mangle]
+        pub extern "system" fn $java(mut env: JNIEnv, _: JClass, text: JString) -> jstring {
+            let text = read(&mut env, &text);
+            write(&env, $act(&text))
+        }
+    )*};
+}
+
+one_text! {
+    Java_app_cantinho_Core_setName => set_name,
+    Java_app_cantinho_Core_openNetwork => open_network,
+    Java_app_cantinho_Core_forgetPort => forget_port,
+    Java_app_cantinho_Core_join => join,
+    Java_app_cantinho_Core_reconnect => reconnect,
+    Java_app_cantinho_Core_accept => accept,
+    Java_app_cantinho_Core_reject => reject,
+    Java_app_cantinho_Core_leave => leave,
 }

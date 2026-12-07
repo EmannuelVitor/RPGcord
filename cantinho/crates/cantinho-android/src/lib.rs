@@ -15,9 +15,9 @@ use std::{
 };
 
 use cantinho_app::{App, Error};
-use cantinho_core::{error::ErrorCode, id::Id};
-use cantinho_lan::Notify;
-use serde::Serialize;
+use cantinho_core::error::ErrorCode;
+use cantinho_lan::{local_address, Notify};
+use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
 
 /// O aplicativo aberto e a chave que liga o aviso à tela.
@@ -74,7 +74,8 @@ fn with_app<T: Serialize>(act: impl FnOnce(&mut App) -> Result<T, Error>) -> Str
     })
 }
 
-fn parse_id(text: &str) -> Result<Id, Error> {
+/// Um `Id` ou `PlayerId`, como o texto que o estado entrega.
+fn parse_id<T: DeserializeOwned>(text: &str) -> Result<T, Error> {
     serde_json::from_value(Value::String(text.into())).map_err(|_| INVALID)
 }
 
@@ -130,6 +131,43 @@ pub fn save_note(campaign: &str, note: &str) -> String {
     with_app(|app| app.save_note(parse_id(campaign)?, parse_json(note)?))
 }
 
+/// Anuncia o endereço deste aparelho na rede local; sem rede, a mesa avisa que só ele alcança.
+pub fn open_network(campaign: &str) -> String {
+    with_app(|app| app.open_network(parse_id(campaign)?, local_address()))
+}
+
+pub fn forget_port(campaign: &str) -> String {
+    with_app(|app| app.forget_port(parse_id(campaign)?))
+}
+
+pub fn join(code: &str) -> String {
+    with_app(|app| app.join(code))
+}
+
+pub fn reconnect(campaign: &str) -> String {
+    with_app(|app| app.reconnect(parse_id(campaign)?))
+}
+
+pub fn disconnect() -> String {
+    with_app(|app| {
+        app.disconnect();
+        Ok(())
+    })
+}
+
+pub fn accept(player: &str) -> String {
+    with_app(|app| app.accept(parse_id(player)?))
+}
+
+pub fn reject(player: &str) -> String {
+    with_app(|app| app.reject(parse_id(player)?))
+}
+
+/// Espera até uns segundos o mestre confirmar: chamar fora da tela.
+pub fn leave(campaign: &str) -> String {
+    with_app(|app| app.leave(parse_id(campaign)?))
+}
+
 #[cfg(test)]
 mod tests {
     use std::{
@@ -159,6 +197,52 @@ mod tests {
         let mut app = App::open(dir.to_path_buf(), notify).unwrap();
         app.set_name(name).unwrap();
         app
+    }
+
+    /// A rede pela ponte: a mesa aberta aqui é a do jogador; o mestre é outro aparelho.
+    fn play_over_the_network() {
+        let gm_dir = tempfile::tempdir().unwrap();
+        let mut gm = named(gm_dir.path(), cantinho_lan::silent(), "Lia");
+        let campaign = gm.create_campaign("Longe", "").unwrap();
+        gm.open_network(campaign, Ipv4Addr::LOCALHOST).unwrap();
+        let Some(NetState::Master { code, .. }) = gm.state(None).unwrap().net else {
+            panic!("a mesa não abriu");
+        };
+        let id = serde_json::to_value(campaign).unwrap();
+        let id = id.as_str().unwrap();
+        let net = || parse(state(Some(id)))["ok"]["net"].clone();
+        let me = parse(state(None))["ok"]["me"].as_str().unwrap().to_owned();
+
+        // só o mestre com a mesa aberta aceita ou recusa
+        assert_eq!(parse(accept(&me)), json!({ "err": "forbidden" }));
+        assert_eq!(parse(reject(&me)), json!({ "err": "forbidden" }));
+        assert_eq!(parse(accept("xx")), json!({ "err": "invalid" }));
+        // a mesa dos outros não se abre daqui
+        assert_eq!(parse(open_network(id)), json!({ "err": "invalid" }));
+        assert_eq!(parse(forget_port(id)), json!({ "ok": null }));
+        assert_eq!(parse(join("nada")), json!({ "err": "invalid" }));
+        assert_eq!(parse(reconnect(id)), json!({ "err": "not_found" }));
+
+        assert_eq!(parse(join(&code)), json!({ "ok": null }));
+        until(
+            "pedido",
+            || matches!(gm.state(None).unwrap().net, Some(NetState::Master { waiting, .. }) if !waiting.is_empty()),
+        );
+        gm.accept(serde_json::from_value(json!(me)).unwrap())
+            .unwrap();
+        until("visão", || {
+            parse(state(Some(id)))["ok"]["snapshot"]["view"].is_object()
+        });
+        assert_eq!(net()["status"]["state"], "online");
+
+        assert_eq!(parse(disconnect()), json!({ "ok": null }));
+        assert_eq!(net(), Value::Null);
+        assert_eq!(parse(reconnect(id)), json!({ "ok": null }));
+        until("volta", || net()["status"]["state"] == "online");
+
+        assert_eq!(parse(leave(id)), json!({ "ok": null }));
+        assert_eq!(net(), Value::Null);
+        assert_eq!(parse(leave(id)), json!({ "err": "not_found" }));
     }
 
     #[test]
@@ -230,6 +314,9 @@ mod tests {
         );
         assert_eq!(parse(state(Some(&id)))["ok"]["snapshot"]["note"], note);
         assert_eq!(parse(save_note(&id, "1")), json!({ "err": "invalid" }));
+
+        // no mesmo teste porque a mesa aberta é uma só por processo
+        play_over_the_network();
 
         // fechada, volta a recusar
         close();

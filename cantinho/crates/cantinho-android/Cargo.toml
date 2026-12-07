@@ -1,0 +1,19 @@
+[package]
+name = "cantinho-android"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+cantinho-app = { path = "../cantinho-app" }
+cantinho-core = { path = "../cantinho-core" }
+cantinho-lan = { path = "../cantinho-lan" }
+jni = "0.21"
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

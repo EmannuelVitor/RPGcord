@@ -62,7 +62,10 @@ impl App {
 
     /// O que a tela desenha; `selected` é a campanha que ela está mostrando.
     pub fn state(&mut self, selected: Option<Id>) -> Result<AppState, Error> {
-        self.remember_code()?;
+        // não guardar o código não impede de ver a mesa; a próxima chamada tenta de novo
+        if let Err(error) = self.remember_code() {
+            eprintln!("cantinho: não guardou o código da mesa: {error:?}");
+        }
         let net = self.net.as_ref().map(|net| net.state(&self.me));
         let mut host = self.host();
         // a tela sempre pede o estado inteiro; os eventos não são usados

@@ -290,3 +290,28 @@ fn a_note_stays_at_home_until_shared() {
         Error::Engine(ErrorCode::Invalid)
     );
 }
+
+#[test]
+fn state_survives_a_config_write_failure() {
+    let (a, b) = (Dir::new(), Dir::new());
+    let mut gm = named(&a, "Lia");
+    let mut ana = named(&b, "Ana");
+    let campaign = gm.create_campaign("Mesa", "").unwrap();
+    gm.open_network(campaign, HERE).unwrap();
+    // sem poder gravar o código, a tela ainda recebe o estado
+    std::fs::remove_file(b.0.join("config.json")).unwrap();
+    std::fs::create_dir(b.0.join("config.json")).unwrap();
+    ana.join(&code_of(&mut gm)).unwrap();
+    let me = state(&mut ana, None).me;
+    until(
+        "pedido",
+        || matches!(state(&mut gm, None).net, Some(NetState::Master { waiting, .. }) if !waiting.is_empty()),
+    );
+    gm.accept(me).unwrap();
+    until("mesa", || {
+        matches!(
+            ana.state(None).map(|s| s.net),
+            Ok(Some(NetState::Player { status: Status::Online { .. }, .. }))
+        )
+    });
+}

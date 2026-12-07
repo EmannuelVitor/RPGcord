@@ -39,16 +39,24 @@ class FlowTest {
         screen.onNodeWithText(text).performClick()
     }
 
+    /** Para o que fica abaixo no painel da cena. */
+    private fun scrollTap(text: String) {
+        screen.waitUntilAtLeastOneExists(hasText(text), 10_000)
+        screen.onNodeWithText(text).performScrollTo().performClick()
+    }
+
     private fun type(text: String) = screen.onNode(hasSetTextAction()).performTextInput(text)
 
     /** Como girar o aparelho: a Activity é refeita. */
     private fun recreate() = screen.activityRule.scenario.recreate()
 
-    /** As áreas reveladas gravadas na única campanha do teste. */
-    private fun revealed(): Int {
+    /** A cena gravada na única campanha do teste. */
+    private fun scene(): Scene {
         val campaign = parseHome(unwrap(Core.state(null))).campaigns.single().id
-        return parseBoard(unwrap(Core.state(campaign)))!!.scene!!.revealed.size
+        return parseBoard(unwrap(Core.state(campaign)))!!.scene!!
     }
+
+    private fun revealed() = scene().revealed.size
 
     @Test
     fun nameCampaignAndMap() {
@@ -81,8 +89,8 @@ class FlowTest {
 
         // névoa: escolher o pincel volta ao mapa com a barra, e "Mover" a recolhe
         tap("Cena")
-        tap("Cobrir o mapa com névoa")
-        tap("Revelar")
+        scrollTap("Cobrir o mapa com névoa")
+        scrollTap("Revelar")
         see("Pincel (10%)")
         // com o pincel na mão, dois dedos ainda dão zoom
         screen.onNodeWithTag("mapa").performTouchInput {
@@ -102,6 +110,17 @@ class FlowTest {
         // no tablet o painel ao lado também tem "Mover"
         screen.onAllNodesWithText("Mover").onFirst().performClick()
         screen.waitUntilDoesNotExist(hasText("Pincel (10%)"), 10_000)
+
+        // luz: um toque no mapa abre o editor, que sobrevive ao giro; só "Salvar" grava
+        tap("Cena")
+        scrollTap("Colocar luz")
+        see("Toque no mapa para colocar a luz")
+        screen.onNodeWithTag("mapa").performClick()
+        see("Salvar")
+        recreate()
+        assertEquals(0, scene().lights.size)
+        tap("Salvar")
+        screen.waitUntil(10_000) { scene().lights.size == 1 }
 
         tap("Mesa")
         recreate()

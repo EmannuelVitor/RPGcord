@@ -2,11 +2,11 @@
 
 use jni::{
     objects::{GlobalRef, JClass, JObject, JString},
-    sys::jstring,
+    sys::{jbyteArray, jstring},
     JNIEnv, JavaVM,
 };
 
-use crate::{catalog, close, create_campaign, open, set_name, state};
+use crate::{catalog, close, create_campaign, image, open, set_name, state};
 
 fn read(env: &mut JNIEnv, text: &JString) -> String {
     env.get_string(text).map(String::from).unwrap_or_default()
@@ -82,4 +82,15 @@ pub extern "system" fn Java_app_cantinho_Core_createCampaign(
     let name = read(&mut env, &name);
     let description = read(&mut env, &description);
     write(&env, create_campaign(&name, &description))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_app_cantinho_Core_image(
+    mut env: JNIEnv,
+    _: JClass,
+    hash: JString,
+) -> jbyteArray {
+    let hash = read(&mut env, &hash);
+    env.byte_array_from_slice(&image(&hash))
+        .map_or(std::ptr::null_mut(), |bytes| bytes.into_raw())
 }

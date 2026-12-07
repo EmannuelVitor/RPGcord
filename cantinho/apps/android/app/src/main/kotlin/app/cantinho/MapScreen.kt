@@ -11,9 +11,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -24,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,12 +65,12 @@ import kotlin.math.roundToInt
 
 // Mostra a visão e arrasta pinos: o desenho segue apps/desktop/src/map (Board.tsx, Overlays.tsx, Tokens.tsx).
 
-private val Background = Color(0xFF0D0E18)
-private val MapSurface = Color(0xFF151728)
-private val Ink = Color(0xFFF3F1FF)
-private val Scrim = Color(0x9E050507)
-
 private fun color(hex: String) = Color(android.graphics.Color.parseColor(hex))
+
+private val CameraSaver = listSaver<Camera, Float>(
+    save = { listOf(it.zoom, it.offset.x, it.offset.y) },
+    restore = { Camera(it[0], Offset(it[1], it[2])) },
+)
 
 /** O pino solto em `to` (% do mapa); `done` quando a gravação acaba, com ou sem sucesso. */
 typealias MovePin = (id: String, to: Offset, done: () -> Unit) -> Unit
@@ -86,37 +91,71 @@ fun MapScreen(
     // "mesa", "cena", "notas" ou o mapa
     var panel by rememberSaveable { mutableStateOf<String?>(null) }
     // aqui para o zoom não se perder ao ir às notas e voltar
-    var camera by remember(board?.campaign) { mutableStateOf(Camera()) }
-    BackHandler(panel != null) { panel = null }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ if (panel != null) panel = null else onBack() }) { Text("Voltar") }
-            val heading = board?.let { listOfNotNull(it.name, it.scene?.name).joinToString(" · ") } ?: title
-            Text(heading, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (panel == null) {
-                TextButton({ panel = "mesa" }) { Text(if (requests > 0) "Mesa ($requests)" else "Mesa") }
-                if (board?.gm == true) TextButton({ panel = "cena" }) { Text("Cena") }
-                if (board != null) TextButton({ panel = "notas" }) { Text("Notas") }
+    var camera by rememberSaveable(board?.campaign, stateSaver = CameraSaver) { mutableStateOf(Camera()) }
+    val tablet = isTablet()
+    val scene = board?.scene
+    // o painel pedido, se ainda faz sentido
+    val asked = panel?.takeIf { it == "mesa" || (it == "notas" && board != null) || (it == "cena" && scene != null) }
+    // no tablet o painel fica ao lado do mapa, sempre à vista como no PC; no celular ele toma a tela
+    val shown = if (tablet) asked ?: "mesa" else asked
+    val covered = !tablet && shown != null
+    BackHandler(covered) { panel = null }
+
+    @Composable
+    fun Panel(name: String) {
+        when {
+            name == "mesa" -> table()
+            name == "notas" && board != null -> NotesScreen(board.notes, board.gm, editNote)
+            // escolhida a imagem, volta ao mapa para vê-la
+            name == "cena" && scene != null -> SceneScreen(scene) { from ->
+                panel = null
+                onImage(from)
             }
         }
-        val scene = board?.scene
+    }
+
+    @Composable
+    fun MapArea() {
         when {
-            panel == "mesa" -> table()
             board == null -> Text(
                 "Esta mesa não está disponível neste aparelho: ainda não chegou ou você foi removido.",
                 Modifier.padding(16.dp),
             )
-            panel == "notas" -> NotesScreen(board.notes, board.gm, editNote)
             scene == null -> Text(
                 "Você está fora da cena atual. O mestre escondeu este mapa da sua personagem.",
                 Modifier.padding(16.dp),
             )
-            // escolhida a imagem, volta ao mapa para vê-la
-            panel == "cena" -> SceneScreen(scene) { from ->
-                panel = null
-                onImage(from)
-            }
             else -> Stage(board, scene, reading, camera, { camera = it }, onMove)
+        }
+    }
+
+    @Composable
+    fun Tab(name: String, label: String) {
+        val colors = if (name == shown) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.textButtonColors()
+        TextButton({ panel = name }, colors = colors) { Text(label) }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ if (covered) panel = null else onBack() }) { Text("Voltar") }
+            val heading = board?.let { listOfNotNull(it.name, it.scene?.name).joinToString(" · ") } ?: title
+            Text(heading, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!covered) {
+                Tab("mesa", if (requests > 0) "Mesa ($requests)" else "Mesa")
+                if (board?.gm == true) Tab("cena", "Cena")
+                if (board != null) Tab("notas", "Notas")
+            }
+        }
+        if (tablet) {
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxHeight()) { MapArea() }
+                VerticalDivider()
+                Box(Modifier.width(340.dp).fillMaxHeight()) { Panel(shown!!) }
+            }
+        } else if (shown != null) {
+            Panel(shown)
+        } else {
+            MapArea()
         }
     }
 }
@@ -141,7 +180,7 @@ private fun Stage(board: Board, scene: Scene, reading: Int, camera: Camera, onCa
     )
     val current by rememberUpdatedState(shown)
     val look by rememberUpdatedState(camera)
-    BoxWithConstraints(Modifier.fillMaxSize().background(Background)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(BackgroundDeep)) {
         val view = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         val image = scene.image?.let { Size(it.width.toFloat(), it.height.toFloat()) }
         val base = fitSize(view, image, scene.fit)
@@ -185,7 +224,7 @@ private fun Stage(board: Board, scene: Scene, reading: Int, camera: Camera, onCa
         ) {
             val map = mapRect()
             clipRect(map.left, map.top, map.right, map.bottom) {
-                drawRect(MapSurface, map.topLeft, map.size)
+                drawRect(SurfaceColor, map.topLeft, map.size)
                 scene.image?.let { images[it.hash] }?.let { picture(it, map) }
                 if (scene.grid) grid(map, scene.gridSize.dp.toPx() * camera.zoom)
                 board.assets.filter { it.underFog }.forEach { asset(it, map, images, text) }
@@ -196,7 +235,11 @@ private fun Stage(board: Board, scene: Scene, reading: Int, camera: Camera, onCa
                 shown.tokens.filter { it.hero }.forEach { pin(it, map, images, text) }
             }
         }
-        Surface(Modifier.align(Alignment.BottomStart).padding(12.dp), shape = MaterialTheme.shapes.medium) {
+        Surface(
+            Modifier.align(Alignment.BottomStart).padding(12.dp),
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton({ move(center, Offset.Zero, 1 / 1.2f) }) { Text("−") }
                 // tocar na porcentagem reenquadra

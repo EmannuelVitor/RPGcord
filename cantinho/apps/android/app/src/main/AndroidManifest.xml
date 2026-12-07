@@ -5,7 +5,7 @@
     <application
         android:allowBackup="false"
         android:label="Cantinho"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/Cantinho">
         <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

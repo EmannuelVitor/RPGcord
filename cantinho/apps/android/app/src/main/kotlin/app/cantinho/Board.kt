@@ -38,6 +38,11 @@ data class Token(
     val id: String = "",
     /** Fixado no lugar: só o mestre move. */
     val locked: Boolean = false,
+    /** Quem joga o herói, para o cartão. */
+    val players: String = "",
+    /** A ficha da criatura e o que os jogadores veem dela. */
+    val sheet: MonsterSheet? = null,
+    val revealed: Set<String> = emptySet(),
 )
 
 data class Asset(
@@ -101,7 +106,10 @@ private fun scene(json: JSONObject) = Scene(
         .map { Light(it.float("x"), it.float("y"), it.float("bright"), it.float("dim"), it.float("intensity"), it.getString("color")) },
 )
 
-private fun token(id: String, json: JSONObject, characters: JSONObject, you: String): Token {
+private fun token(id: String, json: JSONObject, view: JSONObject): Token {
+    val you = view.getString("you")
+    val characters = view.getJSONObject("characters")
+    val members = view.getJSONObject("members")
     val kind = json.getJSONObject("kind")
     val monster = kind.optJSONObject("monster")
     val character = kind.optJSONObject("hero")?.let { characters.optJSONObject(it.getString("character")) }
@@ -119,6 +127,11 @@ private fun token(id: String, json: JSONObject, characters: JSONObject, you: Str
             (character.getString("owner") == you || (0 until controllers!!.length()).any { controllers.getString(it) == you }),
         id = id,
         locked = !json.isNull("locked_by"),
+        players = (0 until (controllers?.length() ?: 0))
+            .mapNotNull { members.optJSONObject(controllers!!.getString(it))?.text("name") }
+            .joinToString(" / "),
+        sheet = monster?.optJSONObject("sheet")?.let(::parseMonsterSheet),
+        revealed = monster?.optJSONArray("revealed")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty().toSet(),
     )
 }
 
@@ -138,10 +151,9 @@ fun parseBoard(state: Any): Board? {
     val snapshot = (state as JSONObject).optJSONObject("snapshot") ?: return null
     val view = snapshot.optJSONObject("view") ?: return null
     val you = view.getString("you")
-    val characters = view.getJSONObject("characters")
     val assets = view.getJSONObject("assets")
     val gm = view.getString("gm") == you
-    val tokens = view.getJSONObject("tokens").values { id, json -> token(id, json, characters, you) }
+    val tokens = view.getJSONObject("tokens").values { id, json -> token(id, json, view) }
     return Board(
         campaign = view.getString("campaign"),
         name = view.getString("name"),

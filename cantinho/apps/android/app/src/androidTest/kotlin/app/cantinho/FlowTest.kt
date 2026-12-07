@@ -7,6 +7,8 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -54,6 +56,16 @@ class FlowTest {
         tap("+")
         recreate()
         see("120%")
+
+        // o pino novo nasce no meio do mapa; um toque abre o cartão
+        tap("Pino de criatura")
+        type("Lobo")
+        tap("Colocar")
+        screen.waitUntil(10_000) {
+            screen.onNodeWithTag("mapa").performClick()
+            screen.onAllNodesWithText("Criatura do mestre").fetchSemanticsNodes().isNotEmpty()
+        }
+        tap("Fechar")
 
         tap("Mesa")
         recreate()

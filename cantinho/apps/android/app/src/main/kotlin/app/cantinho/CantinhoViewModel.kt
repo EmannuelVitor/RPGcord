@@ -135,21 +135,34 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
     /** Troca o mapa de fundo; `null` tira. A cena vai inteira, como está gravada agora. */
     fun setMapImage(campaign: String, from: Uri?) = run {
         val image: Any = from?.let { files.upload(it) } ?: JSONObject.NULL
-        rewrite(campaign) { view ->
-            val scene = view.optJSONObject("scene")?.getJSONObject("here") ?: throw CoreException("not_found")
+        rewrite(campaign) { snapshot ->
+            val scene = snapshot.view.optJSONObject("scene")?.getJSONObject("here") ?: throw CoreException("not_found")
             JSONObject().put("type", "set_scene").put("scene", scene.put("image", image))
         }
     }
 
     /** O comando é montado sobre o que está gravado agora, não sobre o que a tela desenhou. */
-    fun change(campaign: String, command: (view: JSONObject) -> JSONObject, done: (Boolean) -> Unit) = run(done) {
+    fun change(campaign: String, command: (snapshot: JSONObject) -> JSONObject, done: (Boolean) -> Unit) = run(done) {
         rewrite(campaign, command)
     }
 
-    private fun rewrite(campaign: String, command: (JSONObject) -> JSONObject) {
+    private fun rewrite(campaign: String, command: (snapshot: JSONObject) -> JSONObject) {
+        unwrap(Core.execute(campaign, command(snapshot(campaign)).toString()))
+    }
+
+    /** O que está gravado agora, com a visão. */
+    private fun snapshot(campaign: String): JSONObject {
         val state = unwrap(Core.state(campaign)) as JSONObject
-        val view = state.optJSONObject("snapshot")?.optJSONObject("view") ?: throw CoreException("not_found")
-        unwrap(Core.execute(campaign, command(view).toString()))
+        return state.optJSONObject("snapshot")?.takeIf { it.optJSONObject("view") != null } ?: throw CoreException("not_found")
+    }
+
+    fun createPin(campaign: String, name: String, color: String, from: Uri?) = run {
+        val image = from?.let { files.upload(it) }
+        unwrap(Core.execute(campaign, monsterPin(newId(), name, color, image).toString()))
+    }
+
+    fun placeMyPin(campaign: String, done: () -> Unit) = run({ done() }) {
+        placeMine(snapshot(campaign).view, newId(), newId()).forEach { unwrap(Core.execute(campaign, it.toString())) }
     }
 
     fun ask(action: () -> String) = run { unwrap(action()) }

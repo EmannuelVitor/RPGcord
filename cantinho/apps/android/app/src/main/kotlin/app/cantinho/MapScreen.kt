@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -51,6 +53,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -65,7 +68,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-// Mostra a visão e arrasta pinos: o desenho segue apps/desktop/src/map (Board.tsx, Overlays.tsx, Tokens.tsx).
+// Mostra a visão, toca e arrasta pinos: o desenho segue apps/desktop/src/map (Board.tsx, Overlays.tsx, Tokens.tsx).
 
 fun color(hex: String) = Color(android.graphics.Color.parseColor(hex))
 
@@ -91,6 +94,8 @@ fun MapScreen(
     change: Change,
     execute: Execute,
     onImage: (Uri?) -> Unit,
+    onNewPin: (name: String, color: String, image: Uri?) -> Unit,
+    onPlaceMine: (done: () -> Unit) -> Unit,
     table: @Composable () -> Unit,
 ) {
     // "mesa", "cena", "notas", "ficha", "dados", "iniciativa" ou o mapa
@@ -104,7 +109,15 @@ fun MapScreen(
     // no tablet o painel fica ao lado do mapa, sempre à vista como no PC; no celular ele toma a tela
     val shown = if (tablet) asked ?: "mesa" else asked
     val covered = !tablet && shown != null
+    // o pino cujo cartão está aberto; some junto com o pino
+    var picked by rememberSaveable(board?.campaign) { mutableStateOf<String?>(null) }
+    val card = board?.takeIf { scene != null }?.tokens?.find { it.id == picked }
     BackHandler(covered) { panel = null }
+    BackHandler(card != null && !covered) { picked = null }
+
+    @Composable
+    fun Card(board: Board, token: Token, modifier: Modifier) =
+        key(token.id) { PinCard(board, token, drafts, change, execute, { picked = null }, modifier) }
 
     @Composable
     fun Panel(name: String) {
@@ -133,19 +146,39 @@ fun MapScreen(
                 "Você está fora da cena atual. O mestre escondeu este mapa da sua personagem.",
                 Modifier.padding(16.dp),
             )
-            else -> Stage(board, scene, reading, camera, { camera = it }, onMove)
+            else -> Box(Modifier.fillMaxSize()) {
+                Stage(board, scene, reading, camera, { camera = it }, onMove) { picked = it }
+                AddPin(board, onNewPin, onPlaceMine, Modifier.align(Alignment.TopEnd).padding(12.dp))
+                // no celular o cartão sobe de baixo; no tablet ocupa o painel do lado
+                if (!tablet && card != null) {
+                    Surface(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) { Card(board, card, Modifier.heightIn(max = 380.dp)) }
+                }
+            }
         }
     }
 
     @Composable
     fun Tab(name: String, label: String) {
-        val colors = if (name == shown) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.textButtonColors()
-        TextButton({ panel = name }, colors = colors) { Text(label) }
+        val colors = if (name == shown && !(tablet && card != null)) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.textButtonColors()
+        TextButton({
+            picked = null
+            panel = name
+        }, colors = colors) { Text(label) }
     }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ if (covered) panel = null else onBack() }) { Text("Voltar") }
+            TextButton({
+                when {
+                    covered -> panel = null
+                    !tablet && card != null -> picked = null
+                    else -> onBack()
+                }
+            }) { Text("Voltar") }
             val heading = board?.let { listOfNotNull(it.name, it.scene?.name).joinToString(" · ") } ?: title
             Text(heading, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -166,7 +199,9 @@ fun MapScreen(
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxHeight()) { MapArea() }
                 VerticalDivider()
-                Box(Modifier.width(340.dp).fillMaxHeight()) { Panel(shown!!) }
+                Box(Modifier.width(340.dp).fillMaxHeight()) {
+                    if (board != null && card != null) Card(board, card, Modifier.fillMaxSize()) else Panel(shown!!)
+                }
             }
         } else if (shown != null) {
             Panel(shown)
@@ -180,7 +215,15 @@ fun MapScreen(
 private class Held(val id: String, val at: Offset)
 
 @Composable
-private fun Stage(board: Board, scene: Scene, reading: Int, camera: Camera, onCamera: (Camera) -> Unit, onMove: MovePin) {
+private fun Stage(
+    board: Board,
+    scene: Scene,
+    reading: Int,
+    camera: Camera,
+    onCamera: (Camera) -> Unit,
+    onMove: MovePin,
+    onTap: (id: String) -> Unit,
+) {
     val images by produceState(emptyMap<String, ImageBitmap>(), board.images, reading) {
         value = withContext(Dispatchers.IO) {
             board.images.mapNotNull { hash -> Images.load(hash)?.let { hash to it } }.toMap()
@@ -196,6 +239,7 @@ private fun Stage(board: Board, scene: Scene, reading: Int, camera: Camera, onCa
     )
     val current by rememberUpdatedState(shown)
     val look by rememberUpdatedState(camera)
+    val tap by rememberUpdatedState(onTap)
     BoxWithConstraints(Modifier.fillMaxSize().background(BackgroundDeep)) {
         val view = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         val image = scene.image?.let { Size(it.width.toFloat(), it.height.toFloat()) }
@@ -206,6 +250,7 @@ private fun Stage(board: Board, scene: Scene, reading: Int, camera: Camera, onCa
         fun move(at: Offset, pan: Offset, factor: Float) = onCamera(look.move(view, base, at, pan, factor))
         Canvas(
             Modifier.fillMaxSize()
+                .testTag("mapa")
                 .pointerInput(view, base) {
                     detectTransformGestures { at, pan, factor, _ -> move(at, pan, factor) }
                 }
@@ -214,7 +259,7 @@ private fun Stage(board: Board, scene: Scene, reading: Int, camera: Camera, onCa
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         val map = mapRect()
-                        val token = current.grab(map, down.position, 24.dp.toPx()) ?: return@awaitEachGesture
+                        val token = current.touched(map, down.position, 24.dp.toPx()) ?: return@awaitEachGesture
                         val from = Offset(token.x, token.y)
                         var drag: Held? = null
                         while (true) {
@@ -224,8 +269,12 @@ private fun Stage(board: Board, scene: Scene, reading: Int, camera: Camera, onCa
                             if (change == null || event.changes.size > 1 || change.isConsumed) break
                             val by = change.position - down.position
                             if (drag == null && by.getDistance() < viewConfiguration.touchSlop) {
-                                if (change.pressed) continue else return@awaitEachGesture
+                                if (change.pressed) continue
+                                tap(token.id)
+                                return@awaitEachGesture
                             }
+                            // não posso mover: o arraste é do mapa
+                            if (!current.movable(token)) break
                             change.consume()
                             drag = Held(token.id, map.dragged(from, by)).also { held = it }
                             if (!change.pressed) {

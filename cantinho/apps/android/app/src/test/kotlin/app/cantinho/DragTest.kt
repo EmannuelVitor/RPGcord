@@ -3,7 +3,9 @@ package app.cantinho
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DragTest {
@@ -25,25 +27,33 @@ class DragTest {
     }
 
     @Test
-    fun grabsThePinUnderTheFinger() {
+    fun touchesThePinUnderTheFinger() {
         // o pino a 50%,50% está em 200,100
         val board = board(true, pin("a", 50f, 50f))
-        assertEquals("a", board.grab(map, Offset(210f, 110f), 24f)?.id)
-        assertNull(board.grab(map, Offset(240f, 100f), 24f))
+        assertEquals("a", board.touched(map, Offset(210f, 110f), 24f)?.id)
+        assertNull(board.touched(map, Offset(240f, 100f), 24f))
     }
 
     @Test
-    fun grabsThePinDrawnOnTopWhichIsAHero() {
+    fun touchesThePinDrawnOnTopWhichIsAHero() {
         val board = board(true, pin("heroi", 50f, 50f), pin("lobo", 50f, 50f, hero = false))
-        assertEquals("heroi", board.grab(map, Offset(200f, 100f), 24f)?.id)
+        assertEquals("heroi", board.touched(map, Offset(200f, 100f), 24f)?.id)
     }
 
     @Test
-    fun playerOnlyGrabsOwnUnlockedPin() {
-        fun grabbed(token: Token, gm: Boolean = false) = board(gm, token).grab(map, Offset(200f, 100f), 24f)?.id
-        assertEquals("a", grabbed(pin("a", 50f, 50f, mine = true)))
-        assertNull(grabbed(pin("a", 50f, 50f, mine = true, locked = true)))
-        assertNull(grabbed(pin("a", 50f, 50f)))
-        assertEquals("a", grabbed(pin("a", 50f, 50f, locked = true), gm = true))
+    fun playerTouchesAnyHeroButCreaturesAreOnlyDrawing() {
+        fun touched(token: Token, gm: Boolean = false) = board(gm, token).touched(map, Offset(200f, 100f), 24f)?.id
+        assertEquals("a", touched(pin("a", 50f, 50f, locked = true)))
+        assertNull(touched(pin("a", 50f, 50f, hero = false)))
+        assertEquals("a", touched(pin("a", 50f, 50f, hero = false), gm = true))
+    }
+
+    @Test
+    fun playerOnlyMovesOwnUnlockedPin() {
+        fun movable(token: Token, gm: Boolean = false) = board(gm, token).movable(token)
+        assertTrue(movable(pin("a", 50f, 50f, mine = true)))
+        assertFalse(movable(pin("a", 50f, 50f, mine = true, locked = true)))
+        assertFalse(movable(pin("a", 50f, 50f)))
+        assertTrue(movable(pin("a", 50f, 50f, locked = true), gm = true))
     }
 }

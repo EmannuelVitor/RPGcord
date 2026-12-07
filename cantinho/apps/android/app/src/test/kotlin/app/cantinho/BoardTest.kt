@@ -35,7 +35,7 @@ class BoardTest {
         assertEquals(listOf(Light(5f, 6f, 8f, 16f, 0.5f, "#ffd27a")), scene.lights)
         assertEquals(
             listOf(
-                Token(10f, 20f, "#112233", false, "Bia", hero = true, image = null, vision = null, mine = true, id = "a"),
+                Token(10f, 20f, "#112233", false, "Bia", hero = true, image = null, vision = null, mine = true, id = "a", players = "Ana"),
                 Token(30f, 40f, "#445566", true, "Lobo", hero = false, image = "h2", vision = 9f, id = "b"),
             ),
             board.tokens,

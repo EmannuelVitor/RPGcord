@@ -43,7 +43,7 @@ fun Rect.dragged(from: Offset, by: Offset) = Offset(
     (from.y + by.y * 100 / height).coerceIn(0f, 100f),
 )
 
-/** O pino que o dedo pega: o de cima entre os que posso mover. Sem pino, o gesto é do mapa. */
-fun Board.grab(map: Rect, finger: Offset, reach: Float): Token? =
+/** O pino sob o dedo, o de cima. Para o jogador a criatura é só desenho. Sem pino, o gesto é do mapa. */
+fun Board.touched(map: Rect, finger: Offset, reach: Float): Token? =
     // os heróis são desenhados por cima das criaturas
-    tokens.sortedBy { it.hero }.lastOrNull { movable(it) && (map.at(it.x, it.y) - finger).getDistance() <= reach }
+    tokens.sortedBy { it.hero }.lastOrNull { (gm || it.hero) && (map.at(it.x, it.y) - finger).getDistance() <= reach }

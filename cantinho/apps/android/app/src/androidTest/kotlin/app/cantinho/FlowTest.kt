@@ -2,6 +2,7 @@ package app.cantinho
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -62,7 +63,8 @@ class FlowTest {
         if (!tablet) tap("Voltar")
         see("120%")
 
-        tap("Ficha")
+        // no tablet a Mesa, ao lado, também tem um título "Ficha"
+        screen.onNode(hasText("Ficha") and hasClickAction()).performClick()
         tap("Nova ficha")
         see("Nome do personagem")
         if (!tablet) tap("Voltar")

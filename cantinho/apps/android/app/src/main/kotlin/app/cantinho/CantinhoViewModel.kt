@@ -3,11 +3,14 @@ package app.cantinho
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.compose.ui.geometry.Offset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /** A campanha aberta; `reading` conta as leituras, para a tela tentar de novo o que faltava. */
 data class Opened(val campaign: String, val board: Board?, val reading: Int)
@@ -26,6 +29,9 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
     private var reading = 0
 
     private val changes = Changes()
+
+    // uma gravação por vez, na ordem em que foram pedidas
+    private val writes = Dispatchers.IO.limitedParallelism(1)
 
     init {
         // o Rust só avisa que mudou; o estado é relido aqui, fora da tela
@@ -49,24 +55,30 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
         _opened.value = campaign?.let { Opened(it, parseBoard(state), ++reading) }
     }
 
-    private fun reload() = attempt(::load)
-
-    private fun attempt(step: () -> Unit) {
-        try {
-            step()
-            _error.value = null
-        } catch (e: CoreException) {
-            _error.value = e.code
-        }
+    private fun reload() {
+        attempt(::load)
     }
 
-    /** Roda a ação fora da tela; a lista se atualiza pelo aviso do núcleo ou, se ele não vier, aqui. */
-    private fun run(action: () -> Unit) {
-        viewModelScope.launch(Dispatchers.IO) {
-            attempt {
-                action()
-                load()
+    /** O erro fica na tela até a próxima ação, como no PC. */
+    private fun attempt(step: () -> Unit): Boolean = try {
+        step()
+        true
+    } catch (e: CoreException) {
+        _error.value = e.code
+        false
+    }
+
+    /**
+     * Roda a ação fora da tela e relê o estado (o aviso do núcleo pode não vir).
+     * `done` roda na tela, já com o estado novo, e diz se a ação deu certo.
+     */
+    private fun run(done: (Boolean) -> Unit = {}, action: () -> Unit) {
+        viewModelScope.launch {
+            val ok = withContext(writes) {
+                _error.value = null
+                attempt(action).also { reload() }
             }
+            done(ok)
         }
     }
 
@@ -74,8 +86,27 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun createCampaign(name: String) = run { unwrap(Core.createCampaign(name, "")) }
 
+    /** `to` em % do mapa. Se o núcleo recusar, o estado relido mostra o pino onde estava. */
+    fun moveToken(campaign: String, id: String, to: Offset, done: () -> Unit) = run({ done() }) {
+        val command = JSONObject().put("type", "move_token").put("id", id)
+            .put("x", to.x.toDouble()).put("y", to.y.toDouble())
+        unwrap(Core.execute(campaign, command.toString()))
+    }
+
+    /** A mudança é aplicada sobre a nota gravada agora, não sobre a que a tela desenhou. */
+    fun editNote(campaign: String, change: (JSONObject) -> JSONObject, done: (Boolean) -> Unit) = run(done) {
+        val state = unwrap(Core.state(campaign)) as JSONObject
+        val snapshot = state.optJSONObject("snapshot") ?: throw CoreException("not_found")
+        unwrap(Core.saveNote(campaign, change(snapshot.getJSONObject("note")).toString()))
+    }
+
+    fun clearError() {
+        _error.value = null
+    }
+
     /** Abre uma campanha, ou volta à lista com `null`. */
     fun select(campaign: String?) {
+        clearError()
         selected = campaign
         changes.changed()
     }

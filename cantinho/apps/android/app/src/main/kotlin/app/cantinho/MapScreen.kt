@@ -1,7 +1,10 @@
 package app.cantinho
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,6 +22,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +57,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-// Só mostra a visão: o desenho segue apps/desktop/src/map (Board.tsx, Overlays.tsx, Tokens.tsx).
+// Mostra a visão e arrasta pinos: o desenho segue apps/desktop/src/map (Board.tsx, Overlays.tsx, Tokens.tsx).
 
 private val Background = Color(0xFF0D0E18)
 private val MapSurface = Color(0xFF151728)
@@ -61,75 +66,121 @@ private val Scrim = Color(0x9E050507)
 
 private fun color(hex: String) = Color(android.graphics.Color.parseColor(hex))
 
+/** O pino solto em `to` (% do mapa); `done` quando a gravação acaba, com ou sem sucesso. */
+typealias MovePin = (id: String, to: Offset, done: () -> Unit) -> Unit
+
 /** `reading` muda a cada leitura do núcleo: é quando se tenta de novo a imagem que faltava. */
 @Composable
-fun MapScreen(board: Board?, reading: Int, onBack: () -> Unit) {
+fun MapScreen(board: Board?, reading: Int, onBack: () -> Unit, onMove: MovePin, editNote: EditNote) {
+    var notes by rememberSaveable { mutableStateOf(false) }
+    // aqui para o zoom não se perder ao ir às notas e voltar
+    var camera by remember(board?.campaign) { mutableStateOf(Camera()) }
+    BackHandler(notes) { notes = false }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onBack) { Text("Voltar") }
+            TextButton({ if (notes) notes = false else onBack() }) { Text("Voltar") }
             val title = board?.let { listOfNotNull(it.name, it.scene?.name).joinToString(" · ") }.orEmpty()
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (board != null && !notes) TextButton({ notes = true }) { Text("Notas") }
         }
         val scene = board?.scene
         when {
             board == null -> Text("Esta campanha ainda não tem o que mostrar.", Modifier.padding(16.dp))
+            notes -> NotesScreen(board.notes, board.gm, editNote)
             scene == null -> Text(
                 "Você está fora da cena atual. O mestre escondeu este mapa da sua personagem.",
                 Modifier.padding(16.dp),
             )
-            else -> Stage(board, scene, reading)
+            else -> Stage(board, scene, reading, camera, { camera = it }, onMove)
         }
     }
 }
 
+/** Um pino fora do lugar da visão: sob o dedo, ou solto e ainda sendo gravado. */
+private class Held(val id: String, val at: Offset)
+
 @Composable
-private fun Stage(board: Board, scene: Scene, reading: Int) {
+private fun Stage(board: Board, scene: Scene, reading: Int, camera: Camera, onCamera: (Camera) -> Unit, onMove: MovePin) {
     val images by produceState(emptyMap<String, ImageBitmap>(), board.images, reading) {
         value = withContext(Dispatchers.IO) {
             board.images.mapNotNull { hash -> Images.load(hash)?.let { hash to it } }.toMap()
         }
     }
     val text = rememberTextMeasurer()
-    var camera by remember(board.campaign) { mutableStateOf(Camera()) }
+    var held by remember(board.campaign) { mutableStateOf<Held?>(null) }
+    // só o desenho do pino acompanha o dedo; a névoa segue a visão do núcleo, como no PC
+    val shown = board.copy(
+        tokens = board.tokens.map { token ->
+            held?.takeIf { it.id == token.id }?.let { token.copy(x = it.at.x, y = it.at.y) } ?: token
+        },
+    )
+    val current by rememberUpdatedState(shown)
+    val look by rememberUpdatedState(camera)
     BoxWithConstraints(Modifier.fillMaxSize().background(Background)) {
         val view = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         val image = scene.image?.let { Size(it.width.toFloat(), it.height.toFloat()) }
         val base = fitSize(view, image, scene.fit)
         val center = Offset(view.width / 2, view.height / 2)
-        fun move(at: Offset, pan: Offset, factor: Float) {
-            camera = camera.move(view, base, at, pan, factor)
-        }
+        // ao girar a tela, o deslocamento antigo volta para dentro dos limites
+        fun mapRect() = look.move(view, base, Offset.Zero, Offset.Zero, 1f).rect(view, base)
+        fun move(at: Offset, pan: Offset, factor: Float) = onCamera(look.move(view, base, at, pan, factor))
         Canvas(
-            Modifier.fillMaxSize().pointerInput(view, base) {
-                detectTransformGestures { at, pan, factor, _ -> move(at, pan, factor) }
-            },
+            Modifier.fillMaxSize()
+                .pointerInput(view, base) {
+                    detectTransformGestures { at, pan, factor, _ -> move(at, pan, factor) }
+                }
+                // recebe os toques antes do gesto do mapa: o que consome aqui não arrasta o mapa
+                .pointerInput(view, base) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        val map = mapRect()
+                        val token = current.grab(map, down.position, 24.dp.toPx()) ?: return@awaitEachGesture
+                        val from = Offset(token.x, token.y)
+                        var drag: Held? = null
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            // outro dedo é pinça: o pino fica onde estava
+                            if (change == null || event.changes.size > 1 || change.isConsumed) break
+                            val by = change.position - down.position
+                            if (drag == null && by.getDistance() < viewConfiguration.touchSlop) {
+                                if (change.pressed) continue else return@awaitEachGesture
+                            }
+                            change.consume()
+                            drag = Held(token.id, map.dragged(from, by)).also { held = it }
+                            if (!change.pressed) {
+                                val dropped = drag
+                                onMove(dropped.id, dropped.at) { if (held === dropped) held = null }
+                                return@awaitEachGesture
+                            }
+                        }
+                        if (drag != null) held = null
+                    }
+                },
         ) {
-            // ao girar a tela, o deslocamento antigo volta para dentro dos limites
-            val map = camera.move(view, base, Offset.Zero, Offset.Zero, 1f).rect(view, base)
+            val map = mapRect()
             clipRect(map.left, map.top, map.right, map.bottom) {
                 drawRect(MapSurface, map.topLeft, map.size)
                 scene.image?.let { images[it.hash] }?.let { picture(it, map) }
                 if (scene.grid) grid(map, scene.gridSize.dp.toPx() * camera.zoom)
                 board.assets.filter { it.underFog }.forEach { asset(it, map, images, text) }
-                board.tokens.filter { !it.hero }.forEach { pin(it, map, images, text) }
+                shown.tokens.filter { !it.hero }.forEach { pin(it, map, images, text) }
                 if (scene.fog) fog(board, scene, map)
                 board.assets.filter { !it.underFog }.forEach { asset(it, map, images, text) }
                 glows(scene.lights, map)
-                board.tokens.filter { it.hero }.forEach { pin(it, map, images, text) }
+                shown.tokens.filter { it.hero }.forEach { pin(it, map, images, text) }
             }
         }
         Surface(Modifier.align(Alignment.BottomStart).padding(12.dp), shape = MaterialTheme.shapes.medium) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton({ move(center, Offset.Zero, 1 / 1.2f) }) { Text("−") }
                 // tocar na porcentagem reenquadra
-                TextButton({ camera = Camera() }) { Text("${(camera.zoom * 100).roundToInt()}%") }
+                TextButton({ onCamera(Camera()) }) { Text("${(camera.zoom * 100).roundToInt()}%") }
                 TextButton({ move(center, Offset.Zero, 1.2f) }) { Text("+") }
             }
         }
     }
 }
-
-private fun Rect.at(x: Float, y: Float) = Offset(left + width * x / 100, top + height * y / 100)
 
 private fun Rect.radius(percent: Float) = width * percent / 100
 
@@ -203,7 +254,7 @@ private fun DrawScope.pin(token: Token, map: Rect, images: Map<String, ImageBitm
         }
     }
     drawCircle(Ink, radius, center, alpha, Stroke(2.dp.toPx()))
-    label(text, token.name, center.x, circle.bottom, alpha)
+    label(text, if (token.locked) "${token.name} · fixo" else token.name, center.x, circle.bottom, alpha)
 }
 
 /** Preto sobre o mapa; cada visão, luz e área revelada apaga a sua parte (DstIn multiplica o que sobra). */

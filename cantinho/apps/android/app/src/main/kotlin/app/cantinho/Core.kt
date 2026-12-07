@@ -19,6 +19,8 @@ object Core {
     @JvmStatic external fun catalog(): String
     @JvmStatic external fun setName(name: String): String
     @JvmStatic external fun createCampaign(name: String, description: String): String
+    @JvmStatic external fun execute(campaign: String, command: String): String
+    @JvmStatic external fun saveNote(campaign: String, note: String): String
     /** Vazio enquanto a imagem não chegou a este aparelho. */
     @JvmStatic external fun image(hash: String): ByteArray
 }

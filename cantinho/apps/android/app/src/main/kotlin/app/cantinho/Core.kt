@@ -30,6 +30,12 @@ object Core {
     @JvmStatic external fun reject(player: String): String
     /** Pode esperar uns segundos o mestre confirmar. */
     @JvmStatic external fun leave(campaign: String): String
+    /** Apaga deste aparelho uma campanha minha (ou um arquivo estragado). */
+    @JvmStatic external fun delete(campaign: String): String
+    /** Em `ok`, o texto do arquivo. */
+    @JvmStatic external fun backup(campaign: String): String
+    @JvmStatic external fun templateFile(campaign: String): String
+    @JvmStatic external fun restore(copy: ByteArray, replace: Boolean): String
     /** Vazio enquanto a imagem não chegou a este aparelho. */
     @JvmStatic external fun image(hash: String): ByteArray
 }

@@ -1,6 +1,7 @@
 package app.cantinho
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.compose.ui.geometry.Offset
@@ -28,6 +29,12 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
     /** Entre mandar o código e ser aceito. */
     private val _joining = MutableStateFlow(false)
     val joining: StateFlow<Boolean> = _joining
+
+    /** A cópia escolhida que espera confirmação para substituir uma campanha. */
+    private val _replacing = MutableStateFlow<ByteArray?>(null)
+    val replacing: StateFlow<ByteArray?> = _replacing
+
+    private val files = app.contentResolver
 
     @Volatile private var selected: String? = null
     private var reading = 0
@@ -130,6 +137,27 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
 
     // espera o mestre confirmar, por isso roda fora da tela como as outras
     fun leave(campaign: String) = ask { Core.leave(campaign) }
+
+    fun export(to: Uri, file: () -> String) = run { files.write(to, (unwrap(file()) as String).toByteArray()) }
+
+    fun restore(from: Uri) = run {
+        val copy = files.read(from)
+        try {
+            unwrap(Core.restore(copy, false))
+        } catch (e: CoreException) {
+            if (e.code != "exists") throw e
+            _replacing.value = copy
+        }
+    }
+
+    fun confirmRestore() {
+        val copy = _replacing.value ?: return
+        ask { Core.restore(copy, true) }
+    }
+
+    fun cancelRestore() {
+        _replacing.value = null
+    }
 
     fun clearError() {
         _error.value = null

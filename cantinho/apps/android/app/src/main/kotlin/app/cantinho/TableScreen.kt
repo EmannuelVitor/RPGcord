@@ -86,10 +86,15 @@ fun Joining(net: Net?, onCancel: () -> Unit) {
 
 /** `busy`: a última tentativa de abrir achou a porta ocupada. */
 @Composable
-fun TableScreen(home: Home, item: Campaign, busy: Boolean, ask: Ask, guard: Guard) {
+fun TableScreen(home: Home, item: Campaign, busy: Boolean, ask: Ask, guard: Guard, export: Export) {
+    val saveTemplate = rememberExport("modelo-de-ficha.json", Core::templateFile, export)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Rede local", style = MaterialTheme.typography.titleMedium)
         if (item.gm) Hosting(home.net, item, busy, ask) else Playing(home, item, ask, guard)
+        if (item.gm) {
+            Text("Ficha", style = MaterialTheme.typography.titleMedium)
+            OutlinedButton({ saveTemplate(item.id) }) { Text("Exportar modelo de ficha") }
+        }
     }
 }
 

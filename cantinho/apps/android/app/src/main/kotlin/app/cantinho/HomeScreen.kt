@@ -1,9 +1,13 @@
 package app.cantinho
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -40,10 +44,16 @@ fun ColumnScope.Campaigns(
     onCreate: (String) -> Unit,
     onJoin: (String) -> Unit,
     onLeave: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onRestore: (Uri) -> Unit,
+    export: Export,
 ) {
     var creating by rememberSaveable { mutableStateOf(false) }
     var joining by rememberSaveable { mutableStateOf(false) }
-    var leaving by remember { mutableStateOf<Campaign?>(null) }
+    var removing by remember { mutableStateOf<Campaign?>(null) }
+    val saveCopy = rememberExport("cantinho-copia.json", Core::backup, export)
+    // qualquer tipo: há provedores que não marcam o .json, e quem confere é o núcleo
+    val pickCopy = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from -> from?.let(onRestore) }
     Text("Campanhas de ${home.name}", style = MaterialTheme.typography.titleLarge)
     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(home.campaigns, key = { it.id }) { item ->
@@ -53,13 +63,18 @@ fun ColumnScope.Campaigns(
                     val role = if (item.damaged) null else if (item.gm) "mestre" else "jogador"
                     Text(listOfNotNull(role, networkNote(home.net, item.id)).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                 }
-                if (!item.gm && !item.damaged) TextButton({ leaving = item }) { Text("Sair") }
+                if (item.gm && !item.damaged) TextButton({ saveCopy(item.id) }) { Text("Cópia") }
+                TextButton({ removing = item }) { Text(if (item.gm || item.damaged) "Apagar" else "Sair") }
             }
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (home.campaigns.any { it.gm }) {
+        Text("A cópia de segurança ainda não leva as imagens da mesa.", style = MaterialTheme.typography.bodySmall)
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button({ creating = true }) { Text("Nova campanha") }
         OutlinedButton({ joining = true }) { Text("Entrar com código") }
+        OutlinedButton({ pickCopy.launch(arrayOf("*/*")) }) { Text("Restaurar cópia") }
     }
     if (creating) {
         var name by rememberSaveable { mutableStateOf("") }
@@ -73,9 +88,21 @@ fun ColumnScope.Campaigns(
             CodeField(code, "Código que o mestre passou") { code = it }
         }
     }
-    leaving?.let { item ->
-        Confirm("Sair de “${title(item, home.net)}”?", "Sair", { onLeave(item.id) }, { leaving = null }) {
-            Text("A mesa é apagada deste aparelho. O mestre só é avisado se você estiver conectado a ela agora.")
+    removing?.let { item ->
+        val owner = item.gm || item.damaged
+        Confirm(
+            "${if (owner) "Apagar" else "Sair de"} “${title(item, home.net)}”?",
+            if (owner) "Apagar" else "Sair",
+            { if (owner) onDelete(item.id) else onLeave(item.id) },
+            { removing = null },
+        ) {
+            Text(
+                if (owner) {
+                    "A campanha é apagada deste aparelho e não dá para desfazer."
+                } else {
+                    "A mesa é apagada deste aparelho. O mestre só é avisado se você estiver conectado a ela agora."
+                },
+            )
         }
     }
 }

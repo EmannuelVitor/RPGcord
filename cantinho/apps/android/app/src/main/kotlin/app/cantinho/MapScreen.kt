@@ -88,18 +88,19 @@ fun MapScreen(
     onMove: MovePin,
     drafts: Drafts,
     editNote: EditNote,
+    change: Change,
     execute: Execute,
     onImage: (Uri?) -> Unit,
     table: @Composable () -> Unit,
 ) {
-    // "mesa", "cena", "notas", "dados" ou o mapa
+    // "mesa", "cena", "notas", "ficha", "dados" ou o mapa
     var panel by rememberSaveable { mutableStateOf<String?>(null) }
     // aqui para o zoom não se perder ao ir às notas e voltar
     var camera by rememberSaveable(board?.campaign, stateSaver = CameraSaver) { mutableStateOf(Camera()) }
     val tablet = isTablet()
     val scene = board?.scene
     // o painel pedido, se ainda faz sentido
-    val asked = panel?.takeIf { it == "mesa" || ((it == "notas" || it == "dados") && board != null) || (it == "cena" && scene != null) }
+    val asked = panel?.takeIf { it == "mesa" || (it in listOf("notas", "ficha", "dados") && board != null) || (it == "cena" && scene != null) }
     // no tablet o painel fica ao lado do mapa, sempre à vista como no PC; no celular ele toma a tela
     val shown = if (tablet) asked ?: "mesa" else asked
     val covered = !tablet && shown != null
@@ -110,6 +111,7 @@ fun MapScreen(
         when {
             name == "mesa" -> table()
             name == "notas" && board != null -> NotesScreen(board.campaign, board.notes, board.gm, drafts, editNote)
+            name == "ficha" && board != null -> SheetScreen(board.campaign, board.sheets, drafts, change, execute)
             name == "dados" && board != null -> DiceScreen(board.dice, board.gm, execute)
             // escolhida a imagem, volta ao mapa para vê-la
             name == "cena" && scene != null -> SceneScreen(scene) { from ->
@@ -153,6 +155,7 @@ fun MapScreen(
                 if (board?.gm == true) Tab("cena", "Cena")
                 if (board != null) {
                     Tab("notas", "Notas")
+                    Tab("ficha", "Ficha")
                     Tab("dados", "Dados")
                 }
             }

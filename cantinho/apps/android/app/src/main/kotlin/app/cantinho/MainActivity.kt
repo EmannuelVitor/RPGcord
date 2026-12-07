@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
                                 onMove = { id, to, done -> model.moveToken(map.campaign, id, to, done) },
                                 drafts = model.drafts,
                                 editNote = { change, done -> model.editNote(map.campaign, change, done) },
+                                change = { command, done -> model.change(map.campaign, command, done) },
                                 execute = { command, done -> model.execute(map.campaign, command, done) },
                                 onImage = { from -> model.setMapImage(map.campaign, from) },
                                 table = { TableScreen(current, item, map.board?.members.orEmpty(), error == "busy", model::ask, guard, model::export) },

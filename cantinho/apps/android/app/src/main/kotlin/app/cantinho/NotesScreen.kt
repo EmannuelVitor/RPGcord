@@ -62,9 +62,9 @@ fun NotesScreen(campaign: String, notes: Notes, gm: Boolean, drafts: Drafts, edi
 }
 
 @Composable
-fun Check(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked, null, Modifier.padding(12.dp))
+fun Check(label: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().toggleable(checked, enabled, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked, null, Modifier.padding(12.dp), enabled)
         Text(label)
     }
 }

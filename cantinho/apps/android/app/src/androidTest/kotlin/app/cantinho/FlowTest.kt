@@ -62,6 +62,11 @@ class FlowTest {
         if (!tablet) tap("Voltar")
         see("120%")
 
+        tap("Ficha")
+        tap("Nova ficha")
+        see("Nome do personagem")
+        if (!tablet) tap("Voltar")
+
         tap("Dados")
         tap("Rolar 1d20")
         // o histórico fica abaixo dos controles: rola até a rolagem aparecer

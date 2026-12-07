@@ -95,6 +95,11 @@ pub fn table(app: &mut App, campaign: Id, player: PlayerId) -> Vec<String> {
             "x": x, "y": y, "width": 12, "rotation": 15, "fog_affected": fog_affected } }),
         );
     }
+    let entry = |n: u8, token: u8, name: &str, value: u8| json!({ "id": id(n), "token": id(token), "name": name, "value": value });
+    run(
+        json!({ "type": "set_initiative", "initiative": { "round": 1, "running": true, "active": id(11),
+        "entries": [entry(10, 6, "Emboscada", 18), entry(11, 5, "Lobo", 14), entry(12, 3, "Bia", 11)] } }),
+    );
     [map, wolf, chest]
         .into_iter()
         .map(|image| image.hash)

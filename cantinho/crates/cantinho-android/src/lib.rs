@@ -122,6 +122,34 @@ fn parse_json(text: &str) -> Result<Value, Error> {
     serde_json::from_str(text).map_err(|_| INVALID)
 }
 
+pub fn delete(campaign: &str) -> String {
+    with_app(|app| app.delete(parse_id(campaign)?))
+}
+
+/// Os arquivos do núcleo são JSON: vão como texto, e o erro vem como nos outros pedidos.
+fn text(bytes: Vec<u8>) -> Result<String, Error> {
+    String::from_utf8(bytes).map_err(|_| INVALID)
+}
+
+pub fn backup(campaign: &str) -> String {
+    with_app(|app| text(app.backup(parse_id(campaign)?)?))
+}
+
+pub fn template_file(campaign: &str) -> String {
+    with_app(|app| text(app.template_file(parse_id(campaign)?)?))
+}
+
+/// Sem `replace`, a campanha que já existe responde `exists` e fica como está.
+pub fn restore(copy: &[u8], replace: bool) -> String {
+    with_app(|app| app.restore(copy, replace))
+}
+
+/// `webp` já reduzido pela tela; quem decide se serve é o núcleo.
+pub fn add_image(webp: &[u8], width: i32, height: i32) -> String {
+    let side = |value| u16::try_from(value).map_err(|_| INVALID);
+    with_app(|app| app.add_image(webp, side(width)?, side(height)?))
+}
+
 /// `command` é o mesmo JSON que a tela do PC manda; quem valida é o núcleo.
 pub fn execute(campaign: &str, command: &str) -> String {
     with_app(|app| app.execute(parse_id(campaign)?, parse_json(command)?))
@@ -245,6 +273,21 @@ mod tests {
         assert_eq!(parse(leave(id)), json!({ "err": "not_found" }));
     }
 
+    fn copy_delete_and_restore(id: &str) {
+        let text = |reply: String| parse(reply)["ok"].as_str().unwrap().to_owned();
+        let copy = text(backup(id));
+        assert!(text(template_file(id)).starts_with(['{', '[']));
+        assert_eq!(
+            parse(restore(copy.as_bytes(), false)),
+            json!({ "err": "exists" })
+        );
+        assert_eq!(parse(restore(copy.as_bytes(), true)), json!({ "ok": id }));
+        assert_eq!(parse(delete(id)), json!({ "ok": null }));
+        assert_eq!(parse(backup(id)), json!({ "err": "not_found" }));
+        assert_eq!(parse(restore(copy.as_bytes(), false)), json!({ "ok": id }));
+        assert_eq!(parse(restore(b"nada", false)), json!({ "err": "protocol" }));
+    }
+
     #[test]
     fn full_cycle() {
         // antes de abrir, nada funciona, mas sem panic
@@ -278,9 +321,15 @@ mod tests {
 
         // a imagem volta como bytes; a que não existe, vazia
         let webp = b"RIFF\0\0\0\0WEBPresto";
-        let added = lock().as_mut().unwrap().app.add_image(webp, 1, 1);
-        let hash = added.unwrap().hash;
+        let added = parse(add_image(webp, 1, 1));
+        let hash = added["ok"]["hash"].as_str().unwrap().to_owned();
         assert_eq!(image(&hash), webp);
+        // medida que não cabe no núcleo é recusada, não truncada
+        assert_eq!(
+            parse(add_image(webp, 65537, 1)),
+            json!({ "err": "invalid" })
+        );
+        assert_eq!(parse(add_image(b"png", 1, 1)), json!({ "err": "invalid" }));
         assert!(image("nada").is_empty());
 
         // um comando como o da tela do PC: o pino anda, e o que o núcleo recusa volta como código
@@ -314,6 +363,8 @@ mod tests {
         );
         assert_eq!(parse(state(Some(&id)))["ok"]["snapshot"]["note"], note);
         assert_eq!(parse(save_note(&id, "1")), json!({ "err": "invalid" }));
+
+        copy_delete_and_restore(&id);
 
         // no mesmo teste porque a mesa aberta é uma só por processo
         play_over_the_network();

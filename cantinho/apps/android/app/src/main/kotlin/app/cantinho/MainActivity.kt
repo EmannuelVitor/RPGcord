@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme {
+            CantinhoTheme {
                 val home by model.home.collectAsState()
                 val error by model.error.collectAsState()
                 val opened by model.opened.collectAsState()

@@ -1,0 +1,7 @@
+<resources>
+    <!-- escuro desde a abertura, com o fundo do tema (Theme.kt) -->
+    <style name="Cantinho" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+    <color name="background">#080A12</color>
+</resources>

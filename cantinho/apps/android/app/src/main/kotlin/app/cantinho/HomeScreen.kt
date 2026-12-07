@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -32,9 +33,10 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun NameStep(onName: (String) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
-    Text("Como os jogadores devem chamar você?", style = MaterialTheme.typography.titleMedium)
+    Text("Cantinho do RPG da Yoru", style = MaterialTheme.typography.headlineSmall)
+    Text("Como você quer ser chamado na mesa?")
     OutlinedTextField(name, { name = it }, label = { Text("Seu nome") }, singleLine = true)
-    Button({ onName(name) }, enabled = name.isNotBlank()) { Text("Continuar") }
+    Button({ onName(name) }, enabled = name.isNotBlank()) { Text("Começar") }
 }
 
 @Composable
@@ -56,15 +58,18 @@ fun ColumnScope.Campaigns(
     val pickCopy = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from -> from?.let(onRestore) }
     Text("Campanhas de ${home.name}", style = MaterialTheme.typography.titleLarge)
     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (home.campaigns.isEmpty()) item { Text("Nenhuma campanha neste aparelho ainda.") }
         items(home.campaigns, key = { it.id }) { item ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).clickable(enabled = !item.damaged) { onOpen(item) }.padding(vertical = 8.dp)) {
-                    Text(title(item, home.net))
-                    val role = if (item.damaged) null else if (item.gm) "mestre" else "jogador"
-                    Text(listOfNotNull(role, networkNote(home.net, item.id)).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+            Card {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).clickable(enabled = !item.damaged) { onOpen(item) }.padding(12.dp)) {
+                        Text(title(item, home.net))
+                        val role = if (item.damaged) null else if (item.gm) "mestre" else "jogador"
+                        Text(listOfNotNull(role, networkNote(home.net, item.id)).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (item.gm && !item.damaged) TextButton({ saveCopy(item.id) }) { Text("Cópia") }
+                    TextButton({ removing = item }) { Text(if (item.gm || item.damaged) "Apagar" else "Sair") }
                 }
-                if (item.gm && !item.damaged) TextButton({ saveCopy(item.id) }) { Text("Cópia") }
-                TextButton({ removing = item }) { Text(if (item.gm || item.damaged) "Apagar" else "Sair") }
             }
         }
     }

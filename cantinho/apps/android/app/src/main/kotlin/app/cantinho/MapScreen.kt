@@ -60,11 +60,6 @@ import kotlin.math.roundToInt
 
 // Mostra a visão e arrasta pinos: o desenho segue apps/desktop/src/map (Board.tsx, Overlays.tsx, Tokens.tsx).
 
-private val Background = Color(0xFF0D0E18)
-private val MapSurface = Color(0xFF151728)
-private val Ink = Color(0xFFF3F1FF)
-private val Scrim = Color(0x9E050507)
-
 private fun color(hex: String) = Color(android.graphics.Color.parseColor(hex))
 
 /** O pino solto em `to` (% do mapa); `done` quando a gravação acaba, com ou sem sucesso. */
@@ -141,7 +136,7 @@ private fun Stage(board: Board, scene: Scene, reading: Int, camera: Camera, onCa
     )
     val current by rememberUpdatedState(shown)
     val look by rememberUpdatedState(camera)
-    BoxWithConstraints(Modifier.fillMaxSize().background(Background)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(BackgroundDeep)) {
         val view = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         val image = scene.image?.let { Size(it.width.toFloat(), it.height.toFloat()) }
         val base = fitSize(view, image, scene.fit)
@@ -185,7 +180,7 @@ private fun Stage(board: Board, scene: Scene, reading: Int, camera: Camera, onCa
         ) {
             val map = mapRect()
             clipRect(map.left, map.top, map.right, map.bottom) {
-                drawRect(MapSurface, map.topLeft, map.size)
+                drawRect(SurfaceColor, map.topLeft, map.size)
                 scene.image?.let { images[it.hash] }?.let { picture(it, map) }
                 if (scene.grid) grid(map, scene.gridSize.dp.toPx() * camera.zoom)
                 board.assets.filter { it.underFog }.forEach { asset(it, map, images, text) }

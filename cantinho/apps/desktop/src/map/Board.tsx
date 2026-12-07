@@ -1,6 +1,6 @@
 import { EyeOff, Lightbulb, Minus, Plus, RotateCcw } from "lucide-react";
 import { useState } from "react";
-import { core, type Run, type SceneChange, setScene } from "../core/api";
+import { core, enqueue, type Run, type SceneChange, setScene } from "../core/api";
 import { useImage } from "../core/image";
 import type { Asset, Id, Light, Scene, View } from "../core/types";
 import { toPercent } from "./geometry";
@@ -54,7 +54,7 @@ function Stage({ view, scene, run, tool, editing, onEdit }: Props & { scene: Sce
   const tokens = Object.values(view.tokens);
   const [picked, setPicked] = useState<Id>();
   const card = picked ? view.tokens[picked] : undefined;
-  const drag = useDrag(port.map, (id, at) => run(() => core.execute(view.campaign, { type: "move_token", id, ...at })));
+  const drag = useDrag(port.map, (id, at) => run(() => enqueue(view.campaign, { type: "move_token", id, ...at })));
   const pin = (kind: "hero" | "monster") =>
     tokens.filter((t) => kind in t.kind).map((t) => <Pin key={t.id} view={view} token={t} drag={drag} onTap={() => setPicked(t.id)} />);
   const bounds = scene.bounds;

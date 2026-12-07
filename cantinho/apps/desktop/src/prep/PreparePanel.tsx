@@ -1,7 +1,7 @@
 // Preparar mesa: o modelo de ficha e o bestiário do mestre.
 import { MapPin, Settings2 } from "lucide-react";
 import { useState } from "react";
-import { core, deleteCreature, editCreature, newId, type Run } from "../core/api";
+import { core, deleteCreature, editCreature, newId, type Run, withCreature } from "../core/api";
 import { upload } from "../core/image";
 import type { Creature, Id, View } from "../core/types";
 import { TemplateEditor } from "../game/TemplateEditor";
@@ -53,8 +53,7 @@ function CreatureEditor({ view, creature, run }: { view: View; creature: Creatur
   const edit = (change: (now: Creature) => Creature) => run(() => editCreature(view.campaign, creature.id, change));
   const place = async () => {
     setPlaced(false);
-    const { name, image, sheet, color } = creature;
-    setPlaced(await run(() => core.execute(view.campaign, { type: "save_token", token: newToken({ monster: { name, image, sheet } }, color) })));
+    setPlaced(await run(() => withCreature(view.campaign, creature.id, ({ name, image, sheet, color }) => ({ type: "save_token", token: newToken({ monster: { name, image, sheet } }, color) }))));
   };
 
   return (

@@ -9,6 +9,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 
 // As cores e os raios de apps/desktop/src/theme.css (o tema "Midnight Anime" do Yoru).
@@ -53,6 +54,10 @@ private val shapes = Shapes(
     large = RoundedCornerShape(14.dp),
     extraLarge = RoundedCornerShape(14.dp),
 )
+
+/** Tela larga em qualquer orientação: um celular deitado continua com o layout de celular. */
+@Composable
+fun isTablet() = LocalConfiguration.current.smallestScreenWidthDp >= 600
 
 @Composable
 fun CantinhoTheme(content: @Composable () -> Unit) = MaterialTheme(colors, shapes) {

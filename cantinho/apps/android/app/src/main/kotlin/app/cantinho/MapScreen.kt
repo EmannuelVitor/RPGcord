@@ -11,9 +11,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -88,36 +92,70 @@ fun MapScreen(
     var panel by rememberSaveable { mutableStateOf<String?>(null) }
     // aqui para o zoom não se perder ao ir às notas e voltar
     var camera by rememberSaveable(board?.campaign, stateSaver = CameraSaver) { mutableStateOf(Camera()) }
-    BackHandler(panel != null) { panel = null }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ if (panel != null) panel = null else onBack() }) { Text("Voltar") }
-            val heading = board?.let { listOfNotNull(it.name, it.scene?.name).joinToString(" · ") } ?: title
-            Text(heading, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (panel == null) {
-                TextButton({ panel = "mesa" }) { Text(if (requests > 0) "Mesa ($requests)" else "Mesa") }
-                if (board?.gm == true) TextButton({ panel = "cena" }) { Text("Cena") }
-                if (board != null) TextButton({ panel = "notas" }) { Text("Notas") }
+    val tablet = isTablet()
+    val scene = board?.scene
+    // o painel pedido, se ainda faz sentido
+    val asked = panel?.takeIf { it == "mesa" || (it == "notas" && board != null) || (it == "cena" && scene != null) }
+    // no tablet o painel fica ao lado do mapa, sempre à vista como no PC; no celular ele toma a tela
+    val shown = if (tablet) asked ?: "mesa" else asked
+    val covered = !tablet && shown != null
+    BackHandler(covered) { panel = null }
+
+    @Composable
+    fun Panel(name: String) {
+        when {
+            name == "mesa" -> table()
+            name == "notas" && board != null -> NotesScreen(board.notes, board.gm, editNote)
+            // escolhida a imagem, volta ao mapa para vê-la
+            name == "cena" && scene != null -> SceneScreen(scene) { from ->
+                panel = null
+                onImage(from)
             }
         }
-        val scene = board?.scene
+    }
+
+    @Composable
+    fun MapArea() {
         when {
-            panel == "mesa" -> table()
             board == null -> Text(
                 "Esta mesa não está disponível neste aparelho: ainda não chegou ou você foi removido.",
                 Modifier.padding(16.dp),
             )
-            panel == "notas" -> NotesScreen(board.notes, board.gm, editNote)
             scene == null -> Text(
                 "Você está fora da cena atual. O mestre escondeu este mapa da sua personagem.",
                 Modifier.padding(16.dp),
             )
-            // escolhida a imagem, volta ao mapa para vê-la
-            panel == "cena" -> SceneScreen(scene) { from ->
-                panel = null
-                onImage(from)
-            }
             else -> Stage(board, scene, reading, camera, { camera = it }, onMove)
+        }
+    }
+
+    @Composable
+    fun Tab(name: String, label: String) {
+        val colors = if (name == shown) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.textButtonColors()
+        TextButton({ panel = name }, colors = colors) { Text(label) }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ if (covered) panel = null else onBack() }) { Text("Voltar") }
+            val heading = board?.let { listOfNotNull(it.name, it.scene?.name).joinToString(" · ") } ?: title
+            Text(heading, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!covered) {
+                Tab("mesa", if (requests > 0) "Mesa ($requests)" else "Mesa")
+                if (board?.gm == true) Tab("cena", "Cena")
+                if (board != null) Tab("notas", "Notas")
+            }
+        }
+        if (tablet) {
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxHeight()) { MapArea() }
+                VerticalDivider()
+                Box(Modifier.width(340.dp).fillMaxHeight()) { Panel(shown!!) }
+            }
+        } else if (shown != null) {
+            Panel(shown)
+        } else {
+            MapArea()
         }
     }
 }
@@ -197,7 +235,11 @@ private fun Stage(board: Board, scene: Scene, reading: Int, camera: Camera, onCa
                 shown.tokens.filter { it.hero }.forEach { pin(it, map, images, text) }
             }
         }
-        Surface(Modifier.align(Alignment.BottomStart).padding(12.dp), shape = MaterialTheme.shapes.medium) {
+        Surface(
+            Modifier.align(Alignment.BottomStart).padding(12.dp),
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton({ move(center, Offset.Zero, 1 / 1.2f) }) { Text("−") }
                 // tocar na porcentagem reenquadra

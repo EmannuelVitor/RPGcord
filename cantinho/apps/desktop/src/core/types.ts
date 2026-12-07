@@ -211,7 +211,7 @@ export type Status =
 export type Waiting = { id: PlayerId; name: string; number: string };
 
 export type NetState =
-  | { role: "master"; campaign: CampaignId; code: string; waiting: Waiting[]; connected: PlayerId[] }
+  | { role: "master"; campaign: CampaignId; code: string; local_only: boolean; waiting: Waiting[]; connected: PlayerId[] }
   | { role: "player"; campaign: CampaignId | null; status: Status; number: string };
 
 export type AppState = {

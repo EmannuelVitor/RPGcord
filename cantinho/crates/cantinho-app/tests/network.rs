@@ -315,3 +315,15 @@ fn state_survives_a_config_write_failure() {
         )
     });
 }
+
+#[test]
+fn a_table_opened_on_loopback_says_only_this_pc_reaches_it() {
+    let a = Dir::new();
+    let mut gm = named(&a, "Lia");
+    let campaign = gm.create_campaign("Mesa", "").unwrap();
+    gm.open_network(campaign, HERE).unwrap();
+    assert!(matches!(
+        state(&mut gm, None).net,
+        Some(NetState::Master { local_only: true, .. })
+    ));
+}

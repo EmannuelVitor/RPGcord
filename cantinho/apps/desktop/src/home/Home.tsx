@@ -5,6 +5,7 @@ import type { AppState, CampaignItem } from "../core/types";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
+import { isRemoved, networkNote } from "../table/status";
 
 type Asking =
   | { kind: "new" | "join" | "name" | "restore" }
@@ -12,7 +13,8 @@ type Asking =
 
 type Props = { state: AppState; run: Run; onOpen: (item: CampaignItem) => void; onJoin: (code: string) => void };
 
-const title = (item: CampaignItem) => item.name ?? (item.damaged ? "Arquivo ilegível" : "Mesa ainda não recebida");
+const title = (item: CampaignItem, net: AppState["net"]) =>
+  item.name ?? (item.damaged ? "Arquivo ilegível" : isRemoved(net, item.campaign) ? "Mesa de que você foi removido" : "Mesa ainda não recebida");
 
 export function Home({ state, run, onOpen, onJoin }: Props) {
   const [asking, setAsking] = useState<Asking>();
@@ -57,8 +59,8 @@ export function Home({ state, run, onOpen, onJoin }: Props) {
       <ul className="flex flex-col gap-2">
         {state.campaigns.map((item) => (
           <li key={item.campaign} className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-surface px-4 py-3">
-            <span className="min-w-0 flex-1 truncate text-base">{title(item)}</span>
-            {state.net?.campaign === item.campaign && <span className="text-ok">na rede</span>}
+            <span className="min-w-0 flex-1 truncate text-base">{title(item, state.net)}</span>
+            <NetNote net={state.net} campaign={item.campaign} />
             {!item.damaged && <span className="text-ink-faint">{item.is_gm ? "mestre" : "jogador"}</span>}
             {!item.damaged && (
               <Button tone="primary" onClick={() => onOpen(item)}>
@@ -111,17 +113,17 @@ export function Home({ state, run, onOpen, onJoin }: Props) {
         </Dialog>
       )}
       {asking?.kind === "remove" && (
-        <Removal item={asking.item} onCancel={close} onConfirm={(action) => void done(action)} />
+        <Removal item={asking.item} name={title(asking.item, state.net)} onCancel={close} onConfirm={(action) => void done(action)} />
       )}
     </main>
   );
 }
 
-function Removal({ item, onCancel, onConfirm }: { item: CampaignItem; onCancel: () => void; onConfirm: (action: () => Promise<unknown>) => void }) {
+function Removal({ item, name, onCancel, onConfirm }: { item: CampaignItem; name: string; onCancel: () => void; onConfirm: (action: () => Promise<unknown>) => void }) {
   const owner = item.is_gm || item.damaged;
   return (
     <Dialog
-      title={`${owner ? "Apagar" : "Sair de"} “${title(item)}”?`}
+      title={`${owner ? "Apagar" : "Sair de"} “${name}”?`}
       confirm={owner ? "Apagar" : "Sair"}
       tone="danger"
       onCancel={onCancel}
@@ -134,4 +136,9 @@ function Removal({ item, onCancel, onConfirm }: { item: CampaignItem; onCancel: 
       </p>
     </Dialog>
   );
+}
+
+function NetNote({ net, campaign }: { net: AppState["net"]; campaign: string }) {
+  const note = networkNote(net, campaign);
+  return note && <span className={note.ok ? "text-ok" : "text-danger"}>{note.text}</span>;
 }

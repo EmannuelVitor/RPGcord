@@ -73,13 +73,13 @@ fun InitiativeScreen(campaign: String, initiative: Initiative, gm: Boolean, draf
                                 "$campaign/iniciativa/${entry.id}",
                                 "${entry.value}",
                                 "Valor",
-                                { text, done -> change({ setValue(it, entry.id, typedValue(text)) }, done) },
+                                { text, done -> change({ setValue(it.view, entry.id, typedValue(text)) }, done) },
                                 Modifier.width(88.dp),
                                 keyboard = KeyboardType.Number,
                             )
                             TextButton({
                                 focus.clearFocus()
-                                change({ removeEntry(it, entry.id) }) {}
+                                change({ removeEntry(it.view, entry.id) }) {}
                             }) { Text("Tirar") }
                         } else {
                             Text("${entry.value}", style = MaterialTheme.typography.titleMedium)
@@ -158,7 +158,7 @@ private fun AddEntry(campaign: String, free: List<Token>, change: Change) {
             val entry = chosen?.name ?: name
             val typed = typedValue(value)
             val pin = chosen?.id
-            change({ addEntry(it, id, pin, entry, typed) }) { ok ->
+            change({ addEntry(it.view, id, pin, entry, typed) }) { ok ->
                 adding = false
                 if (ok) {
                     token = null

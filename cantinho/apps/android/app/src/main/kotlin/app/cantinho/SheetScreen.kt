@@ -30,7 +30,9 @@ import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 
 /** Manda o comando montado sobre o que está gravado agora; `done` diz se gravou. */
-typealias Change = (command: (view: JSONObject) -> JSONObject, done: (Boolean) -> Unit) -> Unit
+typealias Change = (command: (snapshot: JSONObject) -> JSONObject, done: (Boolean) -> Unit) -> Unit
+
+val JSONObject.view: JSONObject get() = getJSONObject("view")
 
 // Como apps/desktop/src/game/SheetPanel.tsx.
 @Composable
@@ -92,7 +94,7 @@ fun SheetScreen(campaign: String, sheets: Sheets, drafts: Drafts, change: Change
                 fields.forEach { field ->
                     key(field.id, field.type) {
                         SheetField(field, character.values[field.id], editable, drafts, "$campaign/${character.id}/${field.id}") { next, done ->
-                            change({ view -> fieldCommand(view, character.id, field.id, next) }, done)
+                            change({ fieldCommand(it.view, character.id, field.id, next) }, done)
                         }
                     }
                 }

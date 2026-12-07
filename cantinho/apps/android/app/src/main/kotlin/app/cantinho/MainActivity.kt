@@ -2,12 +2,15 @@ package app.cantinho
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,13 +39,18 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 val home by model.home.collectAsState()
                 val error by model.error.collectAsState()
-                Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
+                val opened by model.opened.collectAsState()
+                val map = opened
+                BackHandler(map != null) { model.select(null) }
+                // o mapa usa a tela toda
+                Column(Modifier.fillMaxSize().safeDrawingPadding().padding(if (map == null) 16.dp else 0.dp)) {
                     error?.let { Text("Erro: $it", color = MaterialTheme.colorScheme.error) }
                     val current = home
                     when {
                         current == null -> Text("Abrindo a mesa...")
                         current.name == null -> NameStep(model::setName)
-                        else -> Campaigns(current, model::createCampaign)
+                        map != null -> MapScreen(map.board, map.reading) { model.select(null) }
+                        else -> Campaigns(current, model::select, model::createCampaign)
                     }
                 }
             }
@@ -59,11 +67,13 @@ private fun NameStep(onName: (String) -> Unit) {
 }
 
 @Composable
-private fun ColumnScope.Campaigns(home: Home, onCreate: (String) -> Unit) {
+private fun ColumnScope.Campaigns(home: Home, onOpen: (String) -> Unit, onCreate: (String) -> Unit) {
     var creating by rememberSaveable { mutableStateOf(false) }
     Text("Campanhas de ${home.name}", style = MaterialTheme.typography.titleLarge)
     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(home.campaigns, key = { it.id }) { Text(it.name) }
+        items(home.campaigns, key = { it.id }) {
+            Text(it.name, Modifier.fillMaxWidth().clickable { onOpen(it.id) }.padding(vertical = 12.dp))
+        }
     }
     Button({ creating = true }) { Text("Nova campanha") }
     if (creating) {

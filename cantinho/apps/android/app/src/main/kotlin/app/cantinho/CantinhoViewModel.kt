@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
+/** A campanha aberta; `reading` conta as leituras, para a tela tentar de novo o que faltava. */
+data class Opened(val campaign: String, val board: Board?, val reading: Int)
+
 class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
     private val _home = MutableStateFlow<Home?>(null)
     val home: StateFlow<Home?> = _home
@@ -16,10 +19,16 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
+    private val _opened = MutableStateFlow<Opened?>(null)
+    val opened: StateFlow<Opened?> = _opened
+
+    @Volatile private var selected: String? = null
+    private var reading = 0
+
     private val changes = Changes()
 
     init {
-        // o Rust só avisa que mudou; a lista é relida aqui, fora da tela
+        // o Rust só avisa que mudou; o estado é relido aqui, fora da tela
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 unwrap(Core.open(app.filesDir.path, changes))
@@ -31,8 +40,13 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // uma leitura por vez: a mais velha não passa por cima da mais nova
+    @Synchronized
     private fun load() {
-        _home.value = parseHome(unwrap(Core.state(null)))
+        val campaign = selected
+        val state = unwrap(Core.state(campaign))
+        _home.value = parseHome(state)
+        _opened.value = campaign?.let { Opened(it, parseBoard(state), ++reading) }
     }
 
     private fun reload() = attempt(::load)
@@ -59,6 +73,12 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
     fun setName(name: String) = run { unwrap(Core.setName(name)) }
 
     fun createCampaign(name: String) = run { unwrap(Core.createCampaign(name, "")) }
+
+    /** Abre uma campanha, ou volta à lista com `null`. */
+    fun select(campaign: String?) {
+        selected = campaign
+        changes.changed()
+    }
 
     override fun onCleared() {
         Core.close()

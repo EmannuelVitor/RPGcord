@@ -131,7 +131,7 @@ private fun NewMonster(onCreate: (name: String, color: String, image: Uri?) -> U
         Confirm("Pino de criatura", "Colocar", { onCreate(name, color, image?.let(Uri::parse)) }, { asking = false }, enabled = name.isNotBlank()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it.take(100) }, Modifier.fillMaxWidth(), label = { Text("Nome") }, singleLine = true)
-                ColorRow(color) { color = it }
+                ColorRow(COLORS, color) { color = it }
                 OutlinedButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                     Text(if (image == null) "Imagem (opcional)" else "Imagem escolhida · trocar")
                 }
@@ -140,13 +140,14 @@ private fun NewMonster(onCreate: (name: String, color: String, image: Uri?) -> U
     }
 }
 
-/** As cores prontas; a primeira é a inicial do PC. */
+/** As cores dos pinos; a primeira é a inicial do PC. */
 private val COLORS = listOf("#b75252", "#c97a2f", "#a8902c", "#30a060", "#2f8f9d", "#3070d0", "#8b73d8", "#c0558e", "#6b7280")
 
+/** Uma fileira de cores prontas. */
 @Composable
-fun ColorRow(selected: String, onPick: (String) -> Unit) {
+fun ColorRow(colors: List<String>, selected: String, onPick: (String) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        COLORS.forEachIndexed { index, hex ->
+        colors.forEachIndexed { index, hex ->
             val ring = if (hex == selected) Ink else Color.Transparent
             Box(
                 Modifier.size(40.dp)

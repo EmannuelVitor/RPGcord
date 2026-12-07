@@ -1,12 +1,12 @@
 //! Os nomes `Java_app_cantinho_Core_*`: só lêem os argumentos e chamam as funções de `lib.rs`.
 
 use jni::{
-    objects::{JClass, JString},
+    objects::{GlobalRef, JClass, JObject, JString},
     sys::jstring,
-    JNIEnv,
+    JNIEnv, JavaVM,
 };
 
-use crate::{catalog, create_campaign, open, set_name, state};
+use crate::{catalog, close, create_campaign, open, set_name, state};
 
 fn read(env: &mut JNIEnv, text: &JString) -> String {
     env.get_string(text).map(String::from).unwrap_or_default()
@@ -22,9 +22,28 @@ pub extern "system" fn Java_app_cantinho_Core_open(
     mut env: JNIEnv,
     _: JClass,
     dir: JString,
+    listener: JObject,
 ) -> jstring {
     let dir = read(&mut env, &dir);
-    write(&env, open(&dir))
+    // a referência global vive no aviso e é solta quando a mesa fecha e a rede termina
+    let (Ok(vm), Ok(listener)) = (env.get_java_vm(), env.new_global_ref(listener)) else {
+        return write(&env, r#"{"err":"invalid"}"#.into());
+    };
+    write(&env, open(&dir, move || changed(&vm, &listener)))
+}
+
+/// Avisa o Kotlin, de qualquer thread. Uma falha na tela não volta para o núcleo.
+fn changed(vm: &JavaVM, listener: &GlobalRef) {
+    if let Ok(mut env) = vm.attach_current_thread() {
+        if env.call_method(listener, "changed", "()V", &[]).is_err() {
+            let _ = env.exception_clear();
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_app_cantinho_Core_close(_: JNIEnv, _: JClass) {
+    close();
 }
 
 /// `selected` pode ser nulo: só a lista de campanhas.

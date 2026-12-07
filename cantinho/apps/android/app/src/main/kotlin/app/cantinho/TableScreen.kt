@@ -2,6 +2,7 @@ package app.cantinho
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import org.json.JSONObject
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,7 +35,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 
-// A rede local, como apps/desktop/src/table (NetworkSection.tsx e Joining.tsx).
+// A rede local e quem está na mesa, como apps/desktop/src/table (NetworkSection, TablePanel e Joining).
 
 /** Pede algo ao núcleo; a resposta é o JSON de sempre. */
 typealias Ask = (() -> String) -> Unit
@@ -86,11 +88,12 @@ fun Joining(net: Net?, onCancel: () -> Unit) {
 
 /** `busy`: a última tentativa de abrir achou a porta ocupada. */
 @Composable
-fun TableScreen(home: Home, item: Campaign, busy: Boolean, ask: Ask, guard: Guard, export: Export) {
+fun TableScreen(home: Home, item: Campaign, members: List<Member>, busy: Boolean, ask: Ask, guard: Guard, export: Export) {
     val saveTemplate = rememberExport("modelo-de-ficha.json", Core::templateFile, export)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Rede local", style = MaterialTheme.typography.titleMedium)
         if (item.gm) Hosting(home.net, item, busy, ask) else Playing(home, item, ask, guard)
+        if (members.isNotEmpty()) Members(netOf(home.net, item) as? Net.Master, item, members, ask)
         if (item.gm) {
             Text("Ficha", style = MaterialTheme.typography.titleMedium)
             OutlinedButton({ saveTemplate(item.id) }) { Text("Exportar modelo de ficha") }
@@ -156,4 +159,31 @@ private fun Playing(home: Home, item: Campaign, ask: Ask, guard: Guard) {
     if (item.hasCode) Button({ connect { Core.reconnect(item.id) } }) { Text("Reconectar") }
     CodeField(code, "Código novo, se o endereço do mestre mudou") { code = it }
     OutlinedButton({ connect { Core.join(code) } }, enabled = code.isNotBlank()) { Text("Conectar") }
+}
+
+/** `net`: a mesa aberta por mim, para dizer quem está conectado. */
+@Composable
+private fun Members(net: Net.Master?, item: Campaign, members: List<Member>, ask: Ask) {
+    var removing by remember { mutableStateOf<Member?>(null) }
+    Text("Participantes", style = MaterialTheme.typography.titleMedium)
+    members.forEach { member ->
+        val about = listOfNotNull(
+            "mestre".takeIf { member.gm },
+            "você".takeIf { member.you },
+            net?.takeUnless { member.gm }?.let { if (member.id in it.connected) "conectado" else "fora" },
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(member.name)
+                if (about.isNotEmpty()) Text(about.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+            }
+            if (item.gm && !member.gm) TextButton({ removing = member }) { Text("Remover") }
+        }
+    }
+    removing?.let { member ->
+        val command = JSONObject().put("type", "remove_member").put("player", member.id).toString()
+        Confirm("Remover ${member.name}?", "Remover", { ask { Core.execute(item.id, command) } }, { removing = null }) {
+            Text("A pessoa perde o acesso à mesa. Para voltar, precisa pedir para entrar de novo.")
+        }
+    }
 }

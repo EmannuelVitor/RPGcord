@@ -51,6 +51,8 @@ data class Asset(
     val underFog: Boolean,
 )
 
+data class Member(val id: String, val name: String, val gm: Boolean, val you: Boolean)
+
 data class Board(
     val campaign: String,
     val name: String,
@@ -60,6 +62,7 @@ data class Board(
     val tokens: List<Token>,
     val assets: List<Asset>,
     val notes: Notes = Notes(),
+    val members: List<Member> = emptyList(),
 ) {
     /** Como na tela do PC; quem decide de verdade é o núcleo. */
     fun movable(token: Token) = gm || (token.mine && !token.locked)
@@ -144,5 +147,8 @@ fun parseBoard(state: Any): Board? {
         assets = assets.keys().asSequence().map { assets.getJSONObject(it) }
             .sortedBy { it.getInt("layer") }.map(::asset).toList(),
         notes = parseNotes(snapshot, view),
+        members = view.getJSONObject("members").values { id, json ->
+            Member(id, json.getString("name"), gm = id == view.getString("gm"), you = id == you)
+        },
     )
 }

@@ -10,7 +10,13 @@ sealed interface Net {
     /** `null`: quem acabou de entrar ainda não sabe qual é a mesa. */
     val campaign: String?
 
-    data class Master(override val campaign: String, val code: String, val localOnly: Boolean, val waiting: List<Waiting>) : Net
+    data class Master(
+        override val campaign: String,
+        val code: String,
+        val localOnly: Boolean,
+        val waiting: List<Waiting>,
+        val connected: List<String> = emptyList(),
+    ) : Net
 
     data class Player(override val campaign: String?, val status: String, val number: String) : Net {
         /** A mesa em que estou agora. */
@@ -24,6 +30,7 @@ fun parseNet(json: JSONObject?): Net? {
         return Net.Player(json.text("campaign"), json.getJSONObject("status").getString("state"), json.getString("number"))
     }
     val waiting = json.getJSONArray("waiting")
+    val connected = json.getJSONArray("connected")
     return Net.Master(
         json.getString("campaign"),
         json.getString("code"),
@@ -32,6 +39,7 @@ fun parseNet(json: JSONObject?): Net? {
             val who = waiting.getJSONObject(it)
             Waiting(who.getString("id"), who.getString("name"), who.getString("number"))
         },
+        List(connected.length()) { connected.getString(it) },
     )
 }
 

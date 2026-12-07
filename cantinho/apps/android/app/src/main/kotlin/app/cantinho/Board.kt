@@ -21,6 +21,8 @@ data class Scene(
     val sharedVision: Boolean,
     val visionRadius: Float,
     val revealed: List<Area>,
+    /** Jogadores fora desta cena. */
+    val excluded: Set<String> = emptySet(),
     /** Só as acesas. */
     val lights: List<Light>,
 )
@@ -100,6 +102,7 @@ private fun scene(json: JSONObject) = Scene(
     sharedVision = json.getString("vision") == "shared",
     visionRadius = json.float("vision_radius"),
     revealed = json.getJSONArray("revealed").map { Area(it.float("x"), it.float("y"), it.float("radius")) },
+    excluded = json.optJSONArray("excluded")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty().toSet(),
     lights = json.getJSONArray("lights")
         .map { it }
         .filter { it.getBoolean("enabled") }

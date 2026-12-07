@@ -142,7 +142,7 @@ fun MapScreen(
             name == "dados" && board != null -> DiceScreen(board.dice, board.gm, execute)
             name == "iniciativa" && board != null -> InitiativeScreen(board.campaign, board.initiative, board.gm, drafts, change, execute)
             // escolhida a imagem, volta ao mapa para vê-la
-            name == "cena" && scene != null -> SceneScreen(scene, change, painting, ::pick) { from ->
+            name == "cena" && scene != null -> SceneScreen(board!!, scene, change, painting, ::pick) { from ->
                 panel = null
                 onImage(from)
             }

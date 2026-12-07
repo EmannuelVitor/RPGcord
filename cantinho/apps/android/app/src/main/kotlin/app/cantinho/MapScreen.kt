@@ -350,7 +350,7 @@ private fun Stage(
                 shown.tokens.filter { !it.hero }.forEach { pin(it, map, images, text) }
                 if (scene.fog) fog(board, scene.copy(revealed = drawing ?: pending ?: scene.revealed), map)
                 board.assets.filter { !it.underFog }.forEach { asset(it, map, images, text) }
-                glows(scene.lights, map)
+                glows(scene.lights.lit(), map)
                 shown.tokens.filter { it.hero }.forEach { pin(it, map, images, text) }
             }
         }
@@ -462,7 +462,7 @@ private fun DrawScope.fog(board: Board, scene: Scene, map: Rect) {
     board.eyes.forEach {
         hole(map.at(it.x, it.y), map.radius(it.vision ?: scene.visionRadius), 0.58f to 0f, 0.82f to 0x77 / 255f, 1f to 1f)
     }
-    scene.lights.forEach {
+    scene.lights.lit().forEach {
         val dark = 1 - it.intensity
         hole(map.at(it.x, it.y), map.radius(it.dim), 0f to dark, it.bright / it.dim to dark, 1f to 1f)
     }

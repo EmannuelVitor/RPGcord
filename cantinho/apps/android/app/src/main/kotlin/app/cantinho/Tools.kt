@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,6 +26,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 // O pincel da névoa e as mudanças na cena, como apps/desktop/src (map/useBrush.ts, core/api.ts).
+
+/** O cenário gravado agora em `view`, com a mudança. */
+fun editAsset(view: JSONObject, id: String, change: JSONObject.() -> Unit): JSONObject {
+    val asset = view.getJSONObject("assets").optJSONObject(id) ?: throw CoreException("not_found")
+    return JSONObject().put("type", "save_asset").put("asset", asset.put("id", id).apply(change))
+}
 
 /** `radius` em % da largura do mapa. */
 data class FogTool(val reveal: Boolean, val radius: Int)
@@ -91,6 +98,17 @@ fun ToolButtons(reveal: Boolean?, onPick: (reveal: Boolean?) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(null to "Mover", true to "Revelar", false to "Encobrir").forEach { (value, label) ->
             FilterChip(value == reveal, { onPick(value) }, { Text(label) })
+        }
+    }
+}
+
+/** A barra sobre o mapa enquanto se espera o toque da luz nova. */
+@Composable
+fun PlaceBar(onCancel: () -> Unit, modifier: Modifier) {
+    Surface(modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Toque no mapa para colocar a luz", Modifier.weight(1f, fill = false))
+            TextButton(onCancel) { Text("Cancelar") }
         }
     }
 }

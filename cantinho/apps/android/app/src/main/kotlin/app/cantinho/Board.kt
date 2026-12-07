@@ -9,8 +9,6 @@ data class ImageRef(val hash: String, val width: Int, val height: Int)
 
 data class Area(val x: Float, val y: Float, val radius: Float)
 
-data class Light(val x: Float, val y: Float, val bright: Float, val dim: Float, val intensity: Float, val color: String)
-
 data class Scene(
     val name: String,
     val image: ImageRef?,
@@ -23,8 +21,8 @@ data class Scene(
     val revealed: List<Area>,
     /** Jogadores fora desta cena. */
     val excluded: Set<String> = emptySet(),
-    /** Só as acesas. */
     val lights: List<Light>,
+    val bounds: Bounds = Bounds(false, 0f, 0f, 100f, 100f),
 )
 
 data class Token(
@@ -48,6 +46,8 @@ data class Token(
 )
 
 data class Asset(
+    val id: String,
+    val locked: Boolean,
     val x: Float,
     val y: Float,
     val width: Float,
@@ -103,10 +103,8 @@ private fun scene(json: JSONObject) = Scene(
     visionRadius = json.float("vision_radius"),
     revealed = json.getJSONArray("revealed").map { Area(it.float("x"), it.float("y"), it.float("radius")) },
     excluded = json.optJSONArray("excluded")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty().toSet(),
-    lights = json.getJSONArray("lights")
-        .map { it }
-        .filter { it.getBoolean("enabled") }
-        .map { Light(it.float("x"), it.float("y"), it.float("bright"), it.float("dim"), it.float("intensity"), it.getString("color")) },
+    lights = json.getJSONArray("lights").map(::parseLight),
+    bounds = parseBounds(json.getJSONObject("bounds")),
 )
 
 private fun token(id: String, json: JSONObject, view: JSONObject): Token {
@@ -138,7 +136,9 @@ private fun token(id: String, json: JSONObject, view: JSONObject): Token {
     )
 }
 
-private fun asset(json: JSONObject) = Asset(
+private fun asset(id: String, json: JSONObject) = Asset(
+    id = id,
+    locked = json.getBoolean("locked"),
     x = json.float("x"),
     y = json.float("y"),
     width = json.float("width"),
@@ -164,8 +164,8 @@ fun parseBoard(state: Any): Board? {
         // fora da cena vem o texto "away"
         scene = view.optJSONObject("scene")?.let { scene(it.getJSONObject("here")) },
         tokens = tokens,
-        assets = assets.keys().asSequence().map { assets.getJSONObject(it) }
-            .sortedBy { it.getInt("layer") }.map(::asset).toList(),
+        assets = assets.keys().asSequence().sortedBy { assets.getJSONObject(it).getInt("layer") }
+            .map { asset(it, assets.getJSONObject(it)) }.toList(),
         notes = parseNotes(snapshot, view),
         dice = parseDice(snapshot, view),
         sheets = parseSheets(snapshot, view),

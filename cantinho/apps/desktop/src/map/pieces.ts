@@ -1,5 +1,9 @@
 // O que a tela precisa saber de um pino para desenhá-lo. Quem decide o que pode é o Rust.
+import { newId } from "../core/api";
 import type { Scene, Token, View } from "../core/types";
+
+/** Um pino novo, no centro do mapa. */
+export const newToken = (kind: Token["kind"], color = ""): Token => ({ id: newId(), x: 50, y: 50, color, hidden: false, locked_by: null, vision: null, kind });
 
 export const sceneOf = (view: View): Scene | undefined => (view.scene === "away" ? undefined : view.scene.here);
 

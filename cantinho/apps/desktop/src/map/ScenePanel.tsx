@@ -36,7 +36,7 @@ export function ScenePanel({ view, scene, run, tool, onTool, onEditLight }: Prop
   return (
     <div className="flex flex-col gap-5">
       <section className="flex flex-col gap-2">
-        <Commit label="Nome da cena" value={scene.name} maxLength={80} onCommit={(name) => void save({ name })} />
+        <Commit label="Nome da cena" value={scene.name} maxLength={80} onCommit={(name) => save({ name })} />
         <Field
           label="Imagem do mapa"
           type="file"
@@ -51,7 +51,7 @@ export function ScenePanel({ view, scene, run, tool, onTool, onEditLight }: Prop
         {scene.image && <Button onClick={() => void save({ image: null })}>Tirar a imagem</Button>}
         <Select label="Ajuste" value={scene.fit} options={{ contain: "Inteiro", cover: "Preencher", stretch: "Esticar" }} onChange={(fit) => void save({ fit })} />
         <Check label="Grade" checked={scene.grid} onChange={(grid) => void save({ grid })} />
-        {scene.grid && <Commit label="Tamanho da grade" type="number" min={8} max={256} value={scene.grid_size} onCommit={(v) => void save({ grid_size: Math.round(+v) || 48 })} />}
+        {scene.grid && <Commit label="Tamanho da grade" type="number" min={8} max={256} value={scene.grid_size} onCommit={(v) => save({ grid_size: Math.round(+v) || 48 })} />}
       </section>
 
       <section className="flex flex-col gap-2">
@@ -67,7 +67,7 @@ export function ScenePanel({ view, scene, run, tool, onTool, onEditLight }: Prop
             {"radius" in tool && <Field label={`Pincel (${radius}%)`} type="range" min={2} max={30} value={radius} onChange={(e) => onTool({ ...tool, radius: +e.target.value })} />}
             <Button onClick={() => setCovering(true)}>Cobrir tudo</Button>
             <Select label="Visão dos heróis" value={scene.vision} options={{ shared: "Compartilhada", individual: "Cada um a sua" }} onChange={(vision) => void save({ vision })} />
-            <Commit label={`Alcance geral (${scene.vision_radius}%)`} type="range" min={3} max={45} value={scene.vision_radius} onCommit={(v) => void save({ vision_radius: +v })} />
+            <Commit label={`Alcance geral (${scene.vision_radius}%)`} type="range" min={3} max={45} value={scene.vision_radius} onCommit={(v) => save({ vision_radius: +v })} />
             {heroes.map((token) => (
               <div key={token.id} className="flex items-end gap-2">
                 <div className="flex-1">
@@ -77,7 +77,7 @@ export function ScenePanel({ view, scene, run, tool, onTool, onEditLight }: Prop
                     min={3}
                     max={45}
                     value={token.vision ?? scene.vision_radius}
-                    onCommit={(v) => void run(() => core.execute(view.campaign, { type: "save_token", token: { ...token, vision: +v } }))}
+                    onCommit={(v) => run(() => core.execute(view.campaign, { type: "save_token", token: { ...token, vision: +v } }))}
                   />
                 </div>
                 {token.vision !== null && <Button onClick={() => void run(() => core.execute(view.campaign, { type: "save_token", token: { ...token, vision: null } }))}>Geral</Button>}
@@ -118,7 +118,7 @@ export function ScenePanel({ view, scene, run, tool, onTool, onEditLight }: Prop
                 min={0}
                 max={100}
                 value={bounds[side]}
-                onCommit={(v) => void save((now) => ({ bounds: { ...now.bounds, [side]: +v } }))}
+                onCommit={(v) => save((now) => ({ bounds: { ...now.bounds, [side]: +v } }))}
               />
             ))}
           </div>

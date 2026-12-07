@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{env::Entropy, error::ErrorCode};
 
-const DICE: [u16; 7] = [4, 6, 8, 10, 12, 20, 100];
+pub const DICE: [u16; 7] = [4, 6, 8, 10, 12, 20, 100];
 const MAX_QUANTITY: u8 = 20;
 const MAX_MODIFIER: i32 = 999;
 

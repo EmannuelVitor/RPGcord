@@ -63,6 +63,21 @@ impl Initiative {
         }
     }
 
+    /// A ordem nova do mestre. Se quem estava com o turno saiu, a vez passa a quem vinha depois.
+    pub fn replaced_by(&self, requested: &Initiative) -> Initiative {
+        let mut next = requested.normalized();
+        if next.active.is_none() && requested.active == self.active {
+            let gone = self.entries.iter().position(|e| Some(e.id) == self.active);
+            if let Some(at) = gone {
+                let after = self.entries[at..].iter().chain(&self.entries[..at]);
+                next.active = after
+                    .map(|e| e.id)
+                    .find(|id| next.entries.iter().any(|e| e.id == *id));
+            }
+        }
+        next
+    }
+
     pub fn advanced(&self, forward: bool) -> Initiative {
         let Some(last) = self.entries.len().checked_sub(1) else {
             return self.clone();

@@ -1,7 +1,14 @@
-import { ArrowLeft, BookOpen, Dices, Map as MapIcon, NotebookPen, ScrollText, Swords, Users, X } from "lucide-react";
+import { ArrowLeft, BookOpen, Dices, Library, Map as MapIcon, NotebookPen, ScrollText, Swords, UserRound, Users, X } from "lucide-react";
 import { type PointerEvent, type ReactNode, useEffect, useState } from "react";
 import type { Run } from "../core/api";
+import { DicePanel } from "../game/DicePanel";
+import { InitiativePanel } from "../game/InitiativePanel";
+import { SheetPanel } from "../game/SheetPanel";
 import type { AppState, CampaignItem, Light } from "../core/types";
+import { JournalPanel } from "../prep/JournalPanel";
+import { NotesPanel } from "../prep/NotesPanel";
+import { NpcPanel } from "../prep/NpcPanel";
+import { PreparePanel } from "../prep/PreparePanel";
 import { Board } from "../map/Board";
 import { isGm, sceneOf } from "../map/pieces";
 import { ScenePanel } from "../map/ScenePanel";
@@ -11,15 +18,20 @@ import { TablePanel } from "./TablePanel";
 
 type Props = { state: AppState; item: CampaignItem; run: Run; onBack: () => void };
 
-const LATER = [
-  [ScrollText, "Ficha"],
-  [Dices, "Dados"],
-  [Swords, "Iniciativa"],
-  [BookOpen, "Diário"],
-  [NotebookPen, "Notas"],
+const ALL = [
+  ["ficha", ScrollText],
+  ["dados", Dices],
+  ["iniciativa", Swords],
+  ["diario", BookOpen],
+  ["notas", NotebookPen],
 ] as const;
 
-const TITLE = { mesa: "Mesa", cena: "Cena" };
+const GM_ONLY = [
+  ["npcs", UserRound],
+  ["preparar", Library],
+] as const;
+
+const TITLE = { mesa: "Mesa", cena: "Cena", ficha: "Ficha", dados: "Dados", iniciativa: "Iniciativa", diario: "Diário", notas: "Notas", npcs: "NPCs", preparar: "Preparar" };
 
 const WIDTH = { start: 340, min: 280, max: 560 };
 
@@ -29,6 +41,8 @@ export function Table({ state, item, run, onBack }: Props) {
   const [editing, setEditing] = useState<Light>();
   const [width, setWidth] = useState(WIDTH.start);
   const view = state.snapshot?.view;
+  const secrets = state.snapshot?.secrets;
+  const pending = state.snapshot?.pending ?? [];
   const scene = view && isGm(view) ? sceneOf(view) : undefined;
   const net = netOf(state.net, item);
   const requests = net?.role === "master" ? net.waiting.length : 0;
@@ -58,12 +72,12 @@ export function Table({ state, item, run, onBack }: Props) {
 
   return (
     <div className="flex h-screen">
-      <nav className="flex w-20 shrink-0 flex-col items-center gap-1 border-r border-line bg-surface py-3">
+      <nav className="flex w-20 shrink-0 flex-col items-center gap-1 border-r border-line bg-surface py-3 overflow-y-auto">
         <Tab icon={<ArrowLeft size={20} />} label="Início" onClick={onBack} />
         <Tab icon={<Users size={20} />} label="Mesa" active={panel === "mesa"} badge={requests} onClick={() => toggle("mesa")} />
         {scene && <Tab icon={<MapIcon size={20} />} label="Cena" active={panel === "cena"} onClick={() => toggle("cena")} />}
-        {LATER.map(([Icon, label]) => (
-          <Tab key={label} icon={<Icon size={20} />} label={label} disabled />
+        {[...ALL, ...(secrets ? GM_ONLY : [])].map(([key, Icon]) => (
+          <Tab key={key} icon={<Icon size={20} />} label={TITLE[key]} active={panel === key} disabled={!view} onClick={() => toggle(key)} />
         ))}
       </nav>
       <main className="flex min-w-0 flex-1 flex-col">
@@ -97,6 +111,20 @@ export function Table({ state, item, run, onBack }: Props) {
           <div className="flex-1 overflow-y-auto p-4">
             {panel === "cena" && view && scene ? (
               <ScenePanel view={view} scene={scene} run={run} tool={tool} onTool={setTool} onEditLight={setEditing} />
+            ) : panel === "ficha" && view ? (
+              <SheetPanel view={view} pending={pending} run={run} />
+            ) : panel === "dados" && view ? (
+              <DicePanel view={view} pending={pending} run={run} />
+            ) : panel === "iniciativa" && view ? (
+              <InitiativePanel view={view} run={run} />
+            ) : panel === "diario" && view ? (
+              <JournalPanel view={view} run={run} />
+            ) : panel === "notas" && view ? (
+              <NotesPanel view={view} snapshot={state.snapshot!} run={run} />
+            ) : panel === "npcs" && view && secrets ? (
+              <NpcPanel view={view} npcs={secrets.npcs} run={run} />
+            ) : panel === "preparar" && view && secrets ? (
+              <PreparePanel view={view} creatures={secrets.creatures} run={run} />
             ) : (
               <TablePanel state={state} item={item} run={run} />
             )}
@@ -114,7 +142,7 @@ function Tab({ icon, label, active, badge, disabled, onClick }: TabProps) {
     <button
       type="button"
       disabled={disabled}
-      title={disabled ? "Chega numa próxima entrega" : undefined}
+      title={disabled ? "A mesa ainda não chegou" : undefined}
       onClick={onClick}
       className={`relative flex w-16 cursor-pointer flex-col items-center gap-1 rounded-control py-2 text-meta hover:bg-surface-hover disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent ${active ? "bg-selected text-accent" : "text-ink-dim"}`}
     >

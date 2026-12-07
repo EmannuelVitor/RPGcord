@@ -50,7 +50,19 @@ cargo test
 
 ## Ainda não validado
 
-Android (nada foi compilado nem executado nele) e as telas no Android; as do PC estão em `apps/desktop` e a rede local no PC está em `crates/cantinho-lan`.
+O app Android (`apps/android`, ponte em `crates/cantinho-android`) só rodou no emulador: a rede entre
+aparelhos de verdade, num Wi-Fi, ainda não foi testada.
+
+### Android em segundo plano
+
+Não há serviço em segundo plano. Fora da tela, o Android pode pausar ou encerrar o app, e a conexão cai:
+
+- **Jogador:** o mestre o dá como fora depois de uns 45 s sem sinal. Ao voltar, o app reconecta sozinho
+  (no emulador, em cerca de 15 s; até perceber a queda a tela ainda pode dizer "Na mesa").
+- **Mestre:** os jogadores ficam sem conexão e tentando de novo enquanto o app está fora da tela. Se o
+  sistema encerrar o app, a mesa precisa ser aberta de novo.
+
+Para testar com o outro lado no PC: `cargo run -p cantinho-android --example mesa` (instruções no arquivo).
 ### Imagens
 
 A interface reduz a imagem (WebP, até 4096 px e 3 MB) e a entrega a `add_image`, que devolve a

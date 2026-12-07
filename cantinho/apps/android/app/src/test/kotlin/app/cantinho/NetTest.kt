@@ -15,10 +15,10 @@ class NetTest {
     @Test
     fun readsTheMasterSide() {
         val net = home(
-            """{"role":"master","campaign":"c1","code":"AB-CD","local_only":true,"connected":[],
+            """{"role":"master","campaign":"c1","code":"AB-CD","local_only":true,"connected":["p2"],
             "waiting":[{"id":"p1","name":"Bia","number":"12 34"}]}""",
         ).net
-        assertEquals(Net.Master("c1", "AB-CD", true, listOf(Waiting("p1", "Bia", "12 34"))), net)
+        assertEquals(Net.Master("c1", "AB-CD", true, listOf(Waiting("p1", "Bia", "12 34")), listOf("p2")), net)
     }
 
     @Test

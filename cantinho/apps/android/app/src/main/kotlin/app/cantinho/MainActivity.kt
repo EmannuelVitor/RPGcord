@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
                 val error by model.error.collectAsState()
                 val opened by model.opened.collectAsState()
                 val joining by model.joining.collectAsState()
+                val replacing by model.replacing.collectAsState()
                 // a ação que espera a pessoa aceitar fechar a conexão aberta
                 var switching by remember { mutableStateOf<(() -> Unit)?>(null) }
                 val guard: Guard = { action -> if (home?.net != null) switching = action else action() }
@@ -57,7 +58,8 @@ class MainActivity : ComponentActivity() {
                             onBack = { model.select(null) },
                             onMove = { id, to, done -> model.moveToken(map.campaign, id, to, done) },
                             editNote = { change, done -> model.editNote(map.campaign, change, done) },
-                            table = { TableScreen(current, item, error == "busy", model::ask, guard) },
+                            onImage = { from -> model.setMapImage(map.campaign, from) },
+                            table = { TableScreen(current, item, map.board?.members.orEmpty(), error == "busy", model::ask, guard, model::export) },
                         )
                         else -> Campaigns(
                             current,
@@ -70,7 +72,15 @@ class MainActivity : ComponentActivity() {
                             onCreate = model::createCampaign,
                             onJoin = { code -> guard { model.join(code) } },
                             onLeave = model::leave,
+                            onDelete = { id -> model.ask { Core.delete(id) } },
+                            onRestore = model::restore,
+                            export = model::export,
                         )
+                    }
+                }
+                if (replacing != null) {
+                    Confirm("Substituir a campanha?", "Substituir", model::confirmRestore, model::cancelRestore) {
+                        Text("Essa campanha já existe neste aparelho. O que há nela será trocado pelo conteúdo da cópia.")
                     }
                 }
                 switching?.let { action ->

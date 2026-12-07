@@ -8,6 +8,7 @@ import org.junit.Test
 class BoardTest {
     private fun state(scene: String, you: String = "eu") = JSONObject(
         """{"snapshot":{"view":{"campaign":"c1","name":"Mesa","gm":"mestre","you":"$you","scene":$scene,
+        "members":{"eu":{"name":"Ana"},"mestre":{"name":"Lia"}},
         "characters":{"p1":{"owner":"mestre","controllers":["eu"],"name":"Bia"}},
         "tokens":{
           "a":{"x":10,"y":20,"color":"#112233","hidden":false,"locked_by":null,"vision":null,"kind":{"hero":{"character":"p1"}}},
@@ -52,6 +53,14 @@ class BoardTest {
         assertEquals(listOf("Bia"), eyes("eu"))
         assertEquals(emptyList<String>(), eyes("outro"))
         assertEquals(listOf("Bia"), eyes("outro", "shared"))
+    }
+
+    @Test
+    fun readsWhoIsAtTheTable() {
+        assertEquals(
+            listOf(Member("eu", "Ana", gm = false, you = true), Member("mestre", "Lia", gm = true, you = false)),
+            parseBoard(state(here))!!.members,
+        )
     }
 
     @Test

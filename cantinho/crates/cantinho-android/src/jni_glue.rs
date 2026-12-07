@@ -1,14 +1,15 @@
 //! Os nomes `Java_app_cantinho_Core_*`: só lêem os argumentos e chamam as funções de `lib.rs`.
 
 use jni::{
-    objects::{GlobalRef, JClass, JObject, JString},
-    sys::{jbyteArray, jstring},
+    objects::{GlobalRef, JByteArray, JClass, JObject, JString},
+    sys::{jboolean, jbyteArray, jint, jstring},
     JNIEnv, JavaVM,
 };
 
 use crate::{
-    accept, catalog, close, create_campaign, disconnect, execute, forget_port, image, join, leave,
-    open, open_network, reconnect, reject, save_note, set_name, state,
+    accept, add_image, backup, catalog, close, create_campaign, delete, disconnect, execute,
+    forget_port, image, join, leave, open, open_network, reconnect, reject, restore, save_note,
+    set_name, state, template_file,
 };
 
 fn read(env: &mut JNIEnv, text: &JString) -> String {
@@ -117,6 +118,34 @@ pub extern "system" fn Java_app_cantinho_Core_disconnect(env: JNIEnv, _: JClass)
     write(&env, disconnect())
 }
 
+/// Vazio se não der para ler: o núcleo recusa como qualquer arquivo errado.
+fn bytes(env: &JNIEnv, data: &JByteArray) -> Vec<u8> {
+    env.convert_byte_array(data).unwrap_or_default()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_app_cantinho_Core_restore(
+    env: JNIEnv,
+    _: JClass,
+    copy: JByteArray,
+    replace: jboolean,
+) -> jstring {
+    let copy = bytes(&env, &copy);
+    write(&env, restore(&copy, replace != 0))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_app_cantinho_Core_addImage(
+    env: JNIEnv,
+    _: JClass,
+    webp: JByteArray,
+    width: jint,
+    height: jint,
+) -> jstring {
+    let webp = bytes(&env, &webp);
+    write(&env, add_image(&webp, width, height))
+}
+
 /// As chamadas que recebem um texto só.
 macro_rules! one_text {
     ($($java:ident => $act:path),* $(,)?) => {$(
@@ -137,4 +166,7 @@ one_text! {
     Java_app_cantinho_Core_accept => accept,
     Java_app_cantinho_Core_reject => reject,
     Java_app_cantinho_Core_leave => leave,
+    Java_app_cantinho_Core_delete => delete,
+    Java_app_cantinho_Core_backup => backup,
+    Java_app_cantinho_Core_templateFile => template_file,
 }

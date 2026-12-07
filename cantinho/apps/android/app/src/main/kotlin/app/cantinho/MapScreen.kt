@@ -1,5 +1,6 @@
 package app.cantinho
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -79,9 +80,10 @@ fun MapScreen(
     onBack: () -> Unit,
     onMove: MovePin,
     editNote: EditNote,
+    onImage: (Uri?) -> Unit,
     table: @Composable () -> Unit,
 ) {
-    // "mesa", "notas" ou o mapa
+    // "mesa", "cena", "notas" ou o mapa
     var panel by rememberSaveable { mutableStateOf<String?>(null) }
     // aqui para o zoom não se perder ao ir às notas e voltar
     var camera by remember(board?.campaign) { mutableStateOf(Camera()) }
@@ -93,6 +95,7 @@ fun MapScreen(
             Text(heading, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (panel == null) {
                 TextButton({ panel = "mesa" }) { Text(if (requests > 0) "Mesa ($requests)" else "Mesa") }
+                if (board?.gm == true) TextButton({ panel = "cena" }) { Text("Cena") }
                 if (board != null) TextButton({ panel = "notas" }) { Text("Notas") }
             }
         }
@@ -108,6 +111,11 @@ fun MapScreen(
                 "Você está fora da cena atual. O mestre escondeu este mapa da sua personagem.",
                 Modifier.padding(16.dp),
             )
+            // escolhida a imagem, volta ao mapa para vê-la
+            panel == "cena" -> SceneScreen(scene) { from ->
+                panel = null
+                onImage(from)
+            }
             else -> Stage(board, scene, reading, camera, { camera = it }, onMove)
         }
     }

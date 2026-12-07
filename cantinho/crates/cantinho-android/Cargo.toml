@@ -16,4 +16,6 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+# só para o exemplo que gera dados de teste
+image-webp = "0.2"
 tempfile = "3"

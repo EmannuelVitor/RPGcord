@@ -36,6 +36,8 @@ object Core {
     @JvmStatic external fun backup(campaign: String): String
     @JvmStatic external fun templateFile(campaign: String): String
     @JvmStatic external fun restore(copy: ByteArray, replace: Boolean): String
+    /** `webp` já reduzido; em `ok`, a referência para pôr num comando. */
+    @JvmStatic external fun addImage(webp: ByteArray, width: Int, height: Int): String
     /** Vazio enquanto a imagem não chegou a este aparelho. */
     @JvmStatic external fun image(hash: String): ByteArray
 }

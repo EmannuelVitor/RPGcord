@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
                             onBack = { model.select(null) },
                             onMove = { id, to, done -> model.moveToken(map.campaign, id, to, done) },
                             editNote = { change, done -> model.editNote(map.campaign, change, done) },
+                            onImage = { from -> model.setMapImage(map.campaign, from) },
                             table = { TableScreen(current, item, error == "busy", model::ask, guard, model::export) },
                         )
                         else -> Campaigns(

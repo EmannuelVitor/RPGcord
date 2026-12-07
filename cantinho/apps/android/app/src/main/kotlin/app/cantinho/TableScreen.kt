@@ -25,7 +25,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -164,7 +163,7 @@ private fun Playing(home: Home, item: Campaign, ask: Ask, guard: Guard) {
 /** `net`: a mesa aberta por mim, para dizer quem está conectado. */
 @Composable
 private fun Members(net: Net.Master?, item: Campaign, members: List<Member>, ask: Ask) {
-    var removing by remember { mutableStateOf<Member?>(null) }
+    var removing by rememberSaveable { mutableStateOf<String?>(null) }
     Text("Participantes", style = MaterialTheme.typography.titleMedium)
     members.forEach { member ->
         val about = listOfNotNull(
@@ -177,10 +176,10 @@ private fun Members(net: Net.Master?, item: Campaign, members: List<Member>, ask
                 Text(member.name)
                 if (about.isNotEmpty()) Text(about.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
             }
-            if (item.gm && !member.gm) TextButton({ removing = member }) { Text("Remover") }
+            if (item.gm && !member.gm) TextButton({ removing = member.id }) { Text("Remover") }
         }
     }
-    removing?.let { member ->
+    members.find { it.id == removing }?.let { member ->
         val command = JSONObject().put("type", "remove_member").put("player", member.id).toString()
         Confirm("Remover ${member.name}?", "Remover", { ask { Core.execute(item.id, command) } }, { removing = null }) {
             Text("A pessoa perde o acesso à mesa. Para voltar, precisa pedir para entrar de novo.")

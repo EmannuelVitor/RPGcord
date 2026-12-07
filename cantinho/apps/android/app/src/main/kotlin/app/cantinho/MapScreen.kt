@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,6 +63,11 @@ import kotlin.math.roundToInt
 
 private fun color(hex: String) = Color(android.graphics.Color.parseColor(hex))
 
+private val CameraSaver = listSaver<Camera, Float>(
+    save = { listOf(it.zoom, it.offset.x, it.offset.y) },
+    restore = { Camera(it[0], Offset(it[1], it[2])) },
+)
+
 /** O pino solto em `to` (% do mapa); `done` quando a gravação acaba, com ou sem sucesso. */
 typealias MovePin = (id: String, to: Offset, done: () -> Unit) -> Unit
 
@@ -81,7 +87,7 @@ fun MapScreen(
     // "mesa", "cena", "notas" ou o mapa
     var panel by rememberSaveable { mutableStateOf<String?>(null) }
     // aqui para o zoom não se perder ao ir às notas e voltar
-    var camera by remember(board?.campaign) { mutableStateOf(Camera()) }
+    var camera by rememberSaveable(board?.campaign, stateSaver = CameraSaver) { mutableStateOf(Camera()) }
     BackHandler(panel != null) { panel = null }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

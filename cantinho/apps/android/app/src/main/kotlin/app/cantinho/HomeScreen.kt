@@ -23,7 +23,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,7 +51,7 @@ fun ColumnScope.Campaigns(
 ) {
     var creating by rememberSaveable { mutableStateOf(false) }
     var joining by rememberSaveable { mutableStateOf(false) }
-    var removing by remember { mutableStateOf<Campaign?>(null) }
+    var removing by rememberSaveable { mutableStateOf<String?>(null) }
     val saveCopy = rememberExport("cantinho-copia.json", Core::backup, export)
     // qualquer tipo: há provedores que não marcam o .json, e quem confere é o núcleo
     val pickCopy = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from -> from?.let(onRestore) }
@@ -68,7 +67,7 @@ fun ColumnScope.Campaigns(
                         Text(listOfNotNull(role, networkNote(home.net, item.id)).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                     }
                     if (item.gm && !item.damaged) TextButton({ saveCopy(item.id) }) { Text("Cópia") }
-                    TextButton({ removing = item }) { Text(if (item.gm || item.damaged) "Apagar" else "Sair") }
+                    TextButton({ removing = item.id }) { Text(if (item.gm || item.damaged) "Apagar" else "Sair") }
                 }
             }
         }
@@ -93,7 +92,7 @@ fun ColumnScope.Campaigns(
             CodeField(code, "Código que o mestre passou") { code = it }
         }
     }
-    removing?.let { item ->
+    home.campaigns.find { it.id == removing }?.let { item ->
         val owner = item.gm || item.damaged
         Confirm(
             "${if (owner) "Apagar" else "Sair de"} “${title(item, home.net)}”?",

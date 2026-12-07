@@ -15,9 +15,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
@@ -33,9 +30,7 @@ class MainActivity : ComponentActivity() {
                 val opened by model.opened.collectAsState()
                 val joining by model.joining.collectAsState()
                 val replacing by model.replacing.collectAsState()
-                // a ação que espera a pessoa aceitar fechar a conexão aberta
-                var switching by remember { mutableStateOf<(() -> Unit)?>(null) }
-                val guard: Guard = { action -> if (home?.net != null) switching = action else action() }
+                val guard: Guard = { action -> if (home?.net != null) model.switching = action else action() }
                 val map = opened
                 BackHandler(map != null) { model.select(null) }
                 // o mapa usa a tela toda
@@ -83,8 +78,8 @@ class MainActivity : ComponentActivity() {
                         Text("Essa campanha já existe neste aparelho. O que há nela será trocado pelo conteúdo da cópia.")
                     }
                 }
-                switching?.let { action ->
-                    Confirm("Trocar de mesa?", "Trocar", action, { switching = null }) {
+                model.switching?.let { action ->
+                    Confirm("Trocar de mesa?", "Trocar", action, { model.switching = null }) {
                         Text("A conexão com a mesa aberta agora será fechada.")
                     }
                 }

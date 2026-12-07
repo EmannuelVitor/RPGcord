@@ -4,6 +4,9 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +36,9 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
     /** A cópia escolhida que espera confirmação para substituir uma campanha. */
     private val _replacing = MutableStateFlow<ByteArray?>(null)
     val replacing: StateFlow<ByteArray?> = _replacing
+
+    /** A ação que espera a pessoa aceitar fechar a conexão aberta; aqui para a pergunta sobreviver ao giro. */
+    var switching by mutableStateOf<(() -> Unit)?>(null)
 
     private val files = app.contentResolver
 

@@ -22,9 +22,9 @@ Handle: `open(dir: String): Long` guarda `Mutex<App>` num `static` (um app por p
 - `setName`, `createCampaign(name, desc): String(Id)`, `execute(campaign, commandJson)`, `saveNote(campaign, noteJson)`, `delete`, `leave`
 - Rede: `openNetwork(campaign)`, `forgetPort`, `join(code)`, `reconnect`, `disconnect`, `accept(playerId)`, `reject(playerId)`
 - Imagens: `addImage(bytes, w, h): String(ImageRef)`, `image(hash): ByteArray`
-- Cópias: `backup(campaign): ByteArray`, `templateFile(campaign): ByteArray`, `restore(bytes, replace): String`
+- Cópias: `backup(campaign): String`, `templateFile(campaign): String` (em `ok`, o texto JSON do arquivo, como os outros comandos; o Kotlin grava em UTF-8), `restore(bytes, replace): String`
 
-Cruzam a fronteira: `Id`/`PlayerId` como string (mesmo formato JSON do Tauri), comandos/notas como JSON opaco (Kotlin só repassa o que a UI monta, validação fica no Rust), bytes como `ByteArray`. Diálogos de arquivo ficam no Kotlin (Storage Access Framework: `CreateDocument`/`OpenDocument` leem/gravam os bytes; o Rust não sabe de caminhos externos). A confirmação de `restore` (`Error::Exists`) é guardada no ViewModel, não no Rust.
+Cruzam a fronteira: `Id`/`PlayerId` como string (mesmo formato JSON do Tauri), comandos/notas como JSON opaco (Kotlin só repassa o que a UI monta, validação fica no Rust), bytes (imagens e a cópia a restaurar) como `ByteArray`. Diálogos de arquivo ficam no Kotlin (Storage Access Framework: `CreateDocument`/`OpenDocument` gravam/leem o arquivo; o Rust não sabe de caminhos externos). A confirmação de `restore` (`Error::Exists`) é guardada no ViewModel, não no Rust.
 
 ## 3. Imagens e eventos
 

@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
                                 editNote = { change, done -> model.editNote(map.campaign, change, done) },
                                 change = { command, done -> model.change(map.campaign, command, done) },
                                 execute = { command, done -> model.execute(map.campaign, command, done) },
-                                onImage = { from -> model.setMapImage(map.campaign, from) },
+                                setImage = { from, command -> model.setImage(map.campaign, from, command) },
                                 onNewPin = { name, color, from -> model.createPin(map.campaign, name, color, from) },
                                 onPlaceMine = { done -> model.placeMyPin(map.campaign, done) },
                                 table = { TableScreen(current, item, map.board?.members.orEmpty(), error == "busy", model::ask, guard, model::export) },

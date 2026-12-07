@@ -1,6 +1,9 @@
 import { type FormEvent, type ReactNode, useEffect, useRef } from "react";
 import { Button } from "./Button";
 
+/** Dois envios mais próximos que isto são um clique duplo. */
+const DOUBLE_CLICK_MS = 500;
+
 type Props = {
   title: string;
   confirm: string;
@@ -16,8 +19,12 @@ export function Dialog({ title, confirm, tone = "primary", onConfirm, onCancel, 
   useEffect(() => {
     if (!ref.current?.open) ref.current?.showModal();
   }, []);
+  const lastSubmit = useRef(0);
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    // o segundo clique de um clique duplo não repete a ação
+    if (event.timeStamp - lastSubmit.current < DOUBLE_CLICK_MS) return;
+    lastSubmit.current = event.timeStamp;
     onConfirm();
   };
   return (

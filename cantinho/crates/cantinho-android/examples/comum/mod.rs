@@ -73,7 +73,10 @@ pub fn table(app: &mut App, campaign: Id, player: PlayerId) -> Vec<String> {
         66,
         "#b75252",
         false,
-        json!({ "monster": { "name": "Lobo", "image": wolf } }),
+        json!({ "monster": { "name": "Lobo", "image": wolf, "revealed": ["health", "attribute:f"],
+            "sheet": { "level": 3, "hp": 8, "maxHp": 12,
+                "attributes": [{ "id": "f", "label": "Força", "value": "14" },
+                               { "id": "s", "label": "Segredo", "value": "OCULTO" }] } } }),
     );
     token(
         6,

@@ -31,8 +31,6 @@ data class Initiative(
     val status get() = current?.let { "Turno de ${it.name}" } ?: if (running) "Em combate" else "Combate ainda não iniciado"
 }
 
-private val LISTS = mapOf("attributes" to "Atributos", "weaknesses" to "Fraquezas", "abilities" to "Habilidades")
-
 private fun JSONArray?.objects() = if (this == null) emptyList() else List(length()) { getJSONObject(it) }
 
 private fun enemy(id: String, token: JSONObject, gm: Boolean): Enemy? {
@@ -47,9 +45,9 @@ private fun enemy(id: String, token: JSONObject, gm: Boolean): Enemy? {
         level = if (sees("level")) sheet.optLong("level") else null,
         health = if (sees("health")) sheet.optLong("hp") to sheet.optLong("maxHp") else null,
         // das listas o núcleo já só entrega o revelado
-        lists = LISTS.mapNotNull { (key, title) ->
-            val details = sheet.optJSONArray(key).objects().map { it.optString("label") to it.optString("value") }
-            if (details.isEmpty()) null else title to details
+        lists = DETAIL_LISTS.mapNotNull { list ->
+            val details = sheet.optJSONArray(list.key).objects().map { it.optString("label") to it.optString("value") }
+            if (details.isEmpty()) null else list.title to details
         },
     )
 }

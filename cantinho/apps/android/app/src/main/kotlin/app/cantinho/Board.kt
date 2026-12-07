@@ -64,6 +64,7 @@ data class Board(
     val notes: Notes = Notes(),
     val members: List<Member> = emptyList(),
     val dice: Dice = Dice(),
+    val sheets: Sheets = Sheets(),
 ) {
     /** Como na tela do PC; quem decide de verdade é o núcleo. */
     fun movable(token: Token) = gm || (token.mine && !token.locked)
@@ -149,6 +150,7 @@ fun parseBoard(state: Any): Board? {
             .sortedBy { it.getInt("layer") }.map(::asset).toList(),
         notes = parseNotes(snapshot, view),
         dice = parseDice(snapshot, view),
+        sheets = parseSheets(snapshot, view),
         members = view.getJSONObject("members").values { id, json ->
             Member(id, json.getString("name"), gm = id == view.getString("gm"), you = id == you)
         },

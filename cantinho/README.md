@@ -50,7 +50,7 @@ cargo test
 
 ## Ainda não validado
 
-Android (nada foi compilado nem executado nele), rede (não há transporte) e telas no Android (as do PC estão em `apps/desktop`).
+Android (nada foi compilado nem executado nele) e as telas no Android; as do PC estão em `apps/desktop` e a rede local no PC está em `crates/cantinho-lan`.
 ### Imagens
 
 A interface reduz a imagem (WebP, até 4096 px e 3 MB) e a entrega a `add_image`, que devolve a

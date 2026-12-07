@@ -8,20 +8,37 @@ mod jni_glue;
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     path::PathBuf,
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, MutexGuard, PoisonError,
+    },
 };
 
 use cantinho_app::{App, Error};
 use cantinho_core::{error::ErrorCode, id::Id};
+use cantinho_lan::Notify;
 use serde::Serialize;
 use serde_json::{json, Value};
 
+/// O aplicativo aberto e a chave que liga o aviso à tela.
+struct Open {
+    app: App,
+    live: Arc<AtomicBool>,
+}
+
+/// Fechar a mesa (ou abrir outra) desliga o aviso: threads da rede que ainda vivem não chamam mais a tela.
+impl Drop for Open {
+    fn drop(&mut self) {
+        self.live.store(false, Ordering::SeqCst);
+    }
+}
+
 /// Um aplicativo por processo, como o estado do Tauri no PC.
-static APP: Mutex<Option<App>> = Mutex::new(None);
+static APP: Mutex<Option<Open>> = Mutex::new(None);
 
 const INVALID: Error = Error::Engine(ErrorCode::Invalid);
 
-fn lock() -> MutexGuard<'static, Option<App>> {
+fn lock() -> MutexGuard<'static, Option<Open>> {
     APP.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -35,6 +52,16 @@ fn call(act: impl FnOnce() -> Result<Value, Error>) -> String {
     reply.to_string()
 }
 
+/// O aviso para o núcleo: chama `changed` enquanto `live` for verdadeiro.
+fn gated(live: Arc<AtomicBool>, changed: impl Fn() + Send + Sync + 'static) -> Notify {
+    Arc::new(move || {
+        if live.load(Ordering::SeqCst) {
+            // um panic na tela não pode derrubar a thread da rede
+            let _ = catch_unwind(AssertUnwindSafe(&changed));
+        }
+    })
+}
+
 fn value(data: impl Serialize) -> Result<Value, Error> {
     serde_json::to_value(data).map_err(|_| INVALID)
 }
@@ -42,7 +69,7 @@ fn value(data: impl Serialize) -> Result<Value, Error> {
 /// Roda `act` no aplicativo aberto.
 fn with_app<T: Serialize>(act: impl FnOnce(&mut App) -> Result<T, Error>) -> String {
     call(|| match lock().as_mut() {
-        Some(app) => value(act(app)?),
+        Some(open) => value(act(&mut open.app)?),
         None => Err(INVALID),
     })
 }
@@ -51,12 +78,19 @@ fn parse_id(text: &str) -> Result<Id, Error> {
     serde_json::from_value(Value::String(text.into())).map_err(|_| INVALID)
 }
 
-pub fn open(dir: &str) -> String {
+/// Abre a mesa em `dir`; `changed` é chamado, de qualquer thread, quando algo muda na rede.
+pub fn open(dir: &str, changed: impl Fn() + Send + Sync + 'static) -> String {
     call(|| {
-        let app = App::open(PathBuf::from(dir), cantinho_lan::silent())?;
-        *lock() = Some(app);
+        let live = Arc::new(AtomicBool::new(true));
+        let app = App::open(PathBuf::from(dir), gated(live.clone(), changed))?;
+        *lock() = Some(Open { app, live });
         Ok(Value::Null)
     })
+}
+
+/// Fecha a mesa: depois disso `changed` não é mais chamado.
+pub fn close() {
+    lock().take();
 }
 
 pub fn state(selected: Option<&str>) -> String {
@@ -77,10 +111,33 @@ pub fn create_campaign(name: &str, description: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        net::Ipv4Addr,
+        sync::atomic::AtomicUsize,
+        thread,
+        time::{Duration, Instant},
+    };
+
+    use cantinho_app::NetState;
+
     use super::*;
 
     fn parse(reply: String) -> Value {
         serde_json::from_str(&reply).unwrap()
+    }
+
+    fn until(what: &str, mut ready: impl FnMut() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while !ready() {
+            assert!(Instant::now() < deadline, "não aconteceu: {what}");
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn named(dir: &std::path::Path, notify: Notify, name: &str) -> App {
+        let mut app = App::open(dir.to_path_buf(), notify).unwrap();
+        app.set_name(name).unwrap();
+        app
     }
 
     #[test]
@@ -90,7 +147,7 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(
-            parse(open(dir.path().to_str().unwrap())),
+            parse(open(dir.path().to_str().unwrap(), || {})),
             json!({ "ok": null })
         );
 
@@ -113,5 +170,59 @@ mod tests {
 
         assert_eq!(parse(state(Some("xx"))), json!({ "err": "invalid" }));
         assert!(parse(catalog())["ok"]["dice"].is_array());
+
+        // fechada, volta a recusar
+        close();
+        assert_eq!(parse(state(None)), json!({ "err": "invalid" }));
+    }
+
+    #[test]
+    fn panic_becomes_storage_error() {
+        let reply = call(|| panic!("falhou"));
+        assert_eq!(parse(reply), json!({ "err": "storage" }));
+    }
+
+    #[test]
+    fn gate_stops_calls_and_survives_panics() {
+        let live = Arc::new(AtomicBool::new(true));
+        let calls = Arc::new(AtomicUsize::new(0));
+        let seen = calls.clone();
+        let notify = gated(live.clone(), move || {
+            seen.fetch_add(1, Ordering::SeqCst);
+            panic!("tela quebrou");
+        });
+        notify();
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        live.store(false, Ordering::SeqCst);
+        notify();
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    /// Um jogador pede para entrar na mesa: o mestre precisa ser avisado, e só enquanto aberta.
+    #[test]
+    fn network_change_reaches_the_listener() {
+        let (gm_dir, ana_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let live = Arc::new(AtomicBool::new(true));
+        let calls = Arc::new(AtomicUsize::new(0));
+        let seen = calls.clone();
+        let notify = gated(live.clone(), move || {
+            seen.fetch_add(1, Ordering::SeqCst);
+        });
+
+        let mut gm = named(gm_dir.path(), notify, "Lia");
+        let mut ana = named(ana_dir.path(), cantinho_lan::silent(), "Ana");
+        let campaign = gm.create_campaign("Mesa", "").unwrap();
+        gm.open_network(campaign, Ipv4Addr::LOCALHOST).unwrap();
+        let Some(NetState::Master { code, .. }) = gm.state(None).unwrap().net else {
+            panic!("a mesa não está aberta");
+        };
+        ana.join(&code).unwrap();
+        until("aviso", || calls.load(Ordering::SeqCst) > 0);
+
+        live.store(false, Ordering::SeqCst);
+        let before = calls.load(Ordering::SeqCst);
+        ana.disconnect();
+        thread::sleep(Duration::from_millis(300));
+        assert_eq!(calls.load(Ordering::SeqCst), before);
     }
 }

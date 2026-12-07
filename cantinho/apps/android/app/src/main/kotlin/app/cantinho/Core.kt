@@ -1,0 +1,26 @@
+package app.cantinho
+
+import org.json.JSONObject
+
+/** O núcleo Rust. Cada função devolve JSON: `{"ok": ...}` ou `{"err": "codigo"}`. */
+object Core {
+    init {
+        System.loadLibrary("cantinho_android")
+    }
+
+    @JvmStatic external fun open(dir: String): String
+    @JvmStatic external fun state(selected: String?): String
+    @JvmStatic external fun catalog(): String
+    @JvmStatic external fun setName(name: String): String
+    @JvmStatic external fun createCampaign(name: String, description: String): String
+}
+
+/** Código de erro do núcleo, o mesmo que a tela do PC recebe. */
+class CoreException(val code: String) : Exception(code)
+
+/** O conteúdo de `ok`, ou [CoreException] com o código de `err`. */
+fun unwrap(reply: String): Any {
+    val json = JSONObject(reply)
+    if (json.has("err")) throw CoreException(json.getString("err"))
+    return json.get("ok")
+}

@@ -28,7 +28,7 @@ export function ScenePanel({ view, scene, run, tool, onTool, onEditLight }: Prop
   const heroes = Object.values(view.tokens).filter((token) => heroOf(view, token));
 
   const toolButton = (kind: Tool["kind"], label: string, icon: React.ReactNode) => (
-    <Button tone={tool.kind === kind ? "primary" : "quiet"} aria-pressed={tool.kind === kind} onClick={() => onTool(kind === "reveal" || kind === "hide" ? { kind, radius } : { kind })}>
+    <Button tone={tool.kind === kind ? "soft" : "quiet"} aria-pressed={tool.kind === kind} onClick={() => onTool(kind === "reveal" || kind === "hide" ? { kind, radius } : { kind })}>
       {icon} {label}
     </Button>
   );

@@ -160,7 +160,7 @@ function Tab({ icon, label, active, badge, disabled, onClick }: TabProps) {
       {active && <span aria-hidden className="absolute -left-2 inset-y-2 w-1 rounded-r-full bg-accent-deep" />}
       {icon}
       {label}
-      {!!badge && <span className="absolute right-2 top-1 rounded-full bg-primary px-1.5 text-micro text-on-primary">{badge}</span>}
+      {!!badge && <span className="absolute right-2 top-1 rounded-full bg-accent px-1.5 text-micro font-semibold text-bg-deep">{badge}</span>}
     </button>
   );
 }

@@ -1,9 +1,11 @@
 import type { ButtonHTMLAttributes } from "react";
 
+// primary é o âmbar: uma ação principal por tela. soft é o lilás de seleção (ferramenta ativa, alternância ligada).
 const STYLES = {
   primary: "bg-primary text-on-primary hover:bg-primary-hover",
+  soft: "bg-selected text-accent hover:bg-surface-hover",
   quiet: "bg-surface-elevated hover:bg-surface-hover",
-  danger: "bg-danger-fill text-on-primary hover:bg-danger-fill-hover",
+  danger: "bg-danger-fill text-white hover:bg-danger-fill-hover",
 };
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & { tone?: keyof typeof STYLES };

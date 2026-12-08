@@ -85,7 +85,7 @@ export function Home({ state, run, onOpen, onJoin }: Props) {
               </p>
             </div>
             {!item.damaged && (
-              <Button tone="primary" onClick={() => onOpen(item)}>
+              <Button tone="soft" onClick={() => onOpen(item)}>
                 <DoorOpen size={14} /> Abrir
               </Button>
             )}

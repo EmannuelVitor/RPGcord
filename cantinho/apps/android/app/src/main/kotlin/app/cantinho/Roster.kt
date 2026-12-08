@@ -45,7 +45,7 @@ fun Roster(items: List<RosterItem>, selected: String?, create: String, empty: St
     val shown = items.matching(query)
     OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Buscar") }, singleLine = true)
     Button(onCreate) { Text(create) }
-    if (shown.isEmpty()) Text(if (items.isEmpty()) empty else "Nada corresponde à busca.")
+    if (shown.isEmpty()) Empty(if (items.isEmpty()) empty else "Nada corresponde à busca.")
     Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         shown.forEach { item ->
             val picked = item.id == selected

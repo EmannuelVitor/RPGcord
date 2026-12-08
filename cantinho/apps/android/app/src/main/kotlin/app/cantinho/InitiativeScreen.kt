@@ -58,7 +58,7 @@ fun InitiativeScreen(campaign: String, initiative: Initiative, gm: Boolean, draf
     ) {
         Text("Rodada ${initiative.round}", style = MaterialTheme.typography.titleMedium)
         Text(initiative.status)
-        if (entries.isEmpty()) Text("Ninguém na ordem de iniciativa.")
+        if (entries.isEmpty()) Empty("Ninguém na ordem de iniciativa.")
         entries.forEach { entry ->
             key(entry.id) {
                 val turn = entry.id == initiative.current?.id

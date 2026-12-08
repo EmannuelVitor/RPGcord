@@ -70,7 +70,7 @@ fun SheetScreen(campaign: String, sheets: Sheets, drafts: Drafts, change: Change
         }
         if (sheets.waiting) Text("Há mudanças na ficha aguardando o mestre.", color = MaterialTheme.colorScheme.tertiary)
         if (character == null) {
-            Text("Nenhuma ficha ainda.")
+            Empty("Nenhuma ficha ainda.")
             return@Column
         }
 

@@ -49,7 +49,7 @@ fun NotesScreen(campaign: String, notes: Notes, gm: Boolean, drafts: Drafts, edi
         }
         if (notes.waiting) Text("A partilha da nota aguarda o mestre.", color = MaterialTheme.colorScheme.tertiary)
         Text("Compartilhadas comigo", style = MaterialTheme.typography.titleMedium)
-        if (notes.shared.isEmpty()) Text("Ninguém compartilhou uma nota com você.")
+        if (notes.shared.isEmpty()) Empty("Ninguém compartilhou uma nota com você.")
         notes.shared.forEach { (author, content) ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {

@@ -76,7 +76,7 @@ fun DiceScreen(dice: Dice, gm: Boolean, execute: Execute) {
                     Text("Rolagens aguardando o mestre: ${dice.waiting}", color = MaterialTheme.colorScheme.tertiary)
                 }
                 Text("Histórico", style = MaterialTheme.typography.titleMedium)
-                if (dice.rolls.isEmpty()) Text("Nenhuma rolagem ainda.")
+                if (dice.rolls.isEmpty()) Empty("Nenhuma rolagem ainda.")
             }
         }
         items(dice.rolls, key = { it.id }) { roll ->

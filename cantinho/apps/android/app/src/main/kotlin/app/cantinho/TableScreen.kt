@@ -65,7 +65,8 @@ fun CodeField(code: String, label: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun BigNumber(number: String) = Text(number, style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Monospace)
+private fun BigNumber(number: String) =
+    Text(number, style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSecondaryContainer)
 
 @Composable
 private fun Warning(text: String) = Text(text, color = MaterialTheme.colorScheme.tertiary)
@@ -76,6 +77,7 @@ fun Joining(net: Net?, onCancel: () -> Unit) {
     BackHandler(onBack = onCancel)
     val player = net as? Net.Player
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+        BrandMark(72.dp)
         Text(statusText(player?.status ?: "connecting"), style = MaterialTheme.typography.headlineSmall)
         if (player != null) {
             Text("Seu número de conferência. O mestre vê o mesmo antes de aceitar.")

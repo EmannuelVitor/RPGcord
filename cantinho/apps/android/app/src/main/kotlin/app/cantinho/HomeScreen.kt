@@ -42,20 +42,25 @@ fun NameStep(onName: (String) -> Unit) {
 fun ColumnScope.Campaigns(
     home: Home,
     onOpen: (Campaign) -> Unit,
-    onCreate: (String) -> Unit,
+    onName: (String) -> Unit,
+    onCreate: (name: String, description: String) -> Unit,
     onJoin: (String) -> Unit,
     onLeave: (String) -> Unit,
     onDelete: (String) -> Unit,
     onRestore: (Uri) -> Unit,
     export: Export,
 ) {
+    var naming by rememberSaveable { mutableStateOf(false) }
     var creating by rememberSaveable { mutableStateOf(false) }
     var joining by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     val saveCopy = rememberExport("cantinho-copia.json", Core::backup, export)
     // qualquer tipo: há provedores que não marcam o .json, e quem confere é o núcleo
     val pickCopy = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from -> from?.let(onRestore) }
-    Text("Campanhas de ${home.name}", style = MaterialTheme.typography.titleLarge)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Campanhas de ${home.name}", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        TextButton({ naming = true }) { Text("Trocar nome") }
+    }
     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (home.campaigns.isEmpty()) item { Text("Nenhuma campanha neste aparelho ainda.") }
         items(home.campaigns, key = { it.id }) { item ->
@@ -80,12 +85,16 @@ fun ColumnScope.Campaigns(
         OutlinedButton({ joining = true }) { Text("Entrar com código") }
         OutlinedButton({ pickCopy.launch(arrayOf("*/*")) }) { Text("Restaurar cópia") }
     }
-    if (creating) {
-        var name by rememberSaveable { mutableStateOf("") }
-        Confirm("Nova campanha", "Criar", { onCreate(name) }, { creating = false }, enabled = name.isNotBlank()) {
-            OutlinedTextField(name, { name = it }, label = { Text("Nome") }, singleLine = true)
+    if (naming) {
+        var name by rememberSaveable { mutableStateOf(home.name.orEmpty()) }
+        Confirm("Seu nome", "Salvar", { onName(name) }, { naming = false }, enabled = name.isNotBlank()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Nome") }, singleLine = true)
+                Text("Mesas em que você já está continuam com o nome antigo.", style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
+    if (creating) CampaignDialog("Nova campanha", "Criar", onConfirm = onCreate, onDismiss = { creating = false })
     if (joining) {
         var code by rememberSaveable { mutableStateOf("") }
         Confirm("Entrar com código", "Entrar", { onJoin(code) }, { joining = false }, enabled = code.isNotBlank()) {
@@ -107,6 +116,26 @@ fun ColumnScope.Campaigns(
                     "A mesa é apagada deste aparelho. O mestre só é avisado se você estiver conectado a ela agora."
                 },
             )
+        }
+    }
+}
+
+/** O nome e a descrição da campanha, ao criar e ao renomear. */
+@Composable
+fun CampaignDialog(
+    title: String,
+    confirm: String,
+    current: String = "",
+    about: String = "",
+    onConfirm: (name: String, description: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf(current) }
+    var description by rememberSaveable { mutableStateOf(about) }
+    Confirm(title, confirm, { onConfirm(name, description) }, onDismiss, enabled = name.isNotBlank()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(name, { name = it }, label = { Text("Nome") }, singleLine = true)
+            OutlinedTextField(description, { description = it }, label = { Text("Descrição (opcional)") }, maxLines = 4)
         }
     }
 }

@@ -87,16 +87,30 @@ fun Joining(net: Net?, onCancel: () -> Unit) {
 
 /** `busy`: a última tentativa de abrir achou a porta ocupada. */
 @Composable
-fun TableScreen(home: Home, item: Campaign, members: List<Member>, busy: Boolean, ask: Ask, guard: Guard, export: Export) {
+fun TableScreen(home: Home, item: Campaign, board: Board?, busy: Boolean, ask: Ask, guard: Guard, export: Export) {
     val saveTemplate = rememberExport("modelo-de-ficha.json", Core::templateFile, export)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Rede local", style = MaterialTheme.typography.titleMedium)
         if (item.gm) Hosting(home.net, item, busy, ask) else Playing(home, item, ask, guard)
-        if (members.isNotEmpty()) Members(netOf(home.net, item) as? Net.Master, item, members, ask)
+        if (board != null) {
+            Members(netOf(home.net, item) as? Net.Master, item, board.members, ask)
+            if (item.gm) Renaming(board, ask)
+        }
         if (item.gm) {
             Text("Ficha", style = MaterialTheme.typography.titleMedium)
             OutlinedButton({ saveTemplate(item.id) }) { Text("Exportar modelo de ficha") }
         }
+    }
+}
+
+@Composable
+private fun Renaming(board: Board, ask: Ask) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    OutlinedButton({ open = true }) { Text("Renomear campanha") }
+    if (open) {
+        CampaignDialog("Renomear campanha", "Salvar", board.name, board.description, { name, description ->
+            ask { Core.execute(board.campaign, renameCampaign(name, description).toString()) }
+        }) { open = false }
     }
 }
 

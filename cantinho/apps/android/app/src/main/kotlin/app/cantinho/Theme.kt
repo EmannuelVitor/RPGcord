@@ -48,6 +48,7 @@ val Ink = Color(0xFFF4F2FF)
 private val InkDim = Color(0xFFA7A9C2)
 val Scrim = Color(0x9E050507)
 val Warn = Color(0xFFFBBF25)
+val Ok = Color(0xFF36D6A3)
 private val Danger = Color(0xFFFB7185)
 private val Line = Color(0xFF2A3048)
 /** Borda de campo e botão: mais clara que a linha dos divisores, para o contorno se ver. */

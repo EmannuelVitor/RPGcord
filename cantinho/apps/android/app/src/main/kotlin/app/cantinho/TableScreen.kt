@@ -4,22 +4,29 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import org.json.JSONObject
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -159,7 +166,11 @@ private fun Playing(home: Home, item: Campaign, ask: Ask, guard: Guard) {
     val net = netOf(home.net, item) as? Net.Player
     // só pergunta quando a conexão aberta é de outra mesa
     fun connect(action: () -> String) = if (net == null) guard { ask(action) } else ask(action)
-    Text(statusText(net?.status.orEmpty()), style = MaterialTheme.typography.titleSmall)
+    val tone = if (net?.online != null) Ok else Warn
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(Modifier.size(8.dp), shape = CircleShape, color = tone) {}
+        Text(statusText(net?.status.orEmpty()), style = MaterialTheme.typography.titleSmall, color = tone)
+    }
     if (net?.status == "waiting") BigNumber(net.number)
     if (net?.online != null) {
         OutlinedButton({ ask(Core::disconnect) }) { Text("Desconectar") }
@@ -182,12 +193,31 @@ private fun Members(net: Net.Master?, item: Campaign, members: List<Member>, ask
             "você".takeIf { member.you },
             net?.takeUnless { member.gm }?.let { if (member.id in it.connected) "conectado" else "fora" },
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(member.name)
-                if (about.isNotEmpty()) Text(about.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            // a inicial, como no PC; o ponto verde é quem está conectado agora
+            Box {
+                Surface(Modifier.size(36.dp), shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(member.name.take(1).uppercase(), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
+                }
+                if (net != null && !member.gm) {
+                    val on = member.id in net.connected
+                    Surface(
+                        Modifier.align(Alignment.BottomEnd).size(12.dp),
+                        shape = CircleShape,
+                        color = if (on) Ok else MaterialTheme.colorScheme.outline,
+                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.background),
+                    ) {}
+                }
             }
-            if (item.gm && !member.gm) TextButton({ removing = member.id }) { Text("Remover") }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(member.name)
+                if (about.isNotEmpty()) Text(about.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (item.gm && !member.gm) {
+                TextButton({ removing = member.id }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Remover") }
+            }
         }
     }
     members.find { it.id == removing }?.let { member ->

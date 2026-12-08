@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -16,6 +17,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
@@ -84,11 +87,21 @@ fun DiceScreen(dice: Dice, gm: Boolean, execute: Execute) {
                 Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(roll.who, style = MaterialTheme.typography.titleSmall)
-                        Text("${roll.spec.formula} · ${MODES[roll.spec.mode]}")
-                        if (roll.results.size > 1) Text(roll.results.joinToString(prefix = "[", postfix = "]"))
-                        Text(time.format(Date(roll.at)), style = MaterialTheme.typography.bodySmall)
+                        Text("${roll.spec.formula} · ${MODES[roll.spec.mode]}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (roll.results.size > 1) Text(roll.results.joinToString(prefix = "[", postfix = "]"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(time.format(Date(roll.at)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text("${roll.total}", style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Monospace)
+                    // o resultado em destaque, como no PC
+                    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
+                        Text(
+                            "${roll.total}",
+                            Modifier.widthIn(min = 56.dp).padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fontFamily = FontFamily.Monospace,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                     if (gm) TextButton({ execute(deleteRoll(roll.id)) {} }) { Text("Apagar") }
                 }
             }

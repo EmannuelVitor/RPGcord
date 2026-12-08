@@ -3,6 +3,7 @@ import type { Note, Snapshot, View } from "../core/types";
 import { isGm } from "../map/pieces";
 import { Check } from "../ui/Check";
 import { CommitArea } from "../ui/Commit";
+import { Empty } from "../ui/Empty";
 
 type Props = { view: View; snapshot: Snapshot; run: Run };
 
@@ -37,7 +38,7 @@ export function NotesPanel({ view, snapshot, run }: Props) {
 
       <section className="flex flex-col gap-2">
         <h3 className="text-heading">Compartilhadas comigo</h3>
-        {!shared.length && <p className="text-ink-faint">Ninguém compartilhou uma nota com você.</p>}
+        {!shared.length && <Empty>Ninguém compartilhou uma nota com você.</Empty>}
         {shared.map(([author, content]) => (
           <article key={author} className="rounded-card border border-line bg-surface-elevated p-3">
             <strong>{view.members[author]?.name ?? "Alguém que saiu"}</strong>

@@ -126,3 +126,10 @@
     background: transparent;
   }
 }
+
+@layer components {
+  /* painéis da mesa: uma linha entre as seções */
+  .panel > * > section + section {
+    @apply border-t border-line pt-4;
+  }
+}

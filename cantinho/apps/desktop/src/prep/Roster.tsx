@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
+import { Empty } from "../ui/Empty";
 
 type Item = { id: string; name: string; detail: string; terms?: string[] };
 
@@ -20,7 +21,7 @@ export function Roster({ items, selected, create, empty, onSelect, onCreate }: P
       <Button className="self-start" onClick={onCreate}>
         <Plus size={14} /> {create}
       </Button>
-      {!shown.length && <p className="text-ink-faint">{items.length ? "Nada corresponde à busca." : empty}</p>}
+      {!shown.length && <Empty>{items.length ? "Nada corresponde à busca." : empty}</Empty>}
       <ul className="flex max-h-52 flex-col gap-1 overflow-y-auto">
         {shown.map((item) => (
           <li key={item.id}>

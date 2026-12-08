@@ -1,7 +1,8 @@
-import { EyeOff, Lightbulb, Minus, Plus, RotateCcw } from "lucide-react";
+import { EyeOff, ImageOff, Lightbulb, Minus, Plus, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { core, enqueue, type Run, type SceneChange, setScene } from "../core/api";
 import { useImage } from "../core/image";
+import { IconButton } from "../ui/Button";
 import type { Asset, Id, Light, Scene, View } from "../core/types";
 import { toPercent } from "./geometry";
 import { LightEditor } from "./LightEditor";
@@ -22,7 +23,7 @@ export function Board(props: Props) {
   if (!scene) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-2 bg-bg-deep p-6 text-center text-ink-faint">
-        <EyeOff size={34} />
+        <EyeOff size={34} className="text-accent" />
         <strong className="text-ink">Você está fora da cena atual</strong>
         <p>O mestre escondeu este mapa da sua personagem. Você continua na mesa.</p>
       </div>
@@ -74,6 +75,13 @@ function Stage({ view, scene, run, tool, editing, onEdit }: Props & { scene: Sce
             }}
           >
             {url && <img src={url} alt="Mapa da cena" draggable={false} className="size-full" />}
+            {!scene.image && (
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-ink-faint">
+                <ImageOff size={34} className="text-accent" />
+                <strong className="text-ink">Mapa sem imagem</strong>
+                {gm && <p>Escolha uma imagem na aba Cena.</p>}
+              </div>
+            )}
             {scene.grid && (
               <div
                 className="pointer-events-none absolute inset-0"
@@ -112,11 +120,12 @@ function Stage({ view, scene, run, tool, editing, onEdit }: Props & { scene: Sce
           </div>
         </div>
       </div>
-      <div className="absolute bottom-3 left-3 flex items-center gap-1 rounded-card border border-line bg-surface p-1">
-        <Tool label="Reduzir zoom" onClick={() => port.zoomBy(1 / 1.2)}><Minus size={16} /></Tool>
-        <span className="w-12 text-center text-meta">{Math.round(port.zoom * 100)}%</span>
-        <Tool label="Aumentar zoom" onClick={() => port.zoomBy(1.2)}><Plus size={16} /></Tool>
-        <Tool label="Reenquadrar o mapa" onClick={port.reset}><RotateCcw size={15} /></Tool>
+      <div className="absolute bottom-3 left-3 flex items-center gap-0.5 rounded-card border border-line bg-surface p-1 shadow-(--shadow-popover)">
+        <IconButton label="Reduzir zoom" onClick={() => port.zoomBy(1 / 1.2)}><Minus size={16} /></IconButton>
+        <span className="w-11 text-center font-mono text-meta text-ink-dim">{Math.round(port.zoom * 100)}%</span>
+        <IconButton label="Aumentar zoom" onClick={() => port.zoomBy(1.2)}><Plus size={16} /></IconButton>
+        <span aria-hidden className="mx-0.5 h-5 w-px bg-line" />
+        <IconButton label="Reenquadrar o mapa" onClick={port.reset}><RotateCcw size={15} /></IconButton>
       </div>
       <div className="absolute right-3 top-3">
         <AddToken view={view} run={run} />
@@ -132,18 +141,11 @@ function Stage({ view, scene, run, tool, editing, onEdit }: Props & { scene: Sce
         />
       )}
       {card && !editing && <TokenCard key={card.id} view={view} token={card} run={run} onClose={() => setPicked(undefined)} />}
-      <p className="pointer-events-none absolute left-3 top-3 rounded-control bg-surface px-2 py-1 text-meta text-ink-dim">{scene.name}</p>
+      <p className="pointer-events-none absolute left-3 top-3 max-w-[40%] truncate rounded-control border border-line bg-surface px-2.5 py-1 text-body-sm font-medium text-ink-dim">{scene.name}</p>
     </div>
   );
 }
 
-function Tool({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} className="cursor-pointer rounded-control p-1.5 hover:bg-surface-hover">
-      {children}
-    </button>
-  );
-}
 
 /** Só o mestre recebe `drag`. Para o jogador é só desenho: nada que o cursor ache sob a névoa. */
 function AssetPiece({ asset, drag }: { asset: Asset; drag?: ReturnType<typeof useDrag> }) {

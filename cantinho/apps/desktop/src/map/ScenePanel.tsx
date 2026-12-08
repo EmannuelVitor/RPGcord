@@ -28,7 +28,7 @@ export function ScenePanel({ view, scene, run, tool, onTool, onEditLight }: Prop
   const heroes = Object.values(view.tokens).filter((token) => heroOf(view, token));
 
   const toolButton = (kind: Tool["kind"], label: string, icon: React.ReactNode) => (
-    <Button tone={tool.kind === kind ? "primary" : "quiet"} onClick={() => onTool(kind === "reveal" || kind === "hide" ? { kind, radius } : { kind })}>
+    <Button tone={tool.kind === kind ? "primary" : "quiet"} aria-pressed={tool.kind === kind} onClick={() => onTool(kind === "reveal" || kind === "hide" ? { kind, radius } : { kind })}>
       {icon} {label}
     </Button>
   );
@@ -59,7 +59,7 @@ export function ScenePanel({ view, scene, run, tool, onTool, onEditLight }: Prop
         <Check label="Cobrir o mapa com névoa" checked={scene.fog} onChange={(fog) => { onTool(MOVE); void save({ fog }); }} />
         {scene.fog && (
           <>
-            <div className="flex flex-wrap gap-2">
+            <div role="group" aria-label="Ferramenta da névoa" className="grid grid-cols-3 gap-1 rounded-control bg-bg-deep p-1">
               {toolButton("move", "Mover", <MousePointer2 size={14} />)}
               {toolButton("reveal", "Revelar", <Paintbrush size={14} />)}
               {toolButton("hide", "Encobrir", <Eraser size={14} />)}

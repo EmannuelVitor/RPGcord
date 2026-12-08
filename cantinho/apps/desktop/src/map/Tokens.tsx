@@ -5,7 +5,7 @@ import { core, editToken, enqueue, newId, type Run } from "../core/api";
 import { upload, useImage } from "../core/image";
 import type { Token, TokenKind, View } from "../core/types";
 import { MonsterSheetEditor } from "../prep/MonsterSheetEditor";
-import { Button } from "../ui/Button";
+import { Button, IconButton } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
 import type { Point } from "./geometry";
@@ -53,15 +53,15 @@ export function TokenCard({ view, token, run, onClose }: CardProps) {
   const campaign = view.campaign;
   const name = tokenName(view, token);
   return (
-    <div className="absolute bottom-3 right-3 flex max-h-[calc(100%-1.5rem)] w-80 flex-col gap-2 overflow-y-auto rounded-card border border-line-strong bg-surface p-3">
+    <div className="absolute bottom-3 right-3 flex max-h-[calc(100%-1.5rem)] w-80 flex-col gap-2 overflow-y-auto rounded-card border border-line-strong bg-surface p-3 shadow-(--shadow-popover)">
       <header className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <strong className="block truncate">{name}</strong>
           <small className="text-ink-faint">{"monster" in token.kind ? "Criatura do mestre" : players || "Herói"}</small>
         </div>
-        <button type="button" aria-label="Fechar cartão" className="cursor-pointer" onClick={onClose}>
+        <IconButton label="Fechar cartão" onClick={onClose}>
           <X size={16} />
-        </button>
+        </IconButton>
       </header>
       {handles && (
         <div className="flex flex-wrap gap-2">

@@ -92,7 +92,10 @@ function Playing({ state, item, run }: Props) {
   const online = status === "online";
   return (
     <>
-      <p className={online ? "text-ok" : "text-warn"}>{status ? STATUS_TEXT[status] : "Desconectado"}</p>
+      <p className={`flex items-center gap-2 font-medium ${online ? "text-ok" : "text-warn"}`}>
+        <span aria-hidden className="size-2 rounded-full bg-current" />
+        {status ? STATUS_TEXT[status] : "Desconectado"}
+      </p>
       {net?.role === "player" && status === "waiting" && <p className="font-mono text-lg">{net.number}</p>}
       {!online && pending > 0 && (
         <p className="rounded-card bg-warn-soft p-2 text-warn">O que você fez está na fila e vai quando a conexão voltar ({pending}).</p>

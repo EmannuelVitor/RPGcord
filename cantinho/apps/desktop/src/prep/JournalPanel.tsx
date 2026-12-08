@@ -2,10 +2,11 @@ import { core, type Run } from "../core/api";
 import type { View } from "../core/types";
 import { isGm } from "../map/pieces";
 import { CommitArea } from "../ui/Commit";
+import { Empty } from "../ui/Empty";
 
 export function JournalPanel({ view, run }: { view: View; run: Run }) {
   if (!isGm(view)) {
-    return view.journal ? <p className="whitespace-pre-wrap break-words">{view.journal}</p> : <p className="text-ink-faint">O diário ainda está em branco.</p>;
+    return view.journal ? <p className="whitespace-pre-wrap break-words">{view.journal}</p> : <Empty>O diário ainda está em branco.</Empty>;
   }
   return (
     <CommitArea

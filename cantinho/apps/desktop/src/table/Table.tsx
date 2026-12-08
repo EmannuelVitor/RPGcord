@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, Dices, Library, Map as MapIcon, NotebookPen, ScrollText, Swords, UserRound, Users, X } from "lucide-react";
+import { ArrowLeft, BookOpen, CloudOff, Dices, Library, Map as MapIcon, NotebookPen, ScrollText, Swords, UserRound, Users, X } from "lucide-react";
 import { type PointerEvent, type ReactNode, useEffect, useState } from "react";
 import type { Run } from "../core/api";
 import { DicePanel } from "../game/DicePanel";
@@ -13,30 +13,34 @@ import { Board } from "../map/Board";
 import { isGm, sceneOf } from "../map/pieces";
 import { ScenePanel } from "../map/ScenePanel";
 import { MOVE } from "../map/tool";
+import { IconButton } from "../ui/Button";
 import { netOf } from "./NetworkSection";
 import { TablePanel } from "./TablePanel";
 
 type Props = { state: AppState; item: CampaignItem; run: Run; onBack: () => void };
 
-const ALL = [
-  ["ficha", ScrollText],
-  ["dados", Dices],
-  ["iniciativa", Swords],
-  ["diario", BookOpen],
-  ["notas", NotebookPen],
-] as const;
+const PANELS = {
+  mesa: ["Mesa", Users],
+  cena: ["Cena", MapIcon],
+  ficha: ["Ficha", ScrollText],
+  dados: ["Dados", Dices],
+  iniciativa: ["Iniciativa", Swords],
+  diario: ["Diário", BookOpen],
+  notas: ["Notas", NotebookPen],
+  npcs: ["NPCs", UserRound],
+  preparar: ["Preparar", Library],
+} as const;
 
-const GM_ONLY = [
-  ["npcs", UserRound],
-  ["preparar", Library],
-] as const;
+type PanelName = keyof typeof PANELS;
 
-const TITLE = { mesa: "Mesa", cena: "Cena", ficha: "Ficha", dados: "Dados", iniciativa: "Iniciativa", diario: "Diário", notas: "Notas", npcs: "NPCs", preparar: "Preparar" };
+const ALL = ["ficha", "dados", "iniciativa", "diario", "notas"] as const;
+
+const GM_ONLY = ["npcs", "preparar"] as const;
 
 const WIDTH = { start: 340, min: 280, max: 560 };
 
 export function Table({ state, item, run, onBack }: Props) {
-  const [panel, setPanel] = useState<keyof typeof TITLE | undefined>("mesa");
+  const [panel, setPanel] = useState<PanelName | undefined>("mesa");
   const [tool, setTool] = useState(MOVE);
   const [editing, setEditing] = useState<Light>();
   const [width, setWidth] = useState(WIDTH.start);
@@ -48,12 +52,17 @@ export function Table({ state, item, run, onBack }: Props) {
   const requests = net?.role === "master" ? net.waiting.length : 0;
 
   /** Trocar de painel larga o pincel e a luz em edição. */
-  const show = (next?: keyof typeof TITLE) => {
+  const show = (next?: PanelName) => {
     setPanel(next);
     setTool(MOVE);
     setEditing(undefined);
   };
-  const toggle = (next: keyof typeof TITLE) => show(panel === next ? undefined : next);
+  const toggle = (next: PanelName) => show(panel === next ? undefined : next);
+  const tab = (key: PanelName, extra?: Partial<TabProps>) => {
+    const [label, Icon] = PANELS[key];
+    return <Tab key={key} icon={<Icon size={20} />} label={label} active={panel === key} onClick={() => toggle(key)} {...extra} />;
+  };
+  const PanelIcon = panel && PANELS[panel][1];
 
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
@@ -72,23 +81,23 @@ export function Table({ state, item, run, onBack }: Props) {
 
   return (
     <div className="flex h-screen">
-      <nav className="flex w-20 shrink-0 flex-col items-center gap-1 border-r border-line bg-surface py-3 overflow-y-auto">
+      <nav className="flex w-20 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-line bg-surface py-3">
         <Tab icon={<ArrowLeft size={20} />} label="Início" onClick={onBack} />
-        <Tab icon={<Users size={20} />} label="Mesa" active={panel === "mesa"} badge={requests} onClick={() => toggle("mesa")} />
-        {scene && <Tab icon={<MapIcon size={20} />} label="Cena" active={panel === "cena"} onClick={() => toggle("cena")} />}
-        {[...ALL, ...(secrets ? GM_ONLY : [])].map(([key, Icon]) => (
-          <Tab key={key} icon={<Icon size={20} />} label={TITLE[key]} active={panel === key} disabled={!view} onClick={() => toggle(key)} />
-        ))}
+        <span aria-hidden className="my-1 h-px w-10 bg-line" />
+        {tab("mesa", { badge: requests })}
+        {scene && tab("cena")}
+        {[...ALL, ...(secrets ? GM_ONLY : [])].map((key) => tab(key, { disabled: !view }))}
       </nav>
       <main className="flex min-w-0 flex-1 flex-col">
-        <header className="border-b border-line px-5 py-3">
+        <header className="flex min-h-16 flex-col justify-center border-b border-line px-5 py-2">
           <h1 className="truncate text-lg">{view?.name ?? item.name ?? "Mesa"}</h1>
-          {view?.description && <p className="truncate text-ink-dim">{view.description}</p>}
+          {view?.description && <p className="truncate text-body-sm text-ink-dim">{view.description}</p>}
         </header>
         {view ? (
           <Board view={view} run={run} tool={tool} editing={editing} onEdit={(light) => { setEditing(light); if (light) setTool(MOVE); }} />
         ) : (
-          <div className="flex flex-1 items-center justify-center bg-bg-deep p-6 text-center text-ink-faint">
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 bg-bg-deep p-6 text-center text-ink-faint">
+            <CloudOff size={34} />
             Esta mesa não está disponível neste PC: ainda não chegou ou você foi removido.
           </div>
         )}
@@ -102,13 +111,14 @@ export function Table({ state, item, run, onBack }: Props) {
             onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
             onPointerMove={drag}
           />
-          <header className="flex items-center justify-between border-b border-line px-4 py-3">
-            <h2 className="text-lg">{TITLE[panel]}</h2>
-            <button type="button" aria-label="Fechar painel" className="cursor-pointer" onClick={() => show()}>
+          <header className="flex min-h-16 items-center gap-2 border-b border-line py-2 pl-4 pr-3">
+            {PanelIcon && <PanelIcon size={18} className="text-accent" />}
+            <h2 className="flex-1 text-lg">{PANELS[panel][0]}</h2>
+            <IconButton label="Fechar painel" onClick={() => show()}>
               <X size={18} />
-            </button>
+            </IconButton>
           </header>
-          <div className="flex-1 overflow-y-auto p-4">
+          <div className="panel flex-1 overflow-y-auto p-4">
             {panel === "cena" && view && scene ? (
               <ScenePanel view={view} scene={scene} run={run} tool={tool} onTool={setTool} onEditLight={setEditing} />
             ) : panel === "ficha" && view ? (
@@ -144,8 +154,10 @@ function Tab({ icon, label, active, badge, disabled, onClick }: TabProps) {
       disabled={disabled}
       title={disabled ? "A mesa ainda não chegou" : undefined}
       onClick={onClick}
-      className={`relative flex w-16 cursor-pointer flex-col items-center gap-1 rounded-control py-2 text-meta hover:bg-surface-hover disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent ${active ? "bg-selected text-accent" : "text-ink-dim"}`}
+      aria-pressed={active}
+      className={`relative flex w-16 cursor-pointer flex-col items-center gap-1 rounded-control py-2 text-meta font-medium hover:bg-surface-hover hover:text-ink disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent ${active ? "bg-selected text-accent" : "text-ink-dim"}`}
     >
+      {active && <span aria-hidden className="absolute -left-2 inset-y-2 w-1 rounded-r-full bg-accent-deep" />}
       {icon}
       {label}
       {!!badge && <span className="absolute right-2 top-1 rounded-full bg-primary px-1.5 text-micro text-on-primary">{badge}</span>}

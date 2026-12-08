@@ -3,12 +3,13 @@ import { useState } from "react";
 import { core, type Run } from "../core/api";
 import type { RollMode, Snapshot, View } from "../core/types";
 import { isGm } from "../map/pieces";
-import { Button } from "../ui/Button";
+import { Button, IconButton } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Select } from "../ui/Select";
 import { asStatus, Bar } from "./Bar";
 import { formula, MODES, rollerName } from "./rolls";
 import { useCatalog } from "./useCatalog";
+import { Empty } from "../ui/Empty";
 
 type Props = { view: View; pending: Snapshot["pending"]; run: Run };
 
@@ -77,7 +78,7 @@ export function DicePanel({ view, pending, run }: Props) {
 
       <section className="flex flex-col gap-2" aria-live="polite">
         <h3 className="text-heading">Histórico</h3>
-        {!view.rolls.length && <p className="text-ink-faint">Nenhuma rolagem ainda.</p>}
+        {!view.rolls.length && <Empty>Nenhuma rolagem ainda.</Empty>}
         {[...view.rolls].reverse().map((r) => (
           <article key={r.id} className="flex items-center gap-3 rounded-card bg-surface-elevated px-3 py-2">
             <div className="min-w-0 flex-1">
@@ -88,11 +89,11 @@ export function DicePanel({ view, pending, run }: Props) {
               </p>
               <time className="text-meta text-ink-faint">{WHEN.format(r.created_at)}</time>
             </div>
-            <strong className="font-mono text-2xl">{r.outcome.total}</strong>
+            <strong className="min-w-12 rounded-control bg-accent-soft px-2 py-1 text-center font-mono text-2xl text-accent">{r.outcome.total}</strong>
             {isGm(view) && (
-              <button type="button" aria-label="Apagar rolagem" className="cursor-pointer text-ink-faint hover:text-danger" onClick={() => void run(() => core.execute(view.campaign, { type: "delete_roll", id: r.id }))}>
+              <IconButton label="Apagar rolagem" onClick={() => void run(() => core.execute(view.campaign, { type: "delete_roll", id: r.id }))}>
                 <Trash2 size={14} />
-              </button>
+              </IconButton>
             )}
           </article>
         ))}

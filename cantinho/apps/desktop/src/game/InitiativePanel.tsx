@@ -10,6 +10,7 @@ import { Commit } from "../ui/Commit";
 import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
 import { Select } from "../ui/Select";
+import { Empty } from "../ui/Empty";
 
 type Change = (next: (now: Initiative) => Initiative) => Promise<boolean>;
 type Asking = { title: string; confirm: string; act: () => Promise<unknown> };
@@ -36,7 +37,7 @@ export function InitiativePanel({ view, run }: { view: View; run: Run }) {
         <p className="text-ink-dim">{current ? `Turno de ${current.name}` : running ? "Em combate" : "Combate ainda não iniciado"}</p>
       </section>
 
-      {!entries.length && <p className="text-ink-faint">Ninguém na ordem de iniciativa.</p>}
+      {!entries.length && <Empty>Ninguém na ordem de iniciativa.</Empty>}
       <ol className="flex flex-col gap-1">
         {entries.map((entry) => (
           <li

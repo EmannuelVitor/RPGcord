@@ -19,13 +19,13 @@ export function Button({ tone = "quiet", className = "", type = "button", ...pro
 }
 
 /** Só o ícone: o nome vai no `label`, para leitores de tela e na dica do cursor. */
-export function IconButton({ label, className = "", ...props }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label"> & { label: string }) {
+export function IconButton({ label, danger, className = "", ...props }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label"> & { label: string; danger?: boolean }) {
   return (
     <button
       type="button"
       aria-label={label}
       title={label}
-      className={`inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-ink-dim hover:bg-surface-hover hover:text-ink ${className}`}
+      className={`inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-control ${danger ? "text-danger hover:bg-danger-soft" : "text-ink-dim hover:bg-surface-hover hover:text-ink"} ${className}`}
       {...props}
     />
   );

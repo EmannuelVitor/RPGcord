@@ -2,6 +2,8 @@ package app.cantinho
 
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,10 +74,13 @@ fun CommitField(
     DisposableEffect(key) { onDispose { commit() } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { commit() }
     val focus = LocalFocusManager.current
+    // número é curto: o campo tem o tamanho do que cabe nele, com o valor no meio (como no PC)
+    val number = keyboard == KeyboardType.Number
     OutlinedTextField(
         drafts.text(key) ?: value,
         { drafts.type(key, it.take(maxChars)) },
-        modifier.onFocusChanged { if (!it.isFocused) commit() },
+        (if (number) Modifier.widthIn(max = numberWidth(label)).then(modifier) else modifier).onFocusChanged { if (!it.isFocused) commit() },
+        textStyle = if (number) numberStyle() else LocalTextStyle.current,
         enabled = enabled,
         label = { Text(label) },
         placeholder = placeholder?.let { { Text(it) } },

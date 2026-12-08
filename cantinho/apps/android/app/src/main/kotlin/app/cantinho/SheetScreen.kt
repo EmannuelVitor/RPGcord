@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,7 +46,7 @@ fun SheetScreen(campaign: String, sheets: Sheets, drafts: Drafts, change: Change
     SideEffect { onScreen = character?.id }
     // uma coluna comum: numa LazyColumn o campo seria descartado ao rolar
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -65,7 +64,7 @@ fun SheetScreen(campaign: String, sheets: Sheets, drafts: Drafts, change: Change
                     execute(createCharacter(id, name)) { creating = false }
                 },
                 enabled = !creating,
-            ) { Text(if (sheets.gm) "Nova ficha" else "Criar minha ficha") }
+            ) { Labeled(Lucide.Plus, if (sheets.gm) "Nova ficha" else "Criar minha ficha") }
         }
         if (sheets.waiting) Text("Há mudanças na ficha aguardando o mestre.", color = MaterialTheme.colorScheme.tertiary)
         if (character == null) {

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -43,7 +42,7 @@ fun TemplateScreen(
     // qualquer tipo, como na cópia da campanha: quem confere é o núcleo
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from -> from?.let(onImport) }
     val save = rememberExport("modelo-de-ficha.json", Core::templateFile, export)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onBack) { Text("Voltar ao bestiário") }
         Text("Modelos prontos", style = MaterialTheme.typography.titleMedium)
         Text("Em uso: ${sheets.systemName}")

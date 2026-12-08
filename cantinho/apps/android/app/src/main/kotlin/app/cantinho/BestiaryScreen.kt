@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -31,7 +30,7 @@ fun BestiaryScreen(campaign: String, creatures: List<Creature>, drafts: Drafts, 
     var selected by rememberSaveable(campaign) { mutableStateOf<String?>(null) }
     var modelling by rememberSaveable(campaign) { mutableStateOf(false) }
     if (modelling) return template { modelling = false }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton({ modelling = true }) { Text("Modelo de ficha") }
         Text("Bestiário", style = MaterialTheme.typography.titleMedium)
         Roster(
@@ -79,7 +78,7 @@ private fun CreatureEditor(campaign: String, creature: Creature, drafts: Drafts,
         focus.clearFocus()
         placed = false
         change({ placeCreature(it, newId(), creature.id) }) { placed = it }
-    }) { Text("Pôr no mapa") }
+    }) { Labeled(Lucide.MapPin, "Pôr no mapa") }
     if (placed) Text("Pino no centro do mapa.")
     MonsterSheetEditor(creature.sheet, drafts, prefix) { mutation, done ->
         change({ editCreatureSheet(it, creature.id, mutation) }, done)

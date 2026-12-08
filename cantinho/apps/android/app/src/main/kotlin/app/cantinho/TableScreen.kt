@@ -17,11 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -60,12 +59,13 @@ fun Confirm(title: String, confirm: String, onConfirm: () -> Unit, onDismiss: ()
 }
 
 @Composable
-fun CodeField(code: String, label: String, onChange: (String) -> Unit) {
+fun CodeField(code: String, label: String, action: (@Composable () -> Unit)? = null, onChange: (String) -> Unit) {
     OutlinedTextField(
         code,
         onChange,
         Modifier.fillMaxWidth(),
         label = { Text(label) },
+        trailingIcon = action,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
     )
 }
@@ -96,7 +96,7 @@ fun Joining(net: Net?, onCancel: () -> Unit) {
 /** `busy`: a última tentativa de abrir achou a porta ocupada. */
 @Composable
 fun TableScreen(home: Home, item: Campaign, board: Board?, busy: Boolean, ask: Ask, guard: Guard) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Rede local", style = MaterialTheme.typography.titleMedium)
         if (item.gm) Hosting(home.net, item, busy, ask) else Playing(home, item, ask, guard)
         if (board != null) {
@@ -109,7 +109,7 @@ fun TableScreen(home: Home, item: Campaign, board: Board?, busy: Boolean, ask: A
 @Composable
 private fun Renaming(board: Board, ask: Ask) {
     var open by rememberSaveable { mutableStateOf(false) }
-    OutlinedButton({ open = true }) { Text("Renomear campanha") }
+    OutlinedButton({ open = true }) { Labeled(Lucide.Pencil, "Renomear campanha") }
     if (open) {
         CampaignDialog("Renomear campanha", "Salvar", board.name, board.description, { name, description ->
             ask { Core.execute(board.campaign, renameCampaign(name, description).toString()) }
@@ -123,7 +123,7 @@ private fun Hosting(open: Net?, item: Campaign, busy: Boolean, ask: Ask) {
     if (net == null) {
         Text("A mesa está fechada: ninguém entra nem recebe mudanças.")
         if (open != null) Warning("Abrir aqui fecha a outra conexão.")
-        MainButton({ ask { Core.openNetwork(item.id) } }) { Text("Abrir na rede") }
+        MainButton({ ask { Core.openNetwork(item.id) } }) { Labeled(Lucide.Wifi, "Abrir na rede") }
         if (busy) {
             Warning("Dá para usar outra porta, mas o código muda e os jogadores precisam do novo.")
             OutlinedButton({
@@ -136,23 +136,31 @@ private fun Hosting(open: Net?, item: Campaign, busy: Boolean, ask: Ask) {
         return
     }
     if (net.localOnly) Warning("Sem rede local neste aparelho: só ele mesmo consegue entrar com este código.")
-    Text("Código de entrada")
-    SelectionContainer { Text(net.code, fontFamily = FontFamily.Monospace) }
-    Text("Os jogadores só alcançam a mesa com o Cantinho aberto na tela.", style = MaterialTheme.typography.bodySmall)
     val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton({ clipboard.setPrimaryClip(ClipData.newPlainText("Código da mesa", net.code)) }) { Text("Copiar") }
-        OutlinedButton({ ask(Core::disconnect) }) { Text("Fechar na rede") }
-    }
+    // o código num campo só de leitura (dá para selecionar), com o Copiar grudado nele
+    OutlinedTextField(
+        net.code,
+        {},
+        Modifier.fillMaxWidth(),
+        readOnly = true,
+        label = { Text("Código de entrada") },
+        singleLine = true,
+        textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
+        trailingIcon = {
+            TextButton({ clipboard.setPrimaryClip(ClipData.newPlainText("Código da mesa", net.code)) }) { Labeled(Lucide.Copy, "Copiar") }
+        },
+    )
+    Text("Os jogadores só alcançam a mesa com o Cantinho aberto na tela.", style = MaterialTheme.typography.bodySmall)
+    OutlinedButton({ ask(Core::disconnect) }) { Labeled(Lucide.WifiOff, "Fechar na rede") }
     net.waiting.forEach { who ->
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("${who.name} quer entrar", style = MaterialTheme.typography.titleSmall)
                 Text("Confira o número:")
                 BigNumber(who.number)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MainButton({ ask { Core.accept(who.id) } }) { Text("Aceitar") }
-                    OutlinedButton({ ask { Core.reject(who.id) } }) { Text("Recusar") }
+                ButtonRow {
+                    MainButton({ ask { Core.accept(who.id) } }) { Labeled(Lucide.Check, "Aceitar") }
+                    OutlinedButton({ ask { Core.reject(who.id) } }) { Labeled(Lucide.X, "Recusar") }
                 }
             }
         }
@@ -172,13 +180,15 @@ private fun Playing(home: Home, item: Campaign, ask: Ask, guard: Guard) {
     }
     if (net?.status == "waiting") BigNumber(net.number)
     if (net?.online != null) {
-        OutlinedButton({ ask(Core::disconnect) }) { Text("Desconectar") }
+        OutlinedButton({ ask(Core::disconnect) }) { Labeled(Lucide.Unplug, "Desconectar") }
         return
     }
     if (home.pending > 0) Warning("O que você fez está na fila e vai quando a conexão voltar (${home.pending}).")
-    if (item.hasCode) MainButton({ connect { Core.reconnect(item.id) } }) { Text("Reconectar") }
-    CodeField(code, "Código novo, se o endereço do mestre mudou") { code = it }
-    OutlinedButton({ connect { Core.join(code) } }, enabled = code.isNotBlank()) { Text("Conectar") }
+    if (item.hasCode) MainButton({ connect { Core.reconnect(item.id) } }) { Labeled(Lucide.RefreshCw, "Reconectar") }
+    // o botão fica dentro do campo do código que ele usa
+    CodeField(code, "Código novo, se o endereço do mestre mudou", {
+        TextButton({ connect { Core.join(code) } }, enabled = code.isNotBlank()) { Labeled(Lucide.Plug, "Conectar") }
+    }) { code = it }
 }
 
 /** `net`: a mesa aberta por mim, para dizer quem está conectado. */

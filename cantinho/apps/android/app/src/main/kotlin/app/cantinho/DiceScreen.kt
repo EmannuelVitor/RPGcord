@@ -10,14 +10,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 import java.text.DateFormat
@@ -52,16 +50,16 @@ fun DiceScreen(dice: Dice, gm: Boolean, execute: Execute) {
     var rolling by remember { mutableStateOf(false) }
     val spec = Spec(sides, quantity.toIntOrNull() ?: 1, modifier.toIntOrNull() ?: 0, mode)
     val time = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Locale.forLanguageTag("pt-BR")) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val list = rememberLazyListState()
+    LazyColumn(Modifier.fillMaxSize().lazyBar(list), list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 dice.character?.let { Mine(it, dice.status) }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    faces.forEach { FilterChip(it == sides, { sides = it }, { Text("d$it") }) }
-                }
+                // os lados só entre os do catálogo, que são os que o núcleo aceita
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumberField("Quantidade", quantity, Modifier.weight(1f)) { quantity = it }
-                    NumberField("Modificador", modifier, Modifier.weight(1f)) { modifier = it }
+                    NumberField("Quantidade", quantity) { quantity = it }
+                    Choice("Dado", faces.map { it to "d$it" }, sides, Modifier.weight(1f)) { sides = it }
+                    NumberField("Modificador", modifier) { modifier = it }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MODES.forEach { (key, label) -> FilterChip(key == mode, { mode = key }, { Text(label) }) }
@@ -73,7 +71,7 @@ fun DiceScreen(dice: Dice, gm: Boolean, execute: Execute) {
                     },
                     Modifier.fillMaxWidth(),
                     enabled = !rolling,
-                ) { Text("Rolar ${spec.formula}") }
+                ) { Labeled(Lucide.Dices, "Rolar ${spec.formula}") }
                 if (dice.waiting > 0) {
                     Text("Rolagens aguardando o mestre: ${dice.waiting}", color = MaterialTheme.colorScheme.tertiary)
                 }
@@ -125,14 +123,4 @@ fun Bar(current: Double, max: Double) = LinearProgressIndicator(
     { if (max > 0) (current / max).toFloat() else 0f },
     Modifier.fillMaxWidth(),
     drawStopIndicator = {},
-)
-
-@Composable
-private fun NumberField(label: String, value: String, modifier: Modifier, onChange: (String) -> Unit) = OutlinedTextField(
-    value,
-    onChange,
-    modifier,
-    label = { Text(label) },
-    singleLine = true,
-    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
 )

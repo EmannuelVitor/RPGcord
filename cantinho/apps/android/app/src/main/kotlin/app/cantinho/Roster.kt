@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -43,9 +42,9 @@ fun Roster(items: List<RosterItem>, selected: String?, create: String, empty: St
     var query by rememberSaveable { mutableStateOf("") }
     val shown = items.matching(query)
     OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Buscar") }, singleLine = true)
-    MainButton(onCreate) { Text(create) }
+    MainButton(onCreate) { Labeled(Lucide.Plus, create) }
     if (shown.isEmpty()) Empty(if (items.isEmpty()) empty else "Nada corresponde à busca.")
-    Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.heightIn(max = 220.dp).scrollWithBar(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         shown.forEach { item ->
             val picked = item.id == selected
             Surface(

@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -83,7 +83,8 @@ fun ColumnScope.Campaigns(
         Text("Campanhas de ${home.name}", Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleLarge)
         TextButton({ naming = true }) { Text("Trocar nome") }
     }
-    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val list = rememberLazyListState()
+    LazyColumn(Modifier.weight(1f).lazyBar(list), list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (home.campaigns.isEmpty()) item { Empty("Nenhuma campanha neste aparelho ainda.") }
         items(home.campaigns, key = { it.id }) { item ->
             Card {
@@ -123,7 +124,7 @@ fun ColumnScope.Campaigns(
             )
         }
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    ButtonRow {
         MainButton({ creating = true }) { Labeled(Lucide.Plus, "Nova campanha") }
         OutlinedButton({ joining = true }) { Labeled(Lucide.LogIn, "Entrar com código") }
         OutlinedButton({ pickCopy.launch(arrayOf("*/*")) }) { Labeled(Lucide.Upload, "Restaurar cópia") }

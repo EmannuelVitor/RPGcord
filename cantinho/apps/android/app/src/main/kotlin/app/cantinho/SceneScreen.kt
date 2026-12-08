@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -75,13 +74,13 @@ fun SceneScreen(
             modifier, maxChars = 80, keyboard = keyboard,
         )
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Typed("nome", "Nome da cena", scene.name, Modifier.fillMaxWidth(), KeyboardType.Text) { name -> { setScene(it) { put("name", name) } } }
         Text("Imagem do mapa", style = MaterialTheme.typography.titleMedium)
         MainButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-            Text("Escolher imagem")
+            Labeled(Lucide.Image, "Escolher imagem")
         }
-        if (scene.image != null) OutlinedButton({ onImage(null) }) { Text("Tirar a imagem") }
+        if (scene.image != null) OutlinedButton({ onImage(null) }) { Labeled(Lucide.ImageOff, "Tirar a imagem") }
         Text("Ajuste")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FITS.forEach { (value, label) -> FilterChip(value == scene.fit, { save { put("fit", value) } }, { Text(label) }) }
@@ -105,7 +104,7 @@ fun SceneScreen(
         }
 
         Text("Luzes", style = MaterialTheme.typography.titleMedium)
-        FilledTonalButton(onPlaceLight) { Text("Colocar luz") }
+        FilledTonalButton(onPlaceLight) { Labeled(Lucide.Lightbulb, "Colocar luz") }
         scene.lights.forEach { light ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(light.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)

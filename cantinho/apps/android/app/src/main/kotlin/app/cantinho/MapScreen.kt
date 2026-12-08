@@ -9,7 +9,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,7 +25,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ButtonDefaults
@@ -243,10 +241,13 @@ fun MapScreen(
                 }
                 // no celular o cartão e o editor de luz sobem de baixo; no tablet ocupam o painel do lado
                 if (!tablet && (card != null || draft != null)) {
+                    // solto das bordas, como os modais do PC
                     Surface(
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                        Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth(),
                         shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        shadowElevation = 8.dp,
                     ) {
                         // o editor é mais baixo que o cartão, para sobrar mapa onde ver a luz
                         if (draft != null) Editor(draft, scene, Modifier.heightIn(max = 300.dp)) else Card(board, card!!, Modifier.heightIn(max = 380.dp))
@@ -360,12 +361,12 @@ private fun TabBar(tabs: List<PanelTab>, selected: String?, requests: Int, verti
         }
     }
     if (vertical) {
-        Column(Modifier.fillMaxHeight().background(SurfaceColor).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 8.dp)) {
+        Column(Modifier.fillMaxHeight().background(SurfaceColor).scrollWithBar(rememberScrollState()).padding(horizontal = 6.dp, vertical = 8.dp)) {
             tabs.forEach { Item(it) }
         }
     } else {
         BoxWithConstraints(Modifier.fillMaxWidth().background(SurfaceColor)) {
-            Row(Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth), horizontalArrangement = Arrangement.SpaceEvenly) {
+            Row(Modifier.scrollWithBar(rememberScrollState(), vertical = false).widthIn(min = maxWidth), horizontalArrangement = Arrangement.SpaceEvenly) {
                 tabs.forEach { Item(it) }
             }
         }

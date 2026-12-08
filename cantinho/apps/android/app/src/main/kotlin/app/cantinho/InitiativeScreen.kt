@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -53,7 +52,7 @@ fun InitiativeScreen(campaign: String, initiative: Initiative, gm: Boolean, draf
 
     // uma coluna comum: numa LazyColumn o campo seria descartado ao rolar
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("Rodada ${initiative.round}", style = MaterialTheme.typography.titleMedium)
@@ -95,7 +94,7 @@ fun InitiativeScreen(campaign: String, initiative: Initiative, gm: Boolean, draf
         }
 
         if (gm) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ButtonRow {
                 if (initiative.running) {
                     OutlinedButton({ send(advanceInitiative(false)) }) { Text("Anterior") }
                     MainButton({ send(advanceInitiative(true)) }) { Text("Próximo") }
@@ -104,7 +103,7 @@ fun InitiativeScreen(campaign: String, initiative: Initiative, gm: Boolean, draf
                 }
             }
             AddEntry(campaign, initiative.free, change)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ButtonRow {
                 // há pinos: ou na ordem ou fora dela
                 OutlinedButton(
                     { if (entries.isEmpty()) send(rollInitiative()) else asking = "rolar" },
@@ -142,33 +141,29 @@ private fun AddEntry(campaign: String, free: List<Token>, change: Change) {
     if (chosen == null) {
         OutlinedTextField(name, { name = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("Nome") }, singleLine = true)
     }
-    OutlinedTextField(
-        value,
-        { value = it },
-        Modifier.fillMaxWidth(),
-        label = { Text("Valor inicial") },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-    )
-    FilledTonalButton(
-        {
-            focus.clearFocus()
-            adding = true
-            val id = newId()
-            val entry = chosen?.name ?: name
-            val typed = typedValue(value)
-            val pin = chosen?.id
-            change({ addEntry(it.view, id, pin, entry, typed) }) { ok ->
-                adding = false
-                if (ok) {
-                    token = null
-                    name = ""
+    // o valor e o botão que o usa, lado a lado
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        NumberField("Valor inicial", value) { value = it }
+        FilledTonalButton(
+            {
+                focus.clearFocus()
+                adding = true
+                val id = newId()
+                val entry = chosen?.name ?: name
+                val typed = typedValue(value)
+                val pin = chosen?.id
+                change({ addEntry(it.view, id, pin, entry, typed) }) { ok ->
+                    adding = false
+                    if (ok) {
+                        token = null
+                        name = ""
+                    }
                 }
-            }
-        },
-        Modifier.fillMaxWidth(),
-        enabled = !adding && (chosen != null || name.isNotBlank()),
-    ) { Text("Adicionar") }
+            },
+            Modifier.weight(1f),
+            enabled = !adding && (chosen != null || name.isNotBlank()),
+        ) { Labeled(Lucide.Plus, "Adicionar") }
+    }
 }
 
 @Composable

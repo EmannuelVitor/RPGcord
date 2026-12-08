@@ -59,10 +59,14 @@ private val Danger = Color(0xFFFB7185)
 private val Line = Color(0xFF342A5C)
 /** Borda de campo e botão: 3:1 sobre o fundo (o ink-ghost do Yoru), para o contorno se ver. */
 private val LineStrong = Color(0xFF6B6490)
+val ScrollThumb = LineStrong
 
 private val colors = darkColorScheme(
     primary = Accent,
     onPrimary = Background,
+    // o turno atual da iniciativa: o lilás do balão enviado do Yoru
+    primaryContainer = Color(0xFF3A2A78),
+    onPrimaryContainer = Ink,
     secondaryContainer = Selected,
     onSecondaryContainer = Highlight,
     tertiary = Warn,

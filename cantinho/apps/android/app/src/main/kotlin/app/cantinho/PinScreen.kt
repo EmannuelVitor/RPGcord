@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -52,7 +51,7 @@ fun PinCard(board: Board, token: Token, drafts: Drafts, change: Change, execute:
         execute(command) {}
     }
 
-    Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.scrollWithBar(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(token.name, style = MaterialTheme.typography.titleMedium)
@@ -64,7 +63,7 @@ fun PinCard(board: Board, token: Token, drafts: Drafts, change: Change, execute:
             TextButton(onClose) { Text("Fechar") }
         }
         if (board.handles(token)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ButtonRow {
                 OutlinedButton({ send(lockToken(token.id, !token.locked)) }) { Text(if (token.locked) "Liberar" else "Fixar") }
                 if (board.gm) {
                     OutlinedButton({

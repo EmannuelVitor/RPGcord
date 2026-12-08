@@ -78,6 +78,7 @@ data class Board(
     val journal: String = "",
     /** Como o bestiário: só de quem recebe os segredos. */
     val npcs: List<Npc>? = null,
+    val description: String = "",
 ) {
     /** Como na tela do PC; quem decide de verdade é o núcleo. */
     fun movable(token: Token) = gm || (token.mine && !token.locked)
@@ -154,6 +155,8 @@ private fun asset(id: String, json: JSONObject) = Asset(
     underFog = json.getBoolean("fog_affected"),
 )
 
+fun renameCampaign(name: String, description: String): JSONObject = command("rename_campaign").put("name", name).put("description", description)
+
 /** `null` enquanto este aparelho não tem a visão da campanha. */
 fun parseBoard(state: Any): Board? {
     val snapshot = (state as JSONObject).optJSONObject("snapshot") ?: return null
@@ -165,6 +168,7 @@ fun parseBoard(state: Any): Board? {
     return Board(
         campaign = view.getString("campaign"),
         name = view.getString("name"),
+        description = view.optString("description"),
         gm = gm,
         // fora da cena vem o texto "away"
         scene = view.optJSONObject("scene")?.let { scene(it.getJSONObject("here")) },

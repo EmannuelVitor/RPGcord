@@ -68,6 +68,16 @@ class BoardTest {
     }
 
     @Test
+    fun theCampaignHasADescriptionAndCanBeRenamed() {
+        val described = state(here).apply { getJSONObject("snapshot").getJSONObject("view").put("description", "No alto da serra") }
+        assertEquals("No alto da serra", parseBoard(described)!!.description)
+        assertEquals(
+            JSONObject("""{"type":"rename_campaign","name":"Torre","description":""}""").toString(),
+            renameCampaign("Torre", "").toString(),
+        )
+    }
+
+    @Test
     fun awayHasNoScene() {
         assertNull(parseBoard(state("\"away\""))!!.scene)
     }

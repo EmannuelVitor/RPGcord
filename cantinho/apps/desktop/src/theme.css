@@ -133,3 +133,23 @@
     @apply border-t border-line pt-4;
   }
 }
+
+/* Botões (e campo) grudados num só controle. Fora das camadas para valer sobre o rounded-* de cada peça. */
+.joined {
+  display: flex;
+  align-items: stretch;
+}
+
+.joined > * + * {
+  margin-left: 1px;
+}
+
+.joined > :not(:first-child) {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.joined > :not(:last-child) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}

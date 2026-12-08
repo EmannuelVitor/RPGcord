@@ -1,5 +1,5 @@
-import { type InputHTMLAttributes, type TextareaHTMLAttributes, useEffect, useRef, useState } from "react";
-import { Field, inputStyle } from "./Field";
+import { type TextareaHTMLAttributes, useEffect, useRef, useState } from "react";
+import { Field, type FieldProps, inputStyle } from "./Field";
 import { save } from "./saving";
 
 /** O rascunho de um campo. Enquanto a pessoa digita, o que chega de fora não o apaga. */
@@ -32,7 +32,7 @@ function useDraft(value: string | number, onCommit: (value: string) => unknown) 
   };
 }
 
-type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "value"> & { label: string; value: string | number; onCommit: (value: string) => unknown };
+type Props = Omit<FieldProps, "value"> & { value: string | number; onCommit: (value: string) => unknown };
 
 /** Campo que só grava quando a pessoa termina: ao sair, no Enter ou ao soltar o controle deslizante. */
 export function Commit({ value, onCommit, ...props }: Props) {

@@ -31,12 +31,12 @@ export function Dialog({ title, confirm, tone = "primary", onConfirm, onCancel, 
     <dialog
       ref={ref}
       onCancel={onCancel}
-      className="m-auto w-96 max-w-[calc(100vw-2rem)] rounded-window border border-line bg-surface p-5 text-ink shadow-(--shadow-popover) backdrop:bg-scrim"
+      className="m-auto max-h-[calc(100vh-4rem)] w-[26rem] max-w-[calc(100vw-4rem)] overflow-y-auto rounded-window border border-line bg-surface p-6 text-ink shadow-(--shadow-popover) backdrop:bg-scrim"
     >
-      <form onSubmit={submit} className="flex flex-col gap-3">
+      <form onSubmit={submit} className="flex flex-col gap-4">
         <h2 className="text-lg">{title}</h2>
         {children}
-        <div className="mt-1 flex justify-end gap-2">
+        <div className="mt-2 flex justify-end gap-2">
           <Button onClick={onCancel}>Cancelar</Button>
           <Button type="submit" tone={tone}>
             {confirm}

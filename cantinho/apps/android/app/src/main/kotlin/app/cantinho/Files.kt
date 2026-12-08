@@ -2,6 +2,7 @@ package app.cantinho
 
 import android.content.ContentResolver
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -42,3 +43,8 @@ private fun <T> stored(act: () -> T?): T = try {
 fun ContentResolver.read(from: Uri): ByteArray = stored { openInputStream(from)?.use { it.readBytes() } }
 
 fun ContentResolver.write(to: Uri, bytes: ByteArray) = stored { openOutputStream(to, "wt")?.use { it.write(bytes) } }
+
+/** O nome que o seletor mostrou. */
+fun ContentResolver.name(of: Uri): String = stored {
+    query(of, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+}

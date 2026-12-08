@@ -40,6 +40,9 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
     /** A ação que espera a pessoa aceitar fechar a conexão aberta; aqui para a pergunta sobreviver ao giro. */
     var switching by mutableStateOf<(() -> Unit)?>(null)
 
+    /** O modelo de ficha que espera confirmação; aqui pelo mesmo motivo. */
+    var replacingTemplate by mutableStateOf<TemplateChange?>(null)
+
     val drafts = Drafts()
 
     private val files = app.contentResolver
@@ -191,6 +194,11 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
             if (e.code != "exists") throw e
             _replacing.value = copy
         }
+    }
+
+    fun pickTemplate(campaign: String, from: Uri) = run {
+        val command = importTemplate(files.read(from))
+        replacingTemplate = TemplateChange(campaign, "Importar “${files.name(from)}”?", command)
     }
 
     fun confirmRestore() {

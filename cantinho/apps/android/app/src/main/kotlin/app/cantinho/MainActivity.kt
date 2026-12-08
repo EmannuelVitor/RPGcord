@@ -68,7 +68,12 @@ class MainActivity : ComponentActivity() {
                                 setImage = { from, command -> model.setImage(map.campaign, from, command) },
                                 onNewPin = { name, color, from -> model.createPin(map.campaign, name, color, from) },
                                 onPlaceMine = { done -> model.placeMyPin(map.campaign, done) },
-                                table = { TableScreen(current, item, map.board, error == "busy", model::ask, guard, model::export) },
+                                table = { TableScreen(current, item, map.board, error == "busy", model::ask, guard) },
+                                template = { back ->
+                                    map.board?.let { board ->
+                                        TemplateScreen(board.campaign, board.sheets, { model.replacingTemplate = it }, { model.pickTemplate(board.campaign, it) }, model::export, back)
+                                    }
+                                },
                             )
                             else -> Campaigns(
                                 current,
@@ -92,6 +97,11 @@ class MainActivity : ComponentActivity() {
                 if (replacing != null) {
                     Confirm("Substituir a campanha?", "Substituir", model::confirmRestore, model::cancelRestore) {
                         Text("Essa campanha já existe neste aparelho. O que há nela será trocado pelo conteúdo da cópia.")
+                    }
+                }
+                model.replacingTemplate?.let { change ->
+                    Confirm(change.title, "Substituir", { model.execute(change.campaign, change.command) {} }, { model.replacingTemplate = null }) {
+                        Text("Os campos atuais da ficha serão substituídos.")
                     }
                 }
                 model.switching?.let { action ->

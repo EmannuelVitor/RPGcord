@@ -149,8 +149,7 @@ class FlowTest {
         if (!tablet) tap("Voltar")
         see("120%")
 
-        // no tablet a Mesa, ao lado, também tem um título "Ficha"
-        screen.onNode(hasText("Ficha") and hasClickAction()).performClick()
+        tap("Ficha")
         tap("Nova ficha")
         see("Nome do personagem")
         if (!tablet) tap("Voltar")
@@ -182,6 +181,19 @@ class FlowTest {
         tap("Apagar")
         screen.waitUntil(10_000) { board().creatures!!.isEmpty() }
         assertEquals(2, board().tokens.size)
+
+        // modelo pronto: só troca depois de confirmar
+        scrollTap("Modelo de ficha")
+        val before = board().sheets.systemId
+        val preset = parsePresets(unwrap(Core.catalog())).first { it.id != before }
+        scrollTap(preset.name)
+        scrollTap("Aplicar à campanha")
+        tap("Cancelar")
+        assertEquals(before, board().sheets.systemId)
+        scrollTap("Aplicar à campanha")
+        tap("Substituir")
+        screen.waitUntil(10_000) { board().sheets.systemId == preset.id }
+        scrollTap("Voltar ao bestiário")
 
         // diário e NPCs: sair do painel grava o que foi digitado
         if (!tablet) tap("Voltar")

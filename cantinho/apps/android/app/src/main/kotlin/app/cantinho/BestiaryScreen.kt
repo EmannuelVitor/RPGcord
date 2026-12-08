@@ -28,9 +28,12 @@ import androidx.compose.ui.unit.dp
 // O bestiário de apps/desktop/src/prep/PreparePanel.tsx.
 
 @Composable
-fun BestiaryScreen(campaign: String, creatures: List<Creature>, drafts: Drafts, change: Change, execute: Execute, setImage: SetImage) {
+fun BestiaryScreen(campaign: String, creatures: List<Creature>, drafts: Drafts, change: Change, execute: Execute, setImage: SetImage, template: @Composable (back: () -> Unit) -> Unit) {
     var selected by rememberSaveable(campaign) { mutableStateOf<String?>(null) }
+    var modelling by rememberSaveable(campaign) { mutableStateOf(false) }
+    if (modelling) return template { modelling = false }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton({ modelling = true }) { Text("Modelo de ficha") }
         Text("Bestiário", style = MaterialTheme.typography.titleMedium)
         Roster(
             creatures.map { RosterItem(it.id, it.name, "Nível ${it.sheet.level} · ${it.sheet.hp} PV") },

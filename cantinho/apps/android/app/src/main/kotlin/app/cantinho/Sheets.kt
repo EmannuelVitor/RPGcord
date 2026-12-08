@@ -27,6 +27,8 @@ data class Sheets(
     val you: String = "",
     val gm: Boolean = false,
     val template: String = "",
+    val systemId: String = "",
+    val systemName: String = "",
     val fields: List<Field> = emptyList(),
     val characters: List<Character> = emptyList(),
     val players: List<Player> = emptyList(),
@@ -60,6 +62,8 @@ fun parseSheets(snapshot: JSONObject, view: JSONObject): Sheets {
         you = you,
         gm = view.getString("gm") == you,
         template = template?.text("name").orEmpty(),
+        systemId = template?.text("systemId").orEmpty(),
+        systemName = template?.text("systemName").orEmpty(),
         fields = List(fields?.length() ?: 0) {
             val field = fields!!.getJSONObject(it)
             Field(

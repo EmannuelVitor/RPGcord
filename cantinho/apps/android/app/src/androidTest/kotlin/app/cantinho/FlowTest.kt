@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -39,6 +41,12 @@ class FlowTest {
     private fun tap(text: String) {
         see(text)
         screen.onNodeWithText(text).performClick()
+    }
+
+    /** Um botão só de ícone, como o que abre um menu de ações. */
+    private fun press(label: String) {
+        screen.waitUntilAtLeastOneExists(hasContentDescription(label), 10_000)
+        screen.onNodeWithContentDescription(label).performClick()
     }
 
     /** Para o que fica abaixo no painel da cena. */
@@ -70,6 +78,7 @@ class FlowTest {
         type("Ana")
         tap("Começar")
         // o nome trocado vale para as mesas criadas depois
+        press("Mais opções")
         tap("Trocar nome")
         screen.onNode(hasSetTextAction()).performTextReplacement("Lia")
         tap("Salvar")
@@ -80,6 +89,7 @@ class FlowTest {
         tap("Criar")
 
         // a pergunta aberta sobrevive ao giro
+        press("Mais ações de Torre")
         tap("Apagar")
         recreate()
         tap("Cancelar")
@@ -97,7 +107,7 @@ class FlowTest {
             screen.onNodeWithTag("mapa").performClick()
             screen.onAllNodesWithText("Criatura do mestre").fetchSemanticsNodes().isNotEmpty()
         }
-        tap("Fechar")
+        press("Fechar")
 
         // névoa: escolher o pincel volta ao mapa com a barra, e "Mover" a recolhe
         tap("Cena")

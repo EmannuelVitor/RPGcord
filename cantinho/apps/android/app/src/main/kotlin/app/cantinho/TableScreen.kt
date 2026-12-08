@@ -18,11 +18,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,14 +45,16 @@ typealias Ask = (() -> String) -> Unit
 /** Roda a ação, perguntando antes se ela for fechar a conexão aberta. */
 typealias Guard = (() -> Unit) -> Unit
 
+/** A pergunta antes de agir (ui/Dialog.tsx no PC); `danger` quando a ação apaga ou desfaz algo. */
 @Composable
-fun Confirm(title: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, enabled: Boolean = true, content: @Composable () -> Unit) {
+fun Confirm(title: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, enabled: Boolean = true, danger: Boolean = false, content: @Composable () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = content,
-        confirmButton = { TextButton({ onConfirm(); onDismiss() }, enabled = enabled) { Text(confirm) } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
+        confirmButton = { MainButton({ onConfirm(); onDismiss() }, enabled = enabled, danger = danger) { Text(confirm) } },
+        dismissButton = { QuietButton(onDismiss) { Text("Cancelar") } },
+        shape = MaterialTheme.shapes.large,
     )
 }
 
@@ -89,7 +89,7 @@ fun Joining(net: Net?, onCancel: () -> Unit) {
             Text("Seu número de conferência. O mestre vê o mesmo antes de aceitar.")
             BigNumber(player.number)
         }
-        OutlinedButton(onCancel) { Text("Cancelar") }
+        QuietButton(onCancel) { Labeled(Lucide.X, "Cancelar") }
     }
 }
 
@@ -109,7 +109,7 @@ fun TableScreen(home: Home, item: Campaign, board: Board?, busy: Boolean, ask: A
 @Composable
 private fun Renaming(board: Board, ask: Ask) {
     var open by rememberSaveable { mutableStateOf(false) }
-    OutlinedButton({ open = true }) { Labeled(Lucide.Pencil, "Renomear campanha") }
+    QuietButton({ open = true }) { Labeled(Lucide.Pencil, "Renomear campanha") }
     if (open) {
         CampaignDialog("Renomear campanha", "Salvar", board.name, board.description, { name, description ->
             ask { Core.execute(board.campaign, renameCampaign(name, description).toString()) }
@@ -126,7 +126,7 @@ private fun Hosting(open: Net?, item: Campaign, busy: Boolean, ask: Ask) {
         MainButton({ ask { Core.openNetwork(item.id) } }) { Labeled(Lucide.Wifi, "Abrir na rede") }
         if (busy) {
             Warning("Dá para usar outra porta, mas o código muda e os jogadores precisam do novo.")
-            OutlinedButton({
+            QuietButton({
                 ask {
                     unwrap(Core.forgetPort(item.id))
                     Core.openNetwork(item.id)
@@ -151,7 +151,7 @@ private fun Hosting(open: Net?, item: Campaign, busy: Boolean, ask: Ask) {
         },
     )
     Text("Os jogadores só alcançam a mesa com o Cantinho aberto na tela.", style = MaterialTheme.typography.bodySmall)
-    OutlinedButton({ ask(Core::disconnect) }) { Labeled(Lucide.WifiOff, "Fechar na rede") }
+    QuietButton({ ask(Core::disconnect) }) { Labeled(Lucide.WifiOff, "Fechar na rede") }
     net.waiting.forEach { who ->
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -160,7 +160,7 @@ private fun Hosting(open: Net?, item: Campaign, busy: Boolean, ask: Ask) {
                 BigNumber(who.number)
                 ButtonRow {
                     MainButton({ ask { Core.accept(who.id) } }) { Labeled(Lucide.Check, "Aceitar") }
-                    OutlinedButton({ ask { Core.reject(who.id) } }) { Labeled(Lucide.X, "Recusar") }
+                    QuietButton({ ask { Core.reject(who.id) } }) { Labeled(Lucide.X, "Recusar") }
                 }
             }
         }
@@ -180,7 +180,7 @@ private fun Playing(home: Home, item: Campaign, ask: Ask, guard: Guard) {
     }
     if (net?.status == "waiting") BigNumber(net.number)
     if (net?.online != null) {
-        OutlinedButton({ ask(Core::disconnect) }) { Labeled(Lucide.Unplug, "Desconectar") }
+        QuietButton({ ask(Core::disconnect) }) { Labeled(Lucide.Unplug, "Desconectar") }
         return
     }
     if (home.pending > 0) Warning("O que você fez está na fila e vai quando a conexão voltar (${home.pending}).")
@@ -225,13 +225,13 @@ private fun Members(net: Net.Master?, item: Campaign, members: List<Member>, ask
                 if (about.isNotEmpty()) Text(about.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (item.gm && !member.gm) {
-                TextButton({ removing = member.id }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Remover") }
+                IconAction(Lucide.UserMinus, "Remover ${member.name}", danger = true) { removing = member.id }
             }
         }
     }
     members.find { it.id == removing }?.let { member ->
         val command = JSONObject().put("type", "remove_member").put("player", member.id).toString()
-        Confirm("Remover ${member.name}?", "Remover", { ask { Core.execute(item.id, command) } }, { removing = null }) {
+        Confirm("Remover ${member.name}?", "Remover", { ask { Core.execute(item.id, command) } }, { removing = null }, danger = true) {
             Text("A pessoa perde o acesso à mesa. Para voltar, precisa pedir para entrar de novo.")
         }
     }

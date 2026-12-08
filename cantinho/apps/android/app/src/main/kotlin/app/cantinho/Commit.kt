@@ -75,7 +75,7 @@ fun CommitField(
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { commit() }
     val focus = LocalFocusManager.current
     // número é curto: o campo tem o tamanho do que cabe nele, com o valor no meio (como no PC)
-    val number = keyboard == KeyboardType.Number
+    val number = keyboard == KeyboardType.Number || keyboard == KeyboardType.Decimal
     OutlinedTextField(
         drafts.text(key) ?: value,
         { drafts.type(key, it.take(maxChars)) },

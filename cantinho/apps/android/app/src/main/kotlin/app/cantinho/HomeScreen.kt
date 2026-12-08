@@ -8,23 +8,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,7 +28,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -49,14 +44,6 @@ fun NameStep(onName: (String) -> Unit) {
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Seu nome") }, singleLine = true)
         MainButton({ onName(name) }, Modifier.fillMaxWidth(), enabled = name.isNotBlank()) { Text("Começar") }
     }
-}
-
-/** Ícone e texto lado a lado, dentro de um botão. */
-@Composable
-fun Labeled(icon: ImageVector, text: String) {
-    Icon(icon, null, Modifier.size(18.dp))
-    Spacer(Modifier.width(8.dp))
-    Text(text)
 }
 
 @Composable
@@ -81,7 +68,14 @@ fun ColumnScope.Campaigns(
     Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         BrandMark(40.dp)
         Text("Campanhas de ${home.name}", Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleLarge)
-        TextButton({ naming = true }) { Text("Trocar nome") }
+        // o que se usa pouco fica no menu
+        MoreMenu(
+            "Mais opções",
+            listOf(
+                Action("Trocar nome", Lucide.Pencil) { naming = true },
+                Action("Restaurar cópia", Lucide.Upload) { pickCopy.launch(arrayOf("*/*")) },
+            ),
+        )
     }
     val list = rememberLazyListState()
     LazyColumn(Modifier.weight(1f).lazyBar(list), list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -107,8 +101,14 @@ fun ColumnScope.Campaigns(
                             )
                         }
                     }
-                    if (item.gm && !item.damaged) TextButton({ saveCopy(item.id) }) { Text("Cópia") }
-                    TextButton({ removing = item.id }) { Text(if (item.gm || item.damaged) "Apagar" else "Sair") }
+                    MoreMenu(
+                        "Mais ações de ${title(item, home.net)}",
+                        listOfNotNull(
+                            Action("Cópia", Lucide.Download) { saveCopy(item.id) }.takeIf { item.gm && !item.damaged },
+                            if (item.gm || item.damaged) Action("Apagar", Lucide.Trash, danger = true) { removing = item.id }
+                            else Action("Sair", Lucide.LogOut, danger = true) { removing = item.id },
+                        ),
+                    )
                 }
             }
         }
@@ -126,8 +126,7 @@ fun ColumnScope.Campaigns(
     }
     ButtonRow {
         MainButton({ creating = true }) { Labeled(Lucide.Plus, "Nova campanha") }
-        OutlinedButton({ joining = true }) { Labeled(Lucide.LogIn, "Entrar com código") }
-        OutlinedButton({ pickCopy.launch(arrayOf("*/*")) }) { Labeled(Lucide.Upload, "Restaurar cópia") }
+        QuietButton({ joining = true }) { Labeled(Lucide.LogIn, "Entrar com código") }
     }
     if (naming) {
         var name by rememberSaveable { mutableStateOf(home.name.orEmpty()) }
@@ -152,6 +151,7 @@ fun ColumnScope.Campaigns(
             if (owner) "Apagar" else "Sair",
             { if (owner) onDelete(item.id) else onLeave(item.id) },
             { removing = null },
+            danger = true,
         ) {
             Text(
                 if (owner) {

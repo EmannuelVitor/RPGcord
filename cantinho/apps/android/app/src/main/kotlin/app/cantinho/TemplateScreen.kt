@@ -1,5 +1,7 @@
 package app.cantinho
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,15 +44,19 @@ fun TemplateScreen(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from -> from?.let(onImport) }
     val save = rememberExport("modelo-de-ficha.json", Core::templateFile, export)
     Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onBack) { Text("Voltar ao bestiário") }
-        Text("Modelos prontos", style = MaterialTheme.typography.titleMedium)
+        TextButton(onBack) { Labeled(Lucide.ArrowLeft, "Voltar ao bestiário") }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Modelos prontos", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            MoreMenu("Mais opções do modelo", listOf(
+                Action("Importar modelo (JSON)", Lucide.FileUp) { picker.launch(arrayOf("*/*")) },
+                Action("Exportar o modelo salvo", Lucide.FileDown) { save(campaign) },
+            ))
+        }
         Text("Em uso: ${sheets.systemName}")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             presets.forEach { FilterChip(it == chosen, { picked = it.id }, { Text(it.name) }) }
         }
         Text(chosen.description)
-        MainButton({ onReplace(TemplateChange(campaign, "Aplicar “${chosen.name}”?", applyPreset(chosen.id))) }) { Text("Aplicar à campanha") }
-        OutlinedButton({ picker.launch(arrayOf("*/*")) }) { Text("Importar modelo (JSON)") }
-        OutlinedButton({ save(campaign) }) { Text("Exportar o modelo salvo") }
+        MainButton({ onReplace(TemplateChange(campaign, "Aplicar “${chosen.name}”?", applyPreset(chosen.id))) }) { Labeled(Lucide.Check, "Aplicar à campanha") }
     }
 }

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,7 +30,7 @@ fun BestiaryScreen(campaign: String, creatures: List<Creature>, drafts: Drafts, 
     var modelling by rememberSaveable(campaign) { mutableStateOf(false) }
     if (modelling) return template { modelling = false }
     Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton({ modelling = true }) { Text("Modelo de ficha") }
+        QuietButton({ modelling = true }) { Labeled(Lucide.SlidersHorizontal, "Modelo de ficha") }
         Text("Bestiário", style = MaterialTheme.typography.titleMedium)
         Roster(
             creatures.map { RosterItem(it.id, it.name, "Nível ${it.sheet.level} · ${it.sheet.hp} PV") },
@@ -69,10 +68,12 @@ private fun CreatureEditor(campaign: String, creature: Creature, drafts: Drafts,
     )
     Text("Cor do pino")
     ColorRow(PIN_COLORS, creature.color) { edit({ put("color", it) }) }
-    OutlinedButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-        Text(if (creature.hasImage) "Trocar a imagem" else "Imagem (opcional)")
+    ButtonRow {
+        QuietButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+            Labeled(Lucide.Image, if (creature.hasImage) "Trocar a imagem" else "Imagem (opcional)")
+        }
+        if (creature.hasImage) QuietButton({ image(null) }) { Labeled(Lucide.ImageOff, "Tirar a imagem") }
     }
-    if (creature.hasImage) OutlinedButton({ image(null) }) { Text("Tirar a imagem") }
     MainButton({
         // sai do campo antes: o pino leva o que foi digitado
         focus.clearFocus()
@@ -83,11 +84,11 @@ private fun CreatureEditor(campaign: String, creature: Creature, drafts: Drafts,
     MonsterSheetEditor(creature.sheet, drafts, prefix) { mutation, done ->
         change({ editCreatureSheet(it, creature.id, mutation) }, done)
     }
-    OutlinedButton({ deleting = true }) { Text("Apagar criatura") }
+    QuietButton({ deleting = true }, danger = true) { Labeled(Lucide.Trash, "Apagar criatura") }
     if (deleting) {
         Confirm("Apagar “${creature.name}”?", "Apagar", {
             focus.clearFocus()
             execute(deleteCreature(creature.id)) {}
-        }, { deleting = false }) { Text("Não dá para desfazer.") }
+        }, { deleting = false }, danger = true) { Text("Não dá para desfazer.") }
     }
 }

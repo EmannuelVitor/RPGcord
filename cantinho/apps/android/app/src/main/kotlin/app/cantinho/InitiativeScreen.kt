@@ -13,16 +13,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -76,10 +72,10 @@ fun InitiativeScreen(campaign: String, initiative: Initiative, gm: Boolean, draf
                                 Modifier.width(88.dp),
                                 keyboard = KeyboardType.Number,
                             )
-                            TextButton({
+                            IconAction(Lucide.Trash, "Tirar ${entry.name}", danger = true) {
                                 focus.clearFocus()
                                 change({ removeEntry(it.view, entry.id) }) {}
-                            }) { Text("Tirar") }
+                            }
                         } else {
                             Text("${entry.value}", style = MaterialTheme.typography.titleMedium)
                         }
@@ -94,23 +90,23 @@ fun InitiativeScreen(campaign: String, initiative: Initiative, gm: Boolean, draf
         }
 
         if (gm) {
+            // as ações de menos uso do combate ficam no menu, ao lado do avanço de turno
+            val more = listOfNotNull(
+                // há pinos: ou na ordem ou fora dela
+                Action("Rolar todos os pinos", Lucide.Dices) { if (entries.isEmpty()) send(rollInitiative()) else asking = "rolar" }
+                    .takeIf { initiative.free.isNotEmpty() || entries.any { it.color != null } },
+                Action("Limpar combate", Lucide.RotateCcw, danger = true) { asking = "limpar" }.takeIf { entries.isNotEmpty() },
+            )
             ButtonRow {
                 if (initiative.running) {
-                    OutlinedButton({ send(advanceInitiative(false)) }) { Text("Anterior") }
-                    MainButton({ send(advanceInitiative(true)) }) { Text("Próximo") }
+                    QuietButton({ send(advanceInitiative(false)) }) { Labeled(Lucide.ChevronLeft, "Anterior") }
+                    MainButton({ send(advanceInitiative(true)) }) { Labeled(Lucide.ChevronRight, "Próximo") }
                 } else {
-                    MainButton({ send(advanceInitiative(true)) }, enabled = entries.isNotEmpty()) { Text("Iniciar combate") }
+                    MainButton({ send(advanceInitiative(true)) }, enabled = entries.isNotEmpty()) { Labeled(Lucide.Swords, "Iniciar combate") }
                 }
+                if (more.isNotEmpty()) MoreMenu("Mais ações do combate", more)
             }
             AddEntry(campaign, initiative.free, change)
-            ButtonRow {
-                // há pinos: ou na ordem ou fora dela
-                OutlinedButton(
-                    { if (entries.isEmpty()) send(rollInitiative()) else asking = "rolar" },
-                    enabled = initiative.free.isNotEmpty() || entries.any { it.color != null },
-                ) { Text("Rolar todos os pinos") }
-                OutlinedButton({ asking = "limpar" }, enabled = entries.isNotEmpty()) { Text("Limpar combate") }
-            }
         }
     }
     asking?.let { what ->
@@ -120,6 +116,7 @@ fun InitiativeScreen(campaign: String, initiative: Initiative, gm: Boolean, draf
             if (roll) "Rolar" else "Limpar",
             { send(if (roll) rollInitiative() else clearInitiative()) },
             { asking = null },
+            danger = !roll,
         ) { Text("A ordem atual se perde.") }
     }
 }
@@ -144,7 +141,7 @@ private fun AddEntry(campaign: String, free: List<Token>, change: Change) {
     // o valor e o botão que o usa, lado a lado
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         NumberField("Valor inicial", value) { value = it }
-        FilledTonalButton(
+        QuietButton(
             {
                 focus.clearFocus()
                 adding = true

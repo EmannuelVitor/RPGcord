@@ -2,14 +2,11 @@ package app.cantinho
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
@@ -47,9 +44,9 @@ private val Accent = Color(0xFFB9A2FF)
 /** A seleção sobre as superfícies (selected-solid do Lilás), com o realce suave como texto. */
 private val Selected = Color(0xFF2C2250)
 private val Highlight = Color(0xFFD3C6FF)
-private val Amber = Color(0xFFF2B65A)
+val Amber = Color(0xFFF2B65A)
 /** Texto sobre o âmbar: escuro, nunca branco. */
-private val OnAmber = Color(0xFF1B1305)
+val OnAmber = Color(0xFF1B1305)
 val Ink = Color(0xFFF3F0FF)
 private val InkDim = Color(0xFFB7AED3)
 val Scrim = Color(0x9E06040C)
@@ -113,11 +110,6 @@ fun CantinhoTheme(content: @Composable () -> Unit) = MaterialTheme(colors, shape
     // o Surface dá a cor do texto sobre o fundo
     Surface(Modifier.fillMaxSize(), color = colors.background, content = content)
 }
-
-/** O botão âmbar da ação principal: um por tela (Button tone="primary" no PC). */
-@Composable
-fun MainButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
-    Button(onClick, modifier, enabled, colors = ButtonDefaults.buttonColors(containerColor = Amber, contentColor = OnAmber), content = content)
 
 /** O aviso de lista ou área vazia, igual em todos os painéis (ui/Empty.tsx no PC). */
 @Composable

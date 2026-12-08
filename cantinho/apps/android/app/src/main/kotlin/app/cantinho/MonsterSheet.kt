@@ -1,12 +1,13 @@
 package app.cantinho
 
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
@@ -37,6 +38,7 @@ fun MonsterSheetEditor(sheet: MonsterSheet, drafts: Drafts, prefix: String, reve
             { reveal.toggle(key) },
             { Text(if (shown) "Visível" else "Oculto") },
             Modifier.semantics { contentDescription = "${if (shown) "Ocultar" else "Revelar"} $what" },
+            leadingIcon = { Icon(if (shown) Lucide.Eye else Lucide.EyeOff, null, Modifier.size(16.dp)) },
         )
     }
 
@@ -63,10 +65,10 @@ fun MonsterSheetEditor(sheet: MonsterSheet, drafts: Drafts, prefix: String, reve
     DETAIL_LISTS.forEach { list ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(list.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            TextButton({
+            QuietButton({
                 val id = newId()
                 edit({ addDetail(list, id) }) {}
-            }, Modifier.semantics { contentDescription = "Adicionar em ${list.title}" }) { Text("Adicionar") }
+            }, Modifier.semantics { contentDescription = "Adicionar em ${list.title}" }) { Labeled(Lucide.Plus, "Adicionar") }
         }
         sheet.lists[list.key].orEmpty().forEach { detail ->
             key(detail.id) {
@@ -85,7 +87,7 @@ fun MonsterSheetEditor(sheet: MonsterSheet, drafts: Drafts, prefix: String, reve
                 Input("value", detail.value, "Descrição", 2000, 2)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Eye("${list.prefix}:${detail.id}", detail.label)
-                    TextButton({ edit({ removeDetail(list.key, detail.id) }) {} }) { Text("Tirar ${detail.label}", maxLines = 1) }
+                    IconAction(Lucide.Trash, "Tirar ${detail.label}", danger = true) { edit({ removeDetail(list.key, detail.id) }) {} }
                 }
             }
         }

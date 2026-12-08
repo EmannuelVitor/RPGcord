@@ -1,5 +1,16 @@
 package app.cantinho
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -90,7 +101,13 @@ fun <T> Choice(label: String, options: List<Pair<T, String>>, selected: T, modif
 /** Botões vizinhos: perto um do outro, e descem para a linha de baixo quando não cabem. */
 @Composable
 fun ButtonRow(modifier: Modifier = Modifier, content: @Composable FlowRowScope.() -> Unit) =
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
+    FlowRow(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
 
 /** Rolagem com a barra do Cantinho (a mesma do PC): fina, na borda, só quando há o que rolar. */
 fun Modifier.scrollWithBar(state: ScrollState, vertical: Boolean = true) = this
@@ -127,4 +144,74 @@ private fun ContentDrawScope.bar(visible: Float, at: Float, vertical: Boolean) {
         Offset(start, size.height - thick - edge) to Size(thumb, thick)
     }
     drawRoundRect(ScrollThumb, offset, extent, CornerRadius(thick / 2))
+}
+
+// --- botões, com os tons do PC (ui/Button.tsx) ---
+
+private val ButtonPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+
+/** O fundo do botão quieto: o surface-hover do Yoru, que se vê tanto no fundo quanto sobre um cartão. */
+private val Quiet = Color(0xFF2A2147)
+
+/**
+ * O botão âmbar da ação principal: um por tela (tone="primary" no PC). Cantos de controle, não pílula.
+ * `danger`: a ação principal apaga algo, e o botão fica vermelho (tone="danger").
+ */
+@Composable
+fun MainButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, danger: Boolean = false, content: @Composable RowScope.() -> Unit) =
+    Button(
+        onClick, modifier, enabled, MaterialTheme.shapes.small,
+        if (danger) ButtonDefaults.buttonColors(DangerFill, Color.White) else ButtonDefaults.buttonColors(Amber, OnAmber),
+        contentPadding = ButtonPadding, content = content,
+    )
+
+private val DangerFill = Color(0xFFC92A50)
+
+/** As outras ações (tone="quiet" no PC); `danger` pinta o texto de vermelho. */
+@Composable
+fun QuietButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, danger: Boolean = false, content: @Composable RowScope.() -> Unit) =
+    Button(
+        onClick, modifier, enabled, MaterialTheme.shapes.small,
+        ButtonDefaults.buttonColors(Quiet, if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface),
+        contentPadding = ButtonPadding, content = content,
+    )
+
+/** Ícone e texto dentro de um botão. */
+@Composable
+fun Labeled(icon: ImageVector, text: String) {
+    Icon(icon, null, Modifier.size(18.dp))
+    Spacer(Modifier.width(8.dp))
+    Text(text)
+}
+
+/** Botão só com ícone (IconButton do PC); `label` é o nome lido pelo leitor de tela. */
+@Composable
+fun IconAction(icon: ImageVector, label: String, danger: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) =
+    IconButton(onClick, enabled = enabled) {
+        Icon(icon, label, Modifier.size(20.dp), tint = if (danger) MaterialTheme.colorScheme.error else LocalContentColor.current)
+    }
+
+/** Uma ação dentro do menu "⋮". */
+class Action(val text: String, val icon: ImageVector, val danger: Boolean = false, val onClick: () -> Unit)
+
+/** As ações secundárias juntas num menu; `label` diz de quê, para o leitor de tela. */
+@Composable
+fun MoreMenu(label: String, actions: List<Action>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconAction(Lucide.EllipsisVertical, label) { open = true }
+        DropdownMenu(open, { open = false }) {
+            actions.forEach { action ->
+                val tint = if (action.danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                DropdownMenuItem(
+                    { Text(action.text, color = tint) },
+                    {
+                        open = false
+                        action.onClick()
+                    },
+                    leadingIcon = { Icon(action.icon, null, Modifier.size(18.dp), tint = tint) },
+                )
+            }
+        }
+    }
 }

@@ -108,7 +108,7 @@ fun PlaceBar(onCancel: () -> Unit, modifier: Modifier) {
     Surface(modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Toque no mapa para colocar a luz", Modifier.weight(1f, fill = false))
-            TextButton(onCancel) { Text("Cancelar") }
+            TextButton(onCancel) { Labeled(Lucide.X, "Cancelar") }
         }
     }
 }

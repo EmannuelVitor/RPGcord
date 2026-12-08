@@ -14,12 +14,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Slider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -77,10 +75,12 @@ fun SceneScreen(
     Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Typed("nome", "Nome da cena", scene.name, Modifier.fillMaxWidth(), KeyboardType.Text) { name -> { setScene(it) { put("name", name) } } }
         Text("Imagem do mapa", style = MaterialTheme.typography.titleMedium)
-        MainButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-            Labeled(Lucide.Image, "Escolher imagem")
+        ButtonRow {
+            MainButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                Labeled(Lucide.Image, "Escolher imagem")
+            }
+            if (scene.image != null) QuietButton({ onImage(null) }) { Labeled(Lucide.ImageOff, "Tirar a imagem") }
         }
-        if (scene.image != null) OutlinedButton({ onImage(null) }) { Labeled(Lucide.ImageOff, "Tirar a imagem") }
         Text("Ajuste")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FITS.forEach { (value, label) -> FilterChip(value == scene.fit, { save { put("fit", value) } }, { Text(label) }) }
@@ -99,12 +99,12 @@ fun SceneScreen(
         }
         if (scene.fog) {
             ToolButtons(painting, onTool)
-            OutlinedButton({ covering = true }) { Text("Cobrir tudo") }
+            QuietButton({ covering = true }) { Labeled(Lucide.CloudFog, "Cobrir tudo") }
             Vision(board, scene, change, ::save)
         }
 
         Text("Luzes", style = MaterialTheme.typography.titleMedium)
-        FilledTonalButton(onPlaceLight) { Labeled(Lucide.Lightbulb, "Colocar luz") }
+        QuietButton(onPlaceLight) { Labeled(Lucide.Lightbulb, "Colocar luz") }
         scene.lights.forEach { light ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(light.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -113,8 +113,8 @@ fun SceneScreen(
                     { on -> change({ editLight(it.view, light.id) { put("enabled", on) } }) {} },
                     Modifier.semantics { contentDescription = "Acender ${light.name}" },
                 )
-                TextButton({ onEditLight(light) }) { Text("Editar") }
-                TextButton({ change({ deleteLight(it.view, light.id) }) {} }) { Text("Apagar") }
+                IconAction(Lucide.Pencil, "Editar ${light.name}") { onEditLight(light) }
+                IconAction(Lucide.Trash, "Apagar ${light.name}", danger = true) { change({ deleteLight(it.view, light.id) }) {} }
             }
         }
 
@@ -139,8 +139,8 @@ fun SceneScreen(
             fun toggle(key: String, to: Boolean) = change({ editAsset(it.view, asset.id) { put(key, to) } }) {}
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(asset.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                TextButton({ toggle("hidden", !asset.hidden) }) { Text(if (asset.hidden) "Mostrar" else "Ocultar") }
-                TextButton({ toggle("locked", !asset.locked) }) { Text(if (asset.locked) "Destravar" else "Travar") }
+                IconAction(if (asset.hidden) Lucide.EyeOff else Lucide.Eye, "${if (asset.hidden) "Mostrar" else "Ocultar"} ${asset.name}") { toggle("hidden", !asset.hidden) }
+                IconAction(if (asset.locked) Lucide.Lock else Lucide.LockOpen, "${if (asset.locked) "Destravar" else "Travar"} ${asset.name}") { toggle("locked", !asset.locked) }
             }
         }
 
@@ -159,7 +159,7 @@ fun SceneScreen(
     }
 
     if (covering) {
-        Confirm("Cobrir o mapa todo?", "Cobrir", { save { putAreas(emptyList()) } }, { covering = false }) {
+        Confirm("Cobrir o mapa todo?", "Cobrir", { save { putAreas(emptyList()) } }, { covering = false }, danger = true) {
             Text("Tudo o que foi revelado volta para a névoa.")
         }
     }
@@ -193,7 +193,7 @@ private fun Vision(board: Board, scene: Scene, change: Change, save: (JSONObject
             Column(Modifier.weight(1f)) {
                 Reach("${hero.name} (${hero.vision?.let { "${it.roundToInt()}%" } ?: "geral"})", hero.vision ?: scene.visionRadius, ::see)
             }
-            if (hero.vision != null) TextButton({ see(JSONObject.NULL) }) { Text("Geral") }
+            if (hero.vision != null) TextButton({ see(JSONObject.NULL) }) { Labeled(Lucide.RotateCcw, "Geral") }
         }
     }
 }

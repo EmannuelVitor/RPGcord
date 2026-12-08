@@ -11,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -108,15 +107,15 @@ fun SheetScreen(campaign: String, sheets: Sheets, drafts: Drafts, change: Change
             }
         }
         if (sheets.canDelete(character)) {
-            TextButton({
+            QuietButton({
                 // sai do campo antes: o que foi digitado é gravado antes de apagar
                 focus.clearFocus()
                 deleting = character.id
-            }) { Text("Apagar ficha") }
+            }, danger = true) { Labeled(Lucide.Trash, "Apagar ficha") }
         }
     }
     sheets.characters.find { it.id == deleting }?.let { doomed ->
-        Confirm("Apagar a ficha “${doomed.title}”?", "Apagar", { execute(deleteCharacter(doomed.id)) {} }, { deleting = null }) {
+        Confirm("Apagar a ficha “${doomed.title}”?", "Apagar", { execute(deleteCharacter(doomed.id)) {} }, { deleting = null }, danger = true) {
             Text("O pino desta ficha sai do mapa. Não dá para desfazer.")
         }
     }
@@ -152,9 +151,10 @@ private fun SheetField(field: Field, value: Any?, enabled: Boolean, drafts: Draf
                     drafts.commit(key, plain)
                     set({ number(it) + by }) {}
                 }
-                TextButton({ step(-1) }, enabled = enabled) { Text("−") }
-                NumberInput(key, field.label, value, Modifier.weight(1f), plain)
-                TextButton({ step(1) }, enabled = enabled) { Text("+") }
+                // o contador numa peça só, como no PC: menos, o valor e mais
+                IconAction(Lucide.Minus, "Diminuir ${field.label}", enabled = enabled) { step(-1) }
+                NumberInput(key, field.label, value, Modifier, plain)
+                IconAction(Lucide.Plus, "Aumentar ${field.label}", enabled = enabled) { step(1) }
             }
             "status" -> {
                 val status = value as? JSONObject

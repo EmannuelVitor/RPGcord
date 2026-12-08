@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Modifier
@@ -59,9 +57,9 @@ fun LightEditor(
             SwitchRow("Acesa", light.enabled) { onChange(light.copy(enabled = it)) }
         }
         ButtonRow {
-            MainButton(onSave) { Text("Salvar") }
-            TextButton(onCancel) { Text("Cancelar") }
-            if (!isNew) OutlinedButton(onDelete) { Text("Apagar") }
+            MainButton(onSave) { Labeled(Lucide.Check, "Salvar") }
+            QuietButton(onCancel) { Text("Cancelar") }
+            if (!isNew) IconAction(Lucide.Trash, "Apagar luz", danger = true, onClick = onDelete)
         }
     }
 }

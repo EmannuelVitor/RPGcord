@@ -18,7 +18,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -99,7 +98,7 @@ fun DiceScreen(dice: Dice, gm: Boolean, execute: Execute) {
                             textAlign = TextAlign.Center,
                         )
                     }
-                    if (gm) TextButton({ execute(deleteRoll(roll.id)) {} }) { Text("Apagar") }
+                    if (gm) IconAction(Lucide.Trash, "Apagar rolagem de ${roll.who}", danger = true) { execute(deleteRoll(roll.id)) {} }
                 }
             }
         }

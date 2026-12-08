@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,7 +47,7 @@ fun NameStep(onName: (String) -> Unit) {
         Text("Cantinho do RPG da Yoru", style = MaterialTheme.typography.headlineSmall)
         Text("Como você quer ser chamado na mesa?", color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Seu nome") }, singleLine = true)
-        Button({ onName(name) }, Modifier.fillMaxWidth(), enabled = name.isNotBlank()) { Text("Começar") }
+        MainButton({ onName(name) }, Modifier.fillMaxWidth(), enabled = name.isNotBlank()) { Text("Começar") }
     }
 }
 
@@ -125,7 +124,7 @@ fun ColumnScope.Campaigns(
         }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button({ creating = true }) { Labeled(Lucide.Plus, "Nova campanha") }
+        MainButton({ creating = true }) { Labeled(Lucide.Plus, "Nova campanha") }
         OutlinedButton({ joining = true }) { Labeled(Lucide.LogIn, "Entrar com código") }
         OutlinedButton({ pickCopy.launch(arrayOf("*/*")) }) { Labeled(Lucide.Upload, "Restaurar cópia") }
     }

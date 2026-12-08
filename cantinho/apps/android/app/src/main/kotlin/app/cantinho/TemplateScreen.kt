@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -52,7 +51,7 @@ fun TemplateScreen(
             presets.forEach { FilterChip(it == chosen, { picked = it.id }, { Text(it.name) }) }
         }
         Text(chosen.description)
-        Button({ onReplace(TemplateChange(campaign, "Aplicar “${chosen.name}”?", applyPreset(chosen.id))) }) { Text("Aplicar à campanha") }
+        MainButton({ onReplace(TemplateChange(campaign, "Aplicar “${chosen.name}”?", applyPreset(chosen.id))) }) { Text("Aplicar à campanha") }
         OutlinedButton({ picker.launch(arrayOf("*/*")) }) { Text("Importar modelo (JSON)") }
         OutlinedButton({ save(campaign) }) { Text("Exportar o modelo salvo") }
     }

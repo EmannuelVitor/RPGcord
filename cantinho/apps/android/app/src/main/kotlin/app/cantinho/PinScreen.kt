@@ -18,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -100,7 +99,7 @@ fun AddPin(board: Board, onCreate: (name: String, color: String, image: Uri?) ->
         NewMonster(onCreate, modifier)
     } else if (board.missingPin) {
         var placing by remember { mutableStateOf(false) }
-        Button(
+        MainButton(
             {
                 placing = true
                 onPlaceMine { placing = false }

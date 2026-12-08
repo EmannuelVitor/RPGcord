@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,7 +56,7 @@ fun SheetScreen(campaign: String, sheets: Sheets, drafts: Drafts, change: Change
             }
         }
         if (sheets.canCreate) {
-            Button(
+            MainButton(
                 {
                     val id = newId()
                     val name = if (sheets.gm) "Novo personagem" else sheets.players.find { it.id == sheets.you }?.name ?: "Herói"

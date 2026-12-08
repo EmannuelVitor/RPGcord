@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -62,7 +61,7 @@ fun LightEditor(
             SwitchRow("Acesa", light.enabled) { onChange(light.copy(enabled = it)) }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onSave) { Text("Salvar") }
+            MainButton(onSave) { Text("Salvar") }
             TextButton(onCancel) { Text("Cancelar") }
             if (!isNew) OutlinedButton(onDelete) { Text("Apagar") }
         }

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -67,7 +66,7 @@ fun DiceScreen(dice: Dice, gm: Boolean, execute: Execute) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MODES.forEach { (key, label) -> FilterChip(key == mode, { mode = key }, { Text(label) }) }
                 }
-                Button(
+                MainButton(
                     {
                         rolling = true
                         execute(rollCommand(spec)) { rolling = false }

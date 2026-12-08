@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -75,7 +74,7 @@ private fun CreatureEditor(campaign: String, creature: Creature, drafts: Drafts,
         Text(if (creature.hasImage) "Trocar a imagem" else "Imagem (opcional)")
     }
     if (creature.hasImage) OutlinedButton({ image(null) }) { Text("Tirar a imagem") }
-    Button({
+    MainButton({
         // sai do campo antes: o pino leva o que foi digitado
         focus.clearFocus()
         placed = false

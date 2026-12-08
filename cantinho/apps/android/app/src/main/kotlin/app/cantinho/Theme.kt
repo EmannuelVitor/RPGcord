@@ -2,11 +2,14 @@ package app.cantinho
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
@@ -33,30 +36,33 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// As cores e os raios de apps/desktop/src/theme.css (o tema "Midnight Anime" do Yoru).
+// As cores e os raios de apps/desktop/src/theme.css: o tema "Noite" do Yoru, com superfícies lilás, o lilás do tema
+// "Lilás" na seleção e nos controles (primary do Material) e o âmbar só no MainButton, a ação principal da tela.
 
-private val Background = Color(0xFF080A12)
-val BackgroundDeep = Color(0xFF0C0F1A)
-val SurfaceColor = Color(0xFF111522)
-private val Elevated = Color(0xFF1C2033)
-/** Entre o primário e o realce do PC: lê-se como texto no fundo e como botão sob o branco. */
-private val Accent = Color(0xFF8B5CF6)
-/** O roxo de seleção sobre as superfícies (selected-solid do Yoru), com o realce suave como texto. */
-private val Selected = Color(0xFF2A2452)
-private val Highlight = Color(0xFFC4B5FD)
-val Ink = Color(0xFFF4F2FF)
-private val InkDim = Color(0xFFA7A9C2)
-val Scrim = Color(0x9E050507)
-val Warn = Color(0xFFFBBF25)
+private val Background = Color(0xFF0E0B18)
+val BackgroundDeep = Color(0xFF0A0813)
+val SurfaceColor = Color(0xFF161127)
+private val Elevated = Color(0xFF221A3A)
+private val Accent = Color(0xFFB9A2FF)
+/** A seleção sobre as superfícies (selected-solid do Lilás), com o realce suave como texto. */
+private val Selected = Color(0xFF2C2250)
+private val Highlight = Color(0xFFD3C6FF)
+private val Amber = Color(0xFFF2B65A)
+/** Texto sobre o âmbar: escuro, nunca branco. */
+private val OnAmber = Color(0xFF1B1305)
+val Ink = Color(0xFFF3F0FF)
+private val InkDim = Color(0xFFB7AED3)
+val Scrim = Color(0x9E06040C)
+val Warn = Color(0xFFF5CD62)
 val Ok = Color(0xFF36D6A3)
 private val Danger = Color(0xFFFB7185)
-private val Line = Color(0xFF2A3048)
-/** Borda de campo e botão: mais clara que a linha dos divisores, para o contorno se ver. */
-private val LineStrong = Color(0xFF424A6B)
+private val Line = Color(0xFF342A5C)
+/** Borda de campo e botão: 3:1 sobre o fundo (o ink-ghost do Yoru), para o contorno se ver. */
+private val LineStrong = Color(0xFF6B6490)
 
 private val colors = darkColorScheme(
     primary = Accent,
-    onPrimary = Color.White,
+    onPrimary = Background,
     secondaryContainer = Selected,
     onSecondaryContainer = Highlight,
     tertiary = Warn,
@@ -103,6 +109,11 @@ fun CantinhoTheme(content: @Composable () -> Unit) = MaterialTheme(colors, shape
     // o Surface dá a cor do texto sobre o fundo
     Surface(Modifier.fillMaxSize(), color = colors.background, content = content)
 }
+
+/** O botão âmbar da ação principal: um por tela (Button tone="primary" no PC). */
+@Composable
+fun MainButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
+    Button(onClick, modifier, enabled, colors = ButtonDefaults.buttonColors(containerColor = Amber, contentColor = OnAmber), content = content)
 
 /** O aviso de lista ou área vazia, igual em todos os painéis (ui/Empty.tsx no PC). */
 @Composable

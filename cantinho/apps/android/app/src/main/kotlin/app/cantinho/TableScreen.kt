@@ -20,7 +20,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -124,7 +123,7 @@ private fun Hosting(open: Net?, item: Campaign, busy: Boolean, ask: Ask) {
     if (net == null) {
         Text("A mesa está fechada: ninguém entra nem recebe mudanças.")
         if (open != null) Warning("Abrir aqui fecha a outra conexão.")
-        Button({ ask { Core.openNetwork(item.id) } }) { Text("Abrir na rede") }
+        MainButton({ ask { Core.openNetwork(item.id) } }) { Text("Abrir na rede") }
         if (busy) {
             Warning("Dá para usar outra porta, mas o código muda e os jogadores precisam do novo.")
             OutlinedButton({
@@ -152,7 +151,7 @@ private fun Hosting(open: Net?, item: Campaign, busy: Boolean, ask: Ask) {
                 Text("Confira o número:")
                 BigNumber(who.number)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({ ask { Core.accept(who.id) } }) { Text("Aceitar") }
+                    MainButton({ ask { Core.accept(who.id) } }) { Text("Aceitar") }
                     OutlinedButton({ ask { Core.reject(who.id) } }) { Text("Recusar") }
                 }
             }
@@ -177,7 +176,7 @@ private fun Playing(home: Home, item: Campaign, ask: Ask, guard: Guard) {
         return
     }
     if (home.pending > 0) Warning("O que você fez está na fila e vai quando a conexão voltar (${home.pending}).")
-    if (item.hasCode) Button({ connect { Core.reconnect(item.id) } }) { Text("Reconectar") }
+    if (item.hasCode) MainButton({ connect { Core.reconnect(item.id) } }) { Text("Reconectar") }
     CodeField(code, "Código novo, se o endereço do mestre mudou") { code = it }
     OutlinedButton({ connect { Core.join(code) } }, enabled = code.isNotBlank()) { Text("Conectar") }
 }

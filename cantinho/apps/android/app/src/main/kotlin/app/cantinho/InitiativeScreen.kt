@@ -15,7 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -98,9 +98,9 @@ fun InitiativeScreen(campaign: String, initiative: Initiative, gm: Boolean, draf
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (initiative.running) {
                     OutlinedButton({ send(advanceInitiative(false)) }) { Text("Anterior") }
-                    Button({ send(advanceInitiative(true)) }) { Text("Próximo") }
+                    MainButton({ send(advanceInitiative(true)) }) { Text("Próximo") }
                 } else {
-                    Button({ send(advanceInitiative(true)) }, enabled = entries.isNotEmpty()) { Text("Iniciar combate") }
+                    MainButton({ send(advanceInitiative(true)) }, enabled = entries.isNotEmpty()) { Text("Iniciar combate") }
                 }
             }
             AddEntry(campaign, initiative.free, change)
@@ -150,7 +150,7 @@ private fun AddEntry(campaign: String, free: List<Token>, change: Change) {
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
     )
-    Button(
+    FilledTonalButton(
         {
             focus.clearFocus()
             adding = true

@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Slider
@@ -78,7 +78,7 @@ fun SceneScreen(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Typed("nome", "Nome da cena", scene.name, Modifier.fillMaxWidth(), KeyboardType.Text) { name -> { setScene(it) { put("name", name) } } }
         Text("Imagem do mapa", style = MaterialTheme.typography.titleMedium)
-        Button({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+        MainButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
             Text("Escolher imagem")
         }
         if (scene.image != null) OutlinedButton({ onImage(null) }) { Text("Tirar a imagem") }
@@ -105,7 +105,7 @@ fun SceneScreen(
         }
 
         Text("Luzes", style = MaterialTheme.typography.titleMedium)
-        Button(onPlaceLight) { Text("Colocar luz") }
+        FilledTonalButton(onPlaceLight) { Text("Colocar luz") }
         scene.lights.forEach { light ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(light.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)

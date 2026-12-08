@@ -2,6 +2,7 @@ package app.cantinho
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -9,6 +10,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -18,9 +20,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -55,12 +66,17 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
@@ -196,14 +212,8 @@ fun MapScreen(
     @Composable
     fun MapArea() {
         when {
-            board == null -> Text(
-                "Esta mesa não está disponível neste aparelho: ainda não chegou ou você foi removido.",
-                Modifier.padding(16.dp),
-            )
-            scene == null -> Text(
-                "Você está fora da cena atual. O mestre escondeu este mapa da sua personagem.",
-                Modifier.padding(16.dp),
-            )
+            board == null -> Notice(Lucide.CloudOff, "Esta mesa não está disponível neste aparelho: ainda não chegou ou você foi removido.")
+            scene == null -> Notice(Lucide.EyeOff, "Você está fora da cena atual. O mestre escondeu este mapa da sua personagem.")
             else -> Box(Modifier.fillMaxSize()) {
                 // o rascunho aparece no mapa antes de ser gravado
                 val lit = if (draft == null) scene else scene.copy(lights = scene.lights.with(draft))
@@ -246,17 +256,28 @@ fun MapScreen(
         }
     }
 
+    val tabs = buildList {
+        add(PanelTab("mesa", "Mesa", Lucide.Users))
+        if (board?.gm == true) add(PanelTab("cena", "Cena", Lucide.Map))
+        if (board?.creatures != null) add(PanelTab("preparar", "Preparar", Lucide.Library))
+        if (board != null) {
+            add(PanelTab("notas", "Notas", Lucide.NotebookPen))
+            add(PanelTab("ficha", "Ficha", Lucide.ScrollText))
+            add(PanelTab("dados", "Dados", Lucide.Dices))
+            add(PanelTab("iniciativa", "Iniciativa", Lucide.Swords))
+            add(PanelTab("diario", "Diário", Lucide.BookOpen))
+            if (board.npcs != null) add(PanelTab("npcs", "NPCs", Lucide.UserRound))
+        }
+    }
+
     @Composable
-    fun Tab(name: String, label: String) {
-        val selected = name == shown && !(tablet && (card != null || draft != null))
-        TextButton({
-            pick(null)
-            panel = name
-        }, colors = if (selected) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.textButtonColors()) { Text(label) }
+    fun Tabs(vertical: Boolean) = TabBar(tabs, shown.takeUnless { tablet && (card != null || draft != null) }, requests, vertical) {
+        pick(null)
+        panel = it
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton({
                 when {
                     covered -> panel = null
@@ -266,49 +287,100 @@ fun MapScreen(
                     !tablet && card != null -> picked = null
                     else -> onBack()
                 }
-            }) { Text("Voltar") }
-            val heading = board?.let { listOfNotNull(it.name, it.scene?.name).joinToString(" · ") } ?: title
+            }) { Labeled(Lucide.ArrowLeft, "Voltar") }
+            // no celular, com um painel aberto, o título diz qual é
+            val open = tabs.find { it.name == shown }?.takeIf { covered }
             Column(Modifier.weight(1f)) {
-                Text(heading, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                board?.description?.takeIf { it.isNotEmpty() }?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(open?.label ?: board?.name ?: title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val about = if (open != null) board?.name ?: title else listOfNotNull(board?.scene?.name, board?.description?.takeIf { it.isNotEmpty() }).joinToString(" · ")
+                if (about.isNotEmpty()) {
+                    Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
-        if (!covered) {
-            // numa linha própria e rolável: ao lado do título não cabem no celular
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                Tab("mesa", if (requests > 0) "Mesa ($requests)" else "Mesa")
-                if (board?.gm == true) Tab("cena", "Cena")
-                if (board?.creatures != null) Tab("preparar", "Preparar")
-                if (board != null) {
-                    Tab("notas", "Notas")
-                    Tab("ficha", "Ficha")
-                    Tab("dados", "Dados")
-                    Tab("iniciativa", "Iniciativa")
-                    Tab("diario", "Diário")
-                    if (board.npcs != null) Tab("npcs", "NPCs")
-                }
-            }
-        }
+        HorizontalDivider()
         if (tablet) {
+            // em pé, o painel vai para baixo do mapa: ao lado, o mapa ficava estreito e sobrava vazio em cima e embaixo
+            val portrait = LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp }
             Row(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxHeight()) { MapArea() }
+                Tabs(vertical = true)
                 VerticalDivider()
-                Box(Modifier.width(340.dp).fillMaxHeight()) {
+                @Composable
+                fun Side(modifier: Modifier) = Box(modifier.background(SurfaceColor)) {
                     when {
                         draft != null && scene != null -> Editor(draft, scene, Modifier.fillMaxSize())
                         board != null && card != null -> Card(board, card, Modifier.fillMaxSize())
                         else -> Panel(shown!!)
                     }
                 }
+                if (portrait) {
+                    Column(Modifier.weight(1f)) {
+                        Box(Modifier.weight(1.2f).fillMaxWidth()) { MapArea() }
+                        HorizontalDivider()
+                        Side(Modifier.weight(1f).fillMaxWidth())
+                    }
+                } else {
+                    Box(Modifier.weight(1f).fillMaxHeight()) { MapArea() }
+                    VerticalDivider()
+                    Side(Modifier.width(360.dp).fillMaxHeight())
+                }
             }
-        } else if (shown != null) {
-            Panel(shown)
         } else {
-            MapArea()
+            Box(Modifier.weight(1f).fillMaxWidth()) { if (shown != null) Panel(shown) else MapArea() }
+            if (!covered) {
+                HorizontalDivider()
+                Tabs(vertical = false)
+            }
         }
     }
+}
+
+private class PanelTab(val name: String, val label: String, val icon: ImageVector)
+
+/** As abas com ícone, como a barra do PC: em fila embaixo no celular (rola se não couber), em coluna à esquerda no tablet. */
+@Composable
+private fun TabBar(tabs: List<PanelTab>, selected: String?, requests: Int, vertical: Boolean, onPick: (String) -> Unit) {
+    @Composable
+    fun Item(tab: PanelTab) {
+        val on = tab.name == selected
+        val tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+        Column(
+            Modifier.width(68.dp).selectable(on, role = Role.Tab) { onPick(tab.name) }.padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            BadgedBox({
+                if (tab.name == "mesa" && requests > 0) Badge(containerColor = MaterialTheme.colorScheme.primary) { Text("$requests") }
+            }) {
+                Surface(shape = CircleShape, color = if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent) {
+                    Icon(tab.icon, null, Modifier.padding(horizontal = 14.dp, vertical = 4.dp).size(22.dp), tint = tint)
+                }
+            }
+            Text(tab.label, style = MaterialTheme.typography.labelMedium, color = tint, maxLines = 1)
+        }
+    }
+    if (vertical) {
+        Column(Modifier.fillMaxHeight().background(SurfaceColor).verticalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 8.dp)) {
+            tabs.forEach { Item(it) }
+        }
+    } else {
+        BoxWithConstraints(Modifier.fillMaxWidth().background(SurfaceColor)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth), horizontalArrangement = Arrangement.SpaceEvenly) {
+                tabs.forEach { Item(it) }
+            }
+        }
+    }
+}
+
+/** Quando não há mapa para mostrar. */
+@Composable
+private fun Notice(icon: ImageVector, text: String) = Column(
+    Modifier.fillMaxSize().background(BackgroundDeep).padding(24.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+    horizontalAlignment = Alignment.CenterHorizontally,
+) {
+    Icon(icon, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
+    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
 }
 
 /** Um pino ou marcador de luz fora do lugar da visão: sob o dedo, ou solto e ainda sendo gravado. */
@@ -459,13 +531,15 @@ private fun Stage(
         Surface(
             Modifier.align(Alignment.BottomStart).padding(12.dp),
             shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
+            val ink = ButtonDefaults.textButtonColors(contentColor = Ink)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton({ move(center, Offset.Zero, 1 / 1.2f) }) { Text("−") }
+                TextButton({ move(center, Offset.Zero, 1 / 1.2f) }, colors = ink) { Text("−", fontSize = 20.sp) }
                 // tocar na porcentagem reenquadra
-                TextButton({ onCamera(Camera()) }) { Text("${(camera.zoom * 100).roundToInt()}%") }
-                TextButton({ move(center, Offset.Zero, 1.2f) }) { Text("+") }
+                TextButton({ onCamera(Camera()) }, colors = ink) { Text("${(camera.zoom * 100).roundToInt()}%", fontFamily = FontFamily.Monospace) }
+                TextButton({ move(center, Offset.Zero, 1.2f) }, colors = ink) { Text("+", fontSize = 20.sp) }
             }
         }
     }

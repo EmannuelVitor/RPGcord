@@ -19,6 +19,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -106,7 +107,7 @@ fun AddPin(board: Board, onCreate: (name: String, color: String, image: Uri?) ->
             },
             modifier,
             enabled = !placing,
-        ) { Text("Colocar meu pino") }
+        ) { Labeled(Lucide.UserRound, "Colocar meu pino") }
     }
 }
 
@@ -118,14 +119,15 @@ private fun NewMonster(onCreate: (name: String, color: String, image: Uri?) -> U
     var image by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { from -> from?.let { image = it.toString() } }
 
-    Button(
+    // o mestre põe pinos com frequência, mas o botão não deve brigar com o mapa: tom secundário, como no PC
+    FilledTonalButton(
         {
             name = ""
             image = null
             asking = true
         },
         modifier,
-    ) { Text("Pino de criatura") }
+    ) { Labeled(Lucide.Plus, "Pino de criatura") }
     if (asking) {
         Confirm("Pino de criatura", "Colocar", { onCreate(name, color, image?.let(Uri::parse)) }, { asking = false }, enabled = name.isNotBlank()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

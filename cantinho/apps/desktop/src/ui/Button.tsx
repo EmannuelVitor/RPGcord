@@ -12,7 +12,20 @@ export function Button({ tone = "quiet", className = "", type = "button", ...pro
   return (
     <button
       type={type}
-      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-control px-3 py-1.5 font-medium disabled:cursor-default disabled:opacity-50 ${STYLES[tone]} ${className}`}
+      className={`inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-control px-3 py-1.5 font-medium disabled:cursor-default disabled:opacity-50 ${STYLES[tone]} ${className}`}
+      {...props}
+    />
+  );
+}
+
+/** Só o ícone: o nome vai no `label`, para leitores de tela e na dica do cursor. */
+export function IconButton({ label, className = "", ...props }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label"> & { label: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className={`inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-ink-dim hover:bg-surface-hover hover:text-ink ${className}`}
       {...props}
     />
   );

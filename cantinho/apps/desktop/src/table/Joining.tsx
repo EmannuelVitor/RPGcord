@@ -1,4 +1,5 @@
 import type { NetState } from "../core/types";
+import { BrandMark } from "../ui/BrandMark";
 import { Button } from "../ui/Button";
 import { STATUS_TEXT } from "./status";
 
@@ -6,15 +7,20 @@ import { STATUS_TEXT } from "./status";
 export function Joining({ net, onCancel }: { net: NetState | null; onCancel: () => void }) {
   const player = net?.role === "player" ? net : undefined;
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col items-center justify-center gap-4 p-6 text-center">
-      <h1 className="text-2xl">{STATUS_TEXT[player?.status.state ?? "connecting"]}</h1>
-      {player && (
-        <>
-          <p className="text-ink-dim">Seu número de conferência. O mestre vê o mesmo antes de aceitar.</p>
-          <p className="font-mono text-2xl">{player.number}</p>
-        </>
-      )}
-      <Button onClick={onCancel}>Cancelar</Button>
+    <main className="flex min-h-screen items-center justify-center p-6">
+      <div className="flex w-full max-w-sm flex-col items-center gap-4 rounded-window border border-line bg-surface p-6 text-center">
+        <BrandMark size={56} />
+        <h1 className="text-xl" aria-live="polite">
+          {STATUS_TEXT[player?.status.state ?? "connecting"]}
+        </h1>
+        {player && (
+          <>
+            <p className="text-ink-dim">Seu número de conferência. O mestre vê o mesmo antes de aceitar.</p>
+            <p className="rounded-card bg-bg-deep px-4 py-2 font-mono text-2xl tracking-wider text-accent">{player.number}</p>
+          </>
+        )}
+        <Button onClick={onCancel}>Cancelar</Button>
+      </div>
     </main>
   );
 }

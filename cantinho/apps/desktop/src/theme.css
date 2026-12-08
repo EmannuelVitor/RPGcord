@@ -14,12 +14,14 @@
 
   --color-accent: oklch(0.709 0.159 293.5);
   --color-accent-deep: oklch(0.606 0.219 292.7);
+  --color-accent-soft: oklch(0.606 0.219 292.7 / 12%);
   --color-primary: oklch(0.541 0.247 293);
   --color-primary-hover: oklch(0.491 0.241 292.6);
   --color-on-primary: oklch(1 0 0);
   --color-selected: oklch(0.606 0.219 292.7 / 14%);
 
   --color-ok: oklch(0.7833 0.1487 166.4);
+  --color-ok-soft: oklch(0.7833 0.1487 166.4 / 14%);
   --color-warn: oklch(0.837 0.164 84.4);
   --color-warn-soft: oklch(0.837 0.164 84.4 / 12%);
   --color-danger: oklch(0.719 0.169 13.4);
@@ -34,30 +36,93 @@
   --color-ink: oklch(0.966 0.017 293.1);
   --color-ink-dim: oklch(0.741 0.036 281.9);
   --color-ink-faint: oklch(0.677 0.04 280.3);
+  --color-ink-ghost: oklch(0.531 0.036 281.2);
 
   --text-micro: 0.625rem;
   --text-meta: 0.6875rem;
+  --text-meta--line-height: 1rem;
+  --text-body-sm: 0.8125rem;
+  --text-body-sm--line-height: 1.25rem;
   --text-heading: 0.9375rem;
+  --text-heading--line-height: 1.375rem;
 
   --radius-control: 0.625rem;
   --radius-card: 0.75rem;
   --radius-window: 0.875rem;
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 :root {
   color-scheme: dark;
+  --shadow-popover: 0 16px 40px -12px oklch(0 0 0 / 65%), 0 0 0 1px var(--color-line);
 }
 
-body {
-  @apply m-0 bg-bg font-sans text-sm text-ink;
-}
+@layer base {
+  body {
+    @apply m-0 bg-bg font-sans text-sm text-ink antialiased;
+    line-height: 1.45;
+    /* Inter: 'l' com cauda e 'I' com serifa, para não confundir com '1' em nomes e códigos */
+    font-feature-settings: "cv05", "cv08";
+  }
 
-input {
-  accent-color: var(--color-primary);
-}
+  h1,
+  h2,
+  h3 {
+    @apply font-display font-semibold;
+  }
 
-h1,
-h2,
-h3 {
-  @apply font-display;
+  button {
+    transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out), opacity 120ms var(--ease-out);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent-deep);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: color-mix(in oklch, var(--color-accent-deep) 35%, transparent);
+  }
+
+  ::placeholder {
+    color: var(--color-ink-faint);
+  }
+
+  input {
+    accent-color: var(--color-primary);
+  }
+
+  input[type="checkbox"] {
+    @apply size-4 cursor-pointer;
+  }
+
+  input[type="file"] {
+    @apply cursor-pointer text-ink-dim;
+  }
+
+  ::file-selector-button {
+    @apply mr-3 cursor-pointer rounded-control border-0 bg-surface-hover px-3 py-1 font-sans font-medium text-ink;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-line);
+    border-radius: 10px;
+    border: 3px solid transparent;
+    background-clip: padding-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-line-strong);
+    background-clip: padding-box;
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
 }

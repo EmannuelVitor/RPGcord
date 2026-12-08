@@ -1,4 +1,4 @@
-import { Crown, Dices, Download, FileWarning, Info, LogIn, LogOut, Pencil, Plus, Trash2, Upload, Users } from "lucide-react";
+import { Crown, Dices, DoorOpen, Download, FileWarning, Info, LogIn, LogOut, Pencil, Plus, Trash2, Upload, Users } from "lucide-react";
 import { useState } from "react";
 import { core, type Run } from "../core/api";
 import type { AppState, CampaignItem } from "../core/types";
@@ -53,12 +53,14 @@ export function Home({ state, run, onOpen, onJoin }: Props) {
         <Button tone="primary" onClick={() => ask({ kind: "new" })}>
           <Plus size={16} /> Nova campanha
         </Button>
-        <Button onClick={() => ask({ kind: "join" })}>
-          <LogIn size={16} /> Entrar com código
-        </Button>
-        <Button onClick={() => void restore()}>
-          <Upload size={16} /> Restaurar cópia
-        </Button>
+        <div className="joined">
+          <Button onClick={() => ask({ kind: "join" })}>
+            <LogIn size={16} /> Entrar com código
+          </Button>
+          <Button onClick={() => void restore()}>
+            <Upload size={16} /> Restaurar cópia
+          </Button>
+        </div>
       </div>
       {state.campaigns.length === 0 && (
         <div className="flex flex-col items-center gap-2 rounded-card border border-dashed border-line px-6 py-10 text-center text-ink-faint">
@@ -84,17 +86,19 @@ export function Home({ state, run, onOpen, onJoin }: Props) {
             </div>
             {!item.damaged && (
               <Button tone="primary" onClick={() => onOpen(item)}>
-                Abrir
+                <DoorOpen size={14} /> Abrir
               </Button>
             )}
-            {item.is_gm && (
-              <Button onClick={() => void run(() => core.exportBackup(item.campaign))}>
-                <Download size={14} /> Cópia
+            <div className="joined">
+              {item.is_gm && (
+                <Button onClick={() => void run(() => core.exportBackup(item.campaign))}>
+                  <Download size={14} /> Cópia
+                </Button>
+              )}
+              <Button onClick={() => ask({ kind: "remove", item })}>
+                {item.is_gm || item.damaged ? <><Trash2 size={14} /> Apagar</> : <><LogOut size={14} /> Sair</>}
               </Button>
-            )}
-            <Button onClick={() => ask({ kind: "remove", item })}>
-              {item.is_gm || item.damaged ? <><Trash2 size={14} /> Apagar</> : <><LogOut size={14} /> Sair</>}
-            </Button>
+            </div>
           </li>
         ))}
       </ul>

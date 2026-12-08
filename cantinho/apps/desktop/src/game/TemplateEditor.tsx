@@ -117,7 +117,7 @@ export function TemplateEditor({ view, run, onClose }: { view: View; run: Run; o
                 )}
                 {field.type === "checkbox" && <Check label="Marcada por padrão" checked={field.defaultValue === true} onChange={(on) => change(field.id, { defaultValue: on })} />}
                 {category === "skills" && <Field label="Fórmula" value={field.formula ?? ""} maxLength={500} onChange={(e) => change(field.id, { formula: e.target.value })} />}
-                <div className="flex gap-2">
+                <div className="joined self-start">
                   <Button aria-label={`Subir ${field.label}`} onClick={() => move(field.id, -1)}>
                     <ArrowUp size={14} />
                   </Button>

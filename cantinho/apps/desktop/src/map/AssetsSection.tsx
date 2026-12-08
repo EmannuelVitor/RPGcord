@@ -39,18 +39,20 @@ export function AssetsSection({ view, run }: { view: View; run: Run }) {
       {assets.map((asset) => (
         <div key={asset.id} className="flex items-center gap-1">
           <span className="min-w-0 flex-1 truncate">{asset.name}</span>
-          <Button aria-label={`${asset.hidden ? "Mostrar" : "Ocultar"} ${asset.name}`} onClick={() => void save({ ...asset, hidden: !asset.hidden })}>
-            {asset.hidden ? <EyeOff size={14} /> : <Eye size={14} />}
-          </Button>
-          <Button aria-label={`${asset.locked ? "Destravar" : "Travar"} ${asset.name}`} onClick={() => void save({ ...asset, locked: !asset.locked })}>
-            {asset.locked ? <Lock size={14} /> : <Unlock size={14} />}
-          </Button>
-          <Button aria-label={`Editar ${asset.name}`} onClick={() => edit(asset)}>
-            <Pencil size={14} />
-          </Button>
-          <Button aria-label={`Apagar ${asset.name}`} onClick={() => setRemoving(asset)}>
-            <Trash2 size={14} />
-          </Button>
+          <div className="joined">
+            <Button aria-label={`${asset.hidden ? "Mostrar" : "Ocultar"} ${asset.name}`} onClick={() => void save({ ...asset, hidden: !asset.hidden })}>
+              {asset.hidden ? <EyeOff size={14} /> : <Eye size={14} />}
+            </Button>
+            <Button aria-label={`${asset.locked ? "Destravar" : "Travar"} ${asset.name}`} onClick={() => void save({ ...asset, locked: !asset.locked })}>
+              {asset.locked ? <Lock size={14} /> : <Unlock size={14} />}
+            </Button>
+            <Button aria-label={`Editar ${asset.name}`} onClick={() => edit(asset)}>
+              <Pencil size={14} />
+            </Button>
+            <Button aria-label={`Apagar ${asset.name}`} onClick={() => setRemoving(asset)}>
+              <Trash2 size={14} />
+            </Button>
+          </div>
         </div>
       ))}
       <Button onClick={() => edit(blank())}>

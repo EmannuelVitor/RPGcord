@@ -58,15 +58,17 @@ export function DicePanel({ view, pending, run }: Props) {
       )}
 
       <section className="flex flex-col gap-2">
-        <div className="flex flex-wrap gap-2">
-          {catalog?.dice.map((die) => (
-            <Button key={die} tone={die === sides ? "primary" : "quiet"} aria-pressed={die === sides} onClick={() => setSides(die)}>
-              d{die}
-            </Button>
-          ))}
-        </div>
-        <div className="grid grid-cols-2 gap-2">
+        {/* na ordem em que se lê a rolagem: 2 d20 + 3 */}
+        <div className="flex items-end gap-2">
           <Field label="Quantidade" type="number" min={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+          <div className="min-w-0 flex-1">
+            <Select
+              label="Dado"
+              value={String(sides)}
+              options={Object.fromEntries((catalog?.dice ?? [sides]).map((die) => [String(die), `d${die}`]))}
+              onChange={(die) => setSides(+die)}
+            />
+          </div>
           <Field label="Modificador" type="number" value={modifier} onChange={(e) => setModifier(e.target.value)} />
         </div>
         <Select label="Como contar" value={mode} options={MODES} onChange={setMode} />

@@ -64,7 +64,7 @@ export function TokenCard({ view, token, run, onClose }: CardProps) {
         </IconButton>
       </header>
       {handles && (
-        <div className="flex flex-wrap gap-2">
+        <div className="joined self-start">
           <Button onClick={() => void run(() => enqueue(campaign, { type: "lock_token", id: token.id, locked: !token.locked_by }))}>
             {token.locked_by ? <><Unlock size={14} /> Liberar</> : <><Lock size={14} /> Fixar</>}
           </Button>

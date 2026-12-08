@@ -132,10 +132,10 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
         unwrap(Core.saveNote(campaign, change(snapshot.getJSONObject("note")).toString()))
     }
 
-    /** Troca o mapa de fundo; `null` tira. */
-    fun setMapImage(campaign: String, from: Uri?) = run {
+    /** Guarda a imagem escolhida (`null` tira) e grava onde `command` a puser. */
+    fun setImage(campaign: String, from: Uri?, command: (snapshot: JSONObject, image: Any) -> JSONObject) = run {
         val image: Any = from?.let { files.upload(it) } ?: JSONObject.NULL
-        rewrite(campaign) { snapshot -> setScene(snapshot.view) { put("image", image) } }
+        rewrite(campaign) { command(it, image) }
     }
 
     /** O comando é montado sobre o que está gravado agora, não sobre o que a tela desenhou. */

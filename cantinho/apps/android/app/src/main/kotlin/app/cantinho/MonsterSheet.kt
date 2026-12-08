@@ -22,15 +22,19 @@ import org.json.JSONObject
 /** Muda a ficha que estiver gravada na hora; `done` diz se gravou. */
 typealias EditSheet = (change: JSONObject.() -> Unit, done: (Boolean) -> Unit) -> Unit
 
-/** Para usar dentro de uma coluna rolável. `revealed` é o que os jogadores veem. */
+/** Só nos pinos: o que os jogadores veem. */
+class Reveal(val keys: Set<String>, val toggle: (String) -> Unit)
+
+/** Para usar dentro de uma coluna rolável. */
 @Composable
-fun MonsterSheetEditor(sheet: MonsterSheet, drafts: Drafts, prefix: String, revealed: Set<String>, toggle: (String) -> Unit, edit: EditSheet) {
+fun MonsterSheetEditor(sheet: MonsterSheet, drafts: Drafts, prefix: String, reveal: Reveal? = null, edit: EditSheet) {
     @Composable
     fun Eye(key: String, what: String) {
-        val shown = key in revealed
+        if (reveal == null) return
+        val shown = key in reveal.keys
         FilterChip(
             shown,
-            { toggle(key) },
+            { reveal.toggle(key) },
             { Text(if (shown) "Visível" else "Oculto") },
             Modifier.semantics { contentDescription = "${if (shown) "Ocultar" else "Revelar"} $what" },
         )

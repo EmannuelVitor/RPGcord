@@ -81,6 +81,9 @@ private val CameraSaver = listSaver<Camera, Float>(
     restore = { Camera(it[0], Offset(it[1], it[2])) },
 )
 
+/** Guarda a imagem escolhida (`null` tira) e grava o comando montado com a referência dela. */
+typealias SetImage = (from: Uri?, command: (snapshot: JSONObject, image: Any) -> JSONObject) -> Unit
+
 /** O pino solto em `to` (% do mapa); `done` quando a gravação acaba, com ou sem sucesso. */
 typealias MovePin = (id: String, to: Offset, done: () -> Unit) -> Unit
 
@@ -97,19 +100,19 @@ fun MapScreen(
     editNote: EditNote,
     change: Change,
     execute: Execute,
-    onImage: (Uri?) -> Unit,
+    setImage: SetImage,
     onNewPin: (name: String, color: String, image: Uri?) -> Unit,
     onPlaceMine: (done: () -> Unit) -> Unit,
     table: @Composable () -> Unit,
 ) {
-    // "mesa", "cena", "notas", "ficha", "dados", "iniciativa" ou o mapa
+    // "mesa", "cena", "preparar", "notas", "ficha", "dados", "iniciativa" ou o mapa
     var panel by rememberSaveable { mutableStateOf<String?>(null) }
     // aqui para o zoom não se perder ao ir às notas e voltar
     var camera by rememberSaveable(board?.campaign, stateSaver = CameraSaver) { mutableStateOf(Camera()) }
     val tablet = isTablet()
     val scene = board?.scene
     // o painel pedido, se ainda faz sentido
-    val asked = panel?.takeIf { it == "mesa" || (it in listOf("notas", "ficha", "dados", "iniciativa") && board != null) || (it == "cena" && scene != null) }
+    val asked = panel?.takeIf { it == "mesa" || (it in listOf("notas", "ficha", "dados", "iniciativa") && board != null) || (it == "cena" && scene != null) || (it == "preparar" && board?.creatures != null) }
     // no tablet o painel fica ao lado do mapa, sempre à vista como no PC; no celular ele toma a tela
     val shown = if (tablet) asked ?: "mesa" else asked
     val covered = !tablet && shown != null
@@ -172,6 +175,7 @@ fun MapScreen(
     fun Panel(name: String) {
         when {
             name == "mesa" -> table()
+            name == "preparar" && board?.creatures != null -> BestiaryScreen(board.campaign, board.creatures, drafts, change, execute, setImage)
             name == "notas" && board != null -> NotesScreen(board.campaign, board.notes, board.gm, drafts, editNote)
             name == "ficha" && board != null -> SheetScreen(board.campaign, board.sheets, drafts, change, execute)
             name == "dados" && board != null -> DiceScreen(board.dice, board.gm, execute)
@@ -181,7 +185,7 @@ fun MapScreen(
                 board!!, scene, drafts, change, painting, ::pick, { toMap(place = true) }, { toMap(it) },
             ) { from ->
                 panel = null
-                onImage(from)
+                setImage(from) { snapshot, image -> setScene(snapshot.view) { put("image", image) } }
             }
         }
     }
@@ -268,6 +272,7 @@ fun MapScreen(
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                 Tab("mesa", if (requests > 0) "Mesa ($requests)" else "Mesa")
                 if (board?.gm == true) Tab("cena", "Cena")
+                if (board?.creatures != null) Tab("preparar", "Preparar")
                 if (board != null) {
                     Tab("notas", "Notas")
                     Tab("ficha", "Ficha")

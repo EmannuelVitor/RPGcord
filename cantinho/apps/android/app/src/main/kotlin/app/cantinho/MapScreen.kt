@@ -104,6 +104,7 @@ fun MapScreen(
     onNewPin: (name: String, color: String, image: Uri?) -> Unit,
     onPlaceMine: (done: () -> Unit) -> Unit,
     table: @Composable () -> Unit,
+    template: @Composable (back: () -> Unit) -> Unit,
 ) {
     // "mesa", "cena", "preparar", "notas", "ficha", "dados", "iniciativa", "diario", "npcs" ou o mapa
     var panel by rememberSaveable { mutableStateOf<String?>(null) }
@@ -175,7 +176,7 @@ fun MapScreen(
     fun Panel(name: String) {
         when {
             name == "mesa" -> table()
-            name == "preparar" && board?.creatures != null -> BestiaryScreen(board.campaign, board.creatures, drafts, change, execute, setImage)
+            name == "preparar" && board?.creatures != null -> BestiaryScreen(board.campaign, board.creatures, drafts, change, execute, setImage, template)
             name == "notas" && board != null -> NotesScreen(board.campaign, board.notes, board.gm, drafts, editNote)
             name == "diario" && board != null -> JournalScreen(board.campaign, board.journal, board.gm, drafts, change)
             name == "npcs" && board?.npcs != null -> NpcScreen(board.campaign, board.npcs, drafts, change, execute)

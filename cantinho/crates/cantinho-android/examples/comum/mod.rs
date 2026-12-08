@@ -42,6 +42,10 @@ pub fn table(app: &mut App, campaign: Id, player: PlayerId) -> Vec<String> {
         "lights": [{ "id": id(9), "name": "Fogueira", "x": 70, "y": 70, "bright": 6, "dim": 16,
                      "intensity": 0.9, "color": "#ff8030", "enabled": true }],
     }}));
+    run(json!({ "type": "set_journal", "content":
+        "Sessão 1: o grupo chegou à Clareira.
+
+Um lobo ronda a fogueira, e o baú continua fechado." }));
     for (n, owner, name) in [(1, Some(player), "Bia"), (2, None, "Caio")] {
         run(
             json!({ "type": "create_character", "id": id(n), "owner": owner, "name": name, "fields": {} }),

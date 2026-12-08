@@ -105,14 +105,14 @@ fun MapScreen(
     onPlaceMine: (done: () -> Unit) -> Unit,
     table: @Composable () -> Unit,
 ) {
-    // "mesa", "cena", "preparar", "notas", "ficha", "dados", "iniciativa" ou o mapa
+    // "mesa", "cena", "preparar", "notas", "ficha", "dados", "iniciativa", "diario", "npcs" ou o mapa
     var panel by rememberSaveable { mutableStateOf<String?>(null) }
     // aqui para o zoom não se perder ao ir às notas e voltar
     var camera by rememberSaveable(board?.campaign, stateSaver = CameraSaver) { mutableStateOf(Camera()) }
     val tablet = isTablet()
     val scene = board?.scene
     // o painel pedido, se ainda faz sentido
-    val asked = panel?.takeIf { it == "mesa" || (it in listOf("notas", "ficha", "dados", "iniciativa") && board != null) || (it == "cena" && scene != null) || (it == "preparar" && board?.creatures != null) }
+    val asked = panel?.takeIf { it == "mesa" || (it in listOf("notas", "ficha", "dados", "iniciativa", "diario") && board != null) || (it == "cena" && scene != null) || (it == "preparar" && board?.creatures != null) || (it == "npcs" && board?.npcs != null) }
     // no tablet o painel fica ao lado do mapa, sempre à vista como no PC; no celular ele toma a tela
     val shown = if (tablet) asked ?: "mesa" else asked
     val covered = !tablet && shown != null
@@ -177,6 +177,8 @@ fun MapScreen(
             name == "mesa" -> table()
             name == "preparar" && board?.creatures != null -> BestiaryScreen(board.campaign, board.creatures, drafts, change, execute, setImage)
             name == "notas" && board != null -> NotesScreen(board.campaign, board.notes, board.gm, drafts, editNote)
+            name == "diario" && board != null -> JournalScreen(board.campaign, board.journal, board.gm, drafts, change)
+            name == "npcs" && board?.npcs != null -> NpcScreen(board.campaign, board.npcs, drafts, change, execute)
             name == "ficha" && board != null -> SheetScreen(board.campaign, board.sheets, drafts, change, execute)
             name == "dados" && board != null -> DiceScreen(board.dice, board.gm, execute)
             name == "iniciativa" && board != null -> InitiativeScreen(board.campaign, board.initiative, board.gm, drafts, change, execute)
@@ -278,6 +280,8 @@ fun MapScreen(
                     Tab("ficha", "Ficha")
                     Tab("dados", "Dados")
                     Tab("iniciativa", "Iniciativa")
+                    Tab("diario", "Diário")
+                    if (board.npcs != null) Tab("npcs", "NPCs")
                 }
             }
         }

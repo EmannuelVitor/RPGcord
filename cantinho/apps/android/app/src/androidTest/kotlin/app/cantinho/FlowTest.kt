@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -166,5 +167,27 @@ class FlowTest {
         tap("Apagar")
         screen.waitUntil(10_000) { board().creatures!!.isEmpty() }
         assertEquals(2, board().tokens.size)
+
+        // diário e NPCs: sair do painel grava o que foi digitado
+        if (!tablet) tap("Voltar")
+        screen.onNodeWithText("Diário").performScrollTo().performClick()
+        screen.onNode(hasSetTextAction()).performTextInput("Chegamos à torre.")
+        if (!tablet) tap("Voltar") else tap("Mesa")
+        screen.waitUntil(10_000) { board().journal == "Chegamos à torre." }
+        screen.onNodeWithText("NPCs").performScrollTo().performClick()
+        tap("Nenhum NPC ainda.")
+        // o botão; depois de criado, a lista tem um item com o mesmo texto
+        screen.onNode(hasText("Novo NPC") and hasClickAction()).performClick()
+        screen.waitUntil(10_000) { board().npcs!!.size == 1 }
+        screen.waitUntilAtLeastOneExists(hasText("Tags, separadas por vírgula"), 10_000)
+        screen.onNode(hasSetTextAction() and hasText("Tags, separadas por vírgula")).performScrollTo().performTextInput("vila, aliada")
+        if (!tablet) tap("Voltar") else tap("Mesa")
+        screen.waitUntil(10_000) { board().npcs!!.single().tags == listOf("vila", "aliada") }
+        screen.onNodeWithText("NPCs").performScrollTo().performClick()
+        screen.waitUntilAtLeastOneExists(hasText("Novo NPC") and isSelectable(), 10_000)
+        screen.onNode(hasText("Novo NPC") and isSelectable()).performClick()
+        scrollTap("Apagar NPC")
+        tap("Apagar")
+        screen.waitUntil(10_000) { board().npcs!!.isEmpty() }
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
@@ -48,6 +49,8 @@ class FlowTest {
 
     private fun type(text: String) = screen.onNode(hasSetTextAction()).performTextInput(text)
 
+    private fun field(label: String) = screen.onNode(hasSetTextAction() and hasText(label))
+
     /** Como girar o aparelho: a Activity é refeita. */
     private fun recreate() = screen.activityRule.scenario.recreate()
 
@@ -66,8 +69,14 @@ class FlowTest {
         see("Como você quer ser chamado na mesa?")
         type("Ana")
         tap("Começar")
+        // o nome trocado vale para as mesas criadas depois
+        tap("Trocar nome")
+        screen.onNode(hasSetTextAction()).performTextReplacement("Lia")
+        tap("Salvar")
+        see("Campanhas de Lia")
         tap("Nova campanha")
-        type("Torre")
+        field("Nome").performTextInput("Torre")
+        field("Descrição (opcional)").performTextInput("No alto da serra")
         tap("Criar")
 
         // a pergunta aberta sobrevive ao giro
@@ -128,6 +137,12 @@ class FlowTest {
         tap("Mesa")
         recreate()
         see("Rede local")
+        scrollTap("Renomear campanha")
+        field("Nome").performTextReplacement("Farol")
+        field("Descrição (opcional)").performTextReplacement("À beira-mar")
+        tap("Salvar")
+        screen.waitUntil(10_000) { board().name == "Farol" }
+        assertEquals("À beira-mar", board().description)
         // no tablet o mapa continua ao lado; no celular, volta-se a ele
         var tablet = false
         screen.activityRule.scenario.onActivity { tablet = it.resources.configuration.smallestScreenWidthDp >= 600 }

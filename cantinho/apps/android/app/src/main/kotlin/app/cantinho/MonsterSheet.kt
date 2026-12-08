@@ -54,12 +54,12 @@ fun MonsterSheetEditor(sheet: MonsterSheet, drafts: Drafts, prefix: String, reve
     )
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        NumberInput("level", sheet.level, "Nível", Modifier.weight(1f))
+        NumberInput("level", sheet.level, "Nível", Modifier)
         Eye("level", "o nível")
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        NumberInput("hp", sheet.hp, "Vida atual", Modifier.weight(1f))
-        NumberInput("maxHp", sheet.maxHp, "Vida máxima", Modifier.weight(1f))
+        NumberInput("hp", sheet.hp, "Vida atual", Modifier)
+        NumberInput("maxHp", sheet.maxHp, "Vida máxima", Modifier)
         Eye("health", "a vida")
     }
     DETAIL_LISTS.forEach { list ->

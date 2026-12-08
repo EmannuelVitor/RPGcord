@@ -111,7 +111,7 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setName(name: String) = run { unwrap(Core.setName(name)) }
 
-    fun createCampaign(name: String) = run { unwrap(Core.createCampaign(name, "")) }
+    fun createCampaign(name: String, description: String) = run { unwrap(Core.createCampaign(name, description)) }
 
     /** `to` em % do mapa. Se o núcleo recusar, o estado relido mostra o pino onde estava. */
     fun moveToken(campaign: String, id: String, to: Offset, done: () -> Unit) = run({ done() }) {

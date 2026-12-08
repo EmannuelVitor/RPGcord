@@ -267,7 +267,12 @@ fun MapScreen(
                 }
             }) { Text("Voltar") }
             val heading = board?.let { listOfNotNull(it.name, it.scene?.name).joinToString(" · ") } ?: title
-            Text(heading, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f)) {
+                Text(heading, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                board?.description?.takeIf { it.isNotEmpty() }?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
         if (!covered) {
             // numa linha própria e rolável: ao lado do título não cabem no celular

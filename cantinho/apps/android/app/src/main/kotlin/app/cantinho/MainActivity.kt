@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
                                 setImage = { from, command -> model.setImage(map.campaign, from, command) },
                                 onNewPin = { name, color, from -> model.createPin(map.campaign, name, color, from) },
                                 onPlaceMine = { done -> model.placeMyPin(map.campaign, done) },
-                                table = { TableScreen(current, item, map.board?.members.orEmpty(), error == "busy", model::ask, guard, model::export) },
+                                table = { TableScreen(current, item, map.board, error == "busy", model::ask, guard, model::export) },
                             )
                             else -> Campaigns(
                                 current,
@@ -78,6 +78,7 @@ class MainActivity : ComponentActivity() {
                                         guard { model.ask { Core.reconnect(target.id) } }
                                     }
                                 },
+                                onName = model::setName,
                                 onCreate = model::createCampaign,
                                 onJoin = { code -> guard { model.join(code) } },
                                 onLeave = model::leave,

@@ -36,7 +36,7 @@ private val FIELDS = listOf(
 @Composable
 fun NpcScreen(campaign: String, npcs: List<Npc>, drafts: Drafts, change: Change, execute: Execute) {
     var selected by rememberSaveable(campaign) { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Roster(npcs.map { it.item }, selected, create = "Novo NPC", empty = "Nenhum NPC ainda.", onSelect = { selected = it }) {
             val id = newId()
             change({ newNpc(id) }) { ok -> if (ok) selected = id }

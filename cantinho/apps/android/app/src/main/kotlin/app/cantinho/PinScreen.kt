@@ -48,7 +48,7 @@ fun PinCard(board: Board, token: Token, drafts: Drafts, change: Change, execute:
         execute(command) {}
     }
 
-    Column(modifier.scrollWithBar(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.scrollWithBar(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(token.name, style = MaterialTheme.typography.titleMedium)

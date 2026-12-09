@@ -45,8 +45,8 @@ fun SheetScreen(campaign: String, sheets: Sheets, drafts: Drafts, change: Change
     SideEffect { onScreen = character?.id }
     // uma coluna comum: numa LazyColumn o campo seria descartado ao rolar
     Column(
-        Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             sheets.characters.forEach {

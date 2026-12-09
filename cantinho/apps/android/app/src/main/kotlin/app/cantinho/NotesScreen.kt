@@ -27,8 +27,8 @@ private const val MAX_CHARS = 20000
 @Composable
 fun NotesScreen(campaign: String, notes: Notes, gm: Boolean, drafts: Drafts, edit: EditNote) {
     Column(
-        Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         CommitField(
             drafts,

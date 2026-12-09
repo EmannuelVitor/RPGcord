@@ -39,7 +39,7 @@ fun LightEditor(
     modifier: Modifier = Modifier,
 ) {
     // os botões ficam à vista; só os ajustes rolam
-    Column(modifier.padding(16.dp)) {
+    Column(modifier.padding(12.dp)) {
         Column(Modifier.weight(1f, fill = false).scrollWithBar(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(if (isNew) "Nova luz" else "Editar luz", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(light.name, { onChange(light.copy(name = it.take(80))) }, Modifier.fillMaxWidth(), label = { Text("Nome") }, singleLine = true)

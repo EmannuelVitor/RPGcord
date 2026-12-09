@@ -1,5 +1,7 @@
 package app.cantinho
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.LocalTextStyle
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -72,39 +74,37 @@ fun SceneScreen(
             modifier, maxChars = 80, keyboard = keyboard,
         )
 
-    Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Typed("nome", "Nome da cena", scene.name, Modifier.fillMaxWidth(), KeyboardType.Text) { name -> { setScene(it) { put("name", name) } } }
-        Text("Imagem do mapa", style = MaterialTheme.typography.titleMedium)
-        ButtonRow {
+        Heading("Imagem do mapa") {
             MainButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                Labeled(Lucide.Image, "Escolher imagem")
+                Labeled(Lucide.Image, "Escolher")
             }
-            if (scene.image != null) QuietButton({ onImage(null) }) { Labeled(Lucide.ImageOff, "Tirar a imagem") }
+            if (scene.image != null) IconAction(Lucide.ImageOff, "Tirar a imagem") { onImage(null) }
         }
-        Text("Ajuste")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FITS.forEach { (value, label) -> FilterChip(value == scene.fit, { save { put("fit", value) } }, { Text(label) }) }
-        }
-        SwitchRow("Grade", scene.grid) { save { put("grid", it) } }
-        if (scene.grid) {
-            Typed("grade", "Tamanho da grade", scene.gridSize.toString(), Modifier.fillMaxWidth(), KeyboardType.Number) { typed ->
-                { setScene(it) { put("grid_size", gridSize(typed)) } }
+        Segmented(FITS, scene.fit, Modifier.fillMaxWidth()) { save { put("fit", it) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { SwitchRow("Grade", scene.grid) { save { put("grid", it) } } }
+            if (scene.grid) {
+                Typed("grade", "Tamanho da grade", scene.gridSize.toString(), Modifier, KeyboardType.Number) { typed ->
+                    { setScene(it) { put("grid_size", gridSize(typed)) } }
+                }
             }
         }
 
-        Text("Névoa", style = MaterialTheme.typography.titleMedium)
-        SwitchRow("Cobrir o mapa com névoa", scene.fog) {
+        SwitchRow("Névoa", scene.fog, heading = true) {
             onTool(null)
             save { put("fog", it) }
         }
         if (scene.fog) {
-            ToolButtons(painting, onTool)
-            QuietButton({ covering = true }) { Labeled(Lucide.CloudFog, "Cobrir tudo") }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                ToolButtons(painting, Modifier.weight(1f), onTool)
+                IconAction(Lucide.CloudFog, "Cobrir tudo") { covering = true }
+            }
             Vision(board, scene, change, ::save)
         }
 
-        Text("Luzes", style = MaterialTheme.typography.titleMedium)
-        QuietButton(onPlaceLight) { Labeled(Lucide.Lightbulb, "Colocar luz") }
+        Heading("Luzes") { QuietButton(onPlaceLight) { Labeled(Lucide.Lightbulb, "Colocar luz") } }
         scene.lights.forEach { light ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(light.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -118,9 +118,8 @@ fun SceneScreen(
             }
         }
 
-        Text("Movimento", style = MaterialTheme.typography.titleMedium)
         val bounds = scene.bounds
-        SwitchRow("Limitar o movimento dos jogadores", bounds.enabled) { on -> change({ editBounds(it.view) { put("enabled", on) } }) {} }
+        SwitchRow("Limitar o movimento", bounds.enabled, heading = true) { on -> change({ editBounds(it.view) { put("enabled", on) } }) {} }
         if (bounds.enabled) {
             val values = listOf(bounds.left, bounds.right, bounds.top, bounds.bottom)
             SIDES.zip(values).chunked(2).forEach { pair ->
@@ -134,7 +133,7 @@ fun SceneScreen(
             }
         }
 
-        if (board.assets.isNotEmpty()) Text("Cenários", style = MaterialTheme.typography.titleMedium)
+        if (board.assets.isNotEmpty()) Heading("Cenários")
         board.assets.forEach { asset ->
             fun toggle(key: String, to: Boolean) = change({ editAsset(it.view, asset.id) { put(key, to) } }) {}
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -145,7 +144,7 @@ fun SceneScreen(
         }
 
         val players = board.members.filter { !it.gm }
-        if (players.isNotEmpty()) Text("Fora da cena", style = MaterialTheme.typography.titleMedium)
+        if (players.isNotEmpty()) Heading("Fora da cena")
         players.forEach { member ->
             val out = member.id in scene.excluded
             Row(
@@ -169,9 +168,9 @@ fun SceneScreen(
 private typealias Command = (view: JSONObject) -> JSONObject
 
 @Composable
-fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
+fun SwitchRow(label: String, checked: Boolean, heading: Boolean = false, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Switch, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = if (heading) MaterialTheme.typography.titleMedium else LocalTextStyle.current)
         Switch(checked, null)
     }
 }
@@ -179,11 +178,9 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
 /** O quanto os heróis enxergam através da névoa. */
 @Composable
 private fun Vision(board: Board, scene: Scene, change: Change, save: (JSONObject.() -> Unit) -> Unit) {
-    Text("Visão dos heróis")
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("shared" to "Compartilhada", "individual" to "Cada um a sua").forEach { (value, label) ->
-            FilterChip((value == "shared") == scene.sharedVision, { save { put("vision", value) } }, { Text(label) })
-        }
+    Text("Visão dos heróis", style = MaterialTheme.typography.labelLarge)
+    Segmented(listOf(true to "Compartilhada", false to "Cada um a sua"), scene.sharedVision, Modifier.fillMaxWidth()) { shared ->
+        save { put("vision", if (shared) "shared" else "individual") }
     }
     val general = scene.visionRadius.roundToInt()
     Reach("Alcance geral ($general%)", scene.visionRadius) { save { put("vision_radius", it) } }

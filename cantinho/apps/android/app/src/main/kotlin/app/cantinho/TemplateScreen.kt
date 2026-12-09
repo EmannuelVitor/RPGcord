@@ -43,7 +43,7 @@ fun TemplateScreen(
     // qualquer tipo, como na cópia da campanha: quem confere é o núcleo
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from -> from?.let(onImport) }
     val save = rememberExport("modelo-de-ficha.json", Core::templateFile, export)
-    Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         TextButton(onBack) { Labeled(Lucide.ArrowLeft, "Voltar ao bestiário") }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Modelos prontos", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)

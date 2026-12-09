@@ -29,9 +29,8 @@ fun BestiaryScreen(campaign: String, creatures: List<Creature>, drafts: Drafts, 
     var selected by rememberSaveable(campaign) { mutableStateOf<String?>(null) }
     var modelling by rememberSaveable(campaign) { mutableStateOf(false) }
     if (modelling) return template { modelling = false }
-    Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        QuietButton({ modelling = true }) { Labeled(Lucide.SlidersHorizontal, "Modelo de ficha") }
-        Text("Bestiário", style = MaterialTheme.typography.titleMedium)
+    Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Heading("Bestiário") { QuietButton({ modelling = true }) { Labeled(Lucide.SlidersHorizontal, "Modelo de ficha") } }
         Roster(
             creatures.map { RosterItem(it.id, it.name, "Nível ${it.sheet.level} · ${it.sheet.hp} PV") },
             selected,

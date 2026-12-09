@@ -1,5 +1,7 @@
 package app.cantinho
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,8 +43,10 @@ fun List<RosterItem>.matching(query: String): List<RosterItem> {
 fun Roster(items: List<RosterItem>, selected: String?, create: String, empty: String, onSelect: (String) -> Unit, onCreate: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val shown = items.matching(query)
-    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Buscar") }, singleLine = true)
-    MainButton(onCreate) { Labeled(Lucide.Plus, create) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(query, { query = it }, Modifier.weight(1f), label = { Text("Buscar") }, singleLine = true)
+        MainButton(onCreate) { Labeled(Lucide.Plus, create) }
+    }
     if (shown.isEmpty()) Empty(if (items.isEmpty()) empty else "Nada corresponde à busca.")
     Column(Modifier.heightIn(max = 220.dp).scrollWithBar(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         shown.forEach { item ->

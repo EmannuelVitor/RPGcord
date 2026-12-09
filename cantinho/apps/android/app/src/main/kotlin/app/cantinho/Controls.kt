@@ -1,5 +1,10 @@
 package app.cantinho
 
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.graphics.Color
@@ -215,3 +220,25 @@ fun MoreMenu(label: String, actions: List<Action>) {
         }
     }
 }
+
+/** Escolha de uma entre poucas opções, como controle segmentado (o ícone é opcional). */
+@Composable
+fun <T> Segmented(options: List<Pair<T, String>>, selected: T?, modifier: Modifier = Modifier, icon: ((T) -> ImageVector)? = null, onPick: (T) -> Unit) =
+    SingleChoiceSegmentedButtonRow(modifier) {
+        options.forEachIndexed { i, (value, label) ->
+            SegmentedButton(
+                value == selected,
+                { onPick(value) },
+                SegmentedButtonDefaults.itemShape(i, options.size),
+                icon = { icon?.let { Icon(it(value), null, Modifier.size(16.dp)) } },
+            ) { Text(label, maxLines = 1) }
+        }
+    }
+
+/** Título de seção com as opções na mesma linha, à direita. */
+@Composable
+fun Heading(title: String, content: @Composable RowScope.() -> Unit = {}) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        content()
+    }

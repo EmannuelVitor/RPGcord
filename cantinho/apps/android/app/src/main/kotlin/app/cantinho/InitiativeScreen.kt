@@ -48,8 +48,8 @@ fun InitiativeScreen(campaign: String, initiative: Initiative, gm: Boolean, draf
 
     // uma coluna comum: numa LazyColumn o campo seria descartado ao rolar
     Column(
-        Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text("Rodada ${initiative.round}", style = MaterialTheme.typography.titleMedium)
         Text(initiative.status)

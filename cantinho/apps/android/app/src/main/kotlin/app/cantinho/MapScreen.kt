@@ -271,10 +271,28 @@ fun MapScreen(
         }
     }
 
-    @Composable
-    fun Tabs(vertical: Boolean) = TabBar(tabs, shown.takeUnless { tablet && (card != null || draft != null) }, requests, vertical) {
+    // a barra junta as páginas em até quatro grupos; o grupo com mais de uma página mostra sub-abas no topo
+    val groups = listOf(
+        PanelGroup("Mesa", Lucide.Users, tabs.filter { it.name == "mesa" }),
+        PanelGroup("Cenário", Lucide.Map, tabs.filter { it.name in listOf("cena", "preparar") }),
+        PanelGroup("Jogo", Lucide.Dices, tabs.filter { it.name in listOf("ficha", "dados", "iniciativa") }),
+        PanelGroup("Registros", Lucide.BookOpen, tabs.filter { it.name in listOf("notas", "diario", "npcs") }),
+    ).filter { it.pages.isNotEmpty() }
+    val group = groups.find { g -> g.pages.any { it.name == shown } }
+
+    fun open(name: String) {
         pick(null)
-        panel = it
+        panel = name
+    }
+
+    @Composable
+    fun Tabs(vertical: Boolean) = TabBar(groups, group.takeUnless { tablet && (card != null || draft != null) }, requests, vertical) { open(it.pages.first().name) }
+
+    // a página aberta, com as sub-abas do grupo em cima
+    @Composable
+    fun Page(name: String) = Column {
+        if (group != null && group.pages.size > 1) PageTabs(group.pages, name, ::open)
+        Box(Modifier.weight(1f)) { Panel(name) }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -290,7 +308,7 @@ fun MapScreen(
                 }
             }) { Labeled(Lucide.ArrowLeft, "Voltar") }
             // no celular, com um painel aberto, o título diz qual é
-            val open = tabs.find { it.name == shown }?.takeIf { covered }
+            val open = group?.takeIf { covered }
             Column(Modifier.weight(1f)) {
                 Text(open?.label ?: board?.name ?: title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val about = if (open != null) board?.name ?: title else listOfNotNull(board?.scene?.name, board?.description?.takeIf { it.isNotEmpty() }).joinToString(" · ")
@@ -311,7 +329,7 @@ fun MapScreen(
                     when {
                         draft != null && scene != null -> Editor(draft, scene, Modifier.fillMaxSize())
                         board != null && card != null -> Card(board, card, Modifier.fillMaxSize())
-                        else -> Panel(shown!!)
+                        else -> Page(shown!!)
                     }
                 }
                 if (portrait) {
@@ -327,7 +345,7 @@ fun MapScreen(
                 }
             }
         } else {
-            Box(Modifier.weight(1f).fillMaxWidth()) { if (shown != null) Panel(shown) else MapArea() }
+            Box(Modifier.weight(1f).fillMaxWidth()) { if (shown != null) Page(shown) else MapArea() }
             if (!covered) {
                 HorizontalDivider()
                 Tabs(vertical = false)
@@ -338,40 +356,50 @@ fun MapScreen(
 
 private class PanelTab(val name: String, val label: String, val icon: ImageVector)
 
-/** As abas com ícone, como a barra do PC: em fila embaixo no celular (rola se não couber), em coluna à esquerda no tablet. */
+private class PanelGroup(val label: String, val icon: ImageVector, val pages: List<PanelTab>)
+
+/** Os grupos com ícone: em fila embaixo no celular, em coluna à esquerda no tablet. */
 @Composable
-private fun TabBar(tabs: List<PanelTab>, selected: String?, requests: Int, vertical: Boolean, onPick: (String) -> Unit) {
+private fun TabBar(groups: List<PanelGroup>, selected: PanelGroup?, requests: Int, vertical: Boolean, onPick: (PanelGroup) -> Unit) {
     @Composable
-    fun Item(tab: PanelTab) {
-        val on = tab.name == selected
+    fun Item(group: PanelGroup, modifier: Modifier) {
+        val on = group == selected
         val tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
         Column(
-            Modifier.width(68.dp).selectable(on, role = Role.Tab) { onPick(tab.name) }.padding(vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier.selectable(on, role = Role.Tab) { onPick(group) }.padding(vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             BadgedBox({
-                if (tab.name == "mesa" && requests > 0) Badge(containerColor = MaterialTheme.colorScheme.primary) { Text("$requests") }
+                if (group.pages.any { it.name == "mesa" } && requests > 0) Badge(containerColor = MaterialTheme.colorScheme.primary) { Text("$requests") }
             }) {
                 Surface(shape = CircleShape, color = if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent) {
-                    Icon(tab.icon, null, Modifier.padding(horizontal = 14.dp, vertical = 4.dp).size(22.dp), tint = tint)
+                    Icon(group.icon, null, Modifier.padding(horizontal = 16.dp, vertical = 4.dp).size(22.dp), tint = tint)
                 }
             }
-            Text(tab.label, style = MaterialTheme.typography.labelMedium, color = tint, maxLines = 1)
+            Text(group.label, style = MaterialTheme.typography.labelMedium, color = tint, maxLines = 1)
         }
     }
     if (vertical) {
-        Column(Modifier.fillMaxHeight().background(SurfaceColor).scrollWithBar(rememberScrollState()).padding(horizontal = 6.dp, vertical = 8.dp)) {
-            tabs.forEach { Item(it) }
+        Column(Modifier.fillMaxHeight().background(SurfaceColor).padding(horizontal = 4.dp, vertical = 8.dp)) {
+            groups.forEach { Item(it, Modifier.width(76.dp)) }
         }
     } else {
-        BoxWithConstraints(Modifier.fillMaxWidth().background(SurfaceColor)) {
-            Row(Modifier.scrollWithBar(rememberScrollState(), vertical = false).widthIn(min = maxWidth), horizontalArrangement = Arrangement.SpaceEvenly) {
-                tabs.forEach { Item(it) }
-            }
+        Row(Modifier.fillMaxWidth().background(SurfaceColor)) {
+            groups.forEach { Item(it, Modifier.weight(1f)) }
         }
     }
 }
+
+/** As páginas de um grupo, como controle segmentado no topo do painel. */
+@Composable
+private fun PageTabs(pages: List<PanelTab>, selected: String, onPick: (String) -> Unit) = Segmented(
+    pages.map { it.name to it.label },
+    selected,
+    Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
+    icon = { name -> pages.first { it.name == name }.icon },
+    onPick = onPick,
+)
 
 /** Quando não há mapa para mostrar. */
 @Composable

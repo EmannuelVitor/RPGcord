@@ -96,7 +96,7 @@ fun Joining(net: Net?, onCancel: () -> Unit) {
 /** `busy`: a última tentativa de abrir achou a porta ocupada. */
 @Composable
 fun TableScreen(home: Home, item: Campaign, board: Board?, busy: Boolean, ask: Ask, guard: Guard) {
-    Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Rede local", style = MaterialTheme.typography.titleMedium)
         if (item.gm) Hosting(home.net, item, busy, ask) else Playing(home, item, ask, guard)
         if (board != null) {
@@ -154,7 +154,7 @@ private fun Hosting(open: Net?, item: Campaign, busy: Boolean, ask: Ask) {
     QuietButton({ ask(Core::disconnect) }) { Labeled(Lucide.WifiOff, "Fechar na rede") }
     net.waiting.forEach { who ->
         Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("${who.name} quer entrar", style = MaterialTheme.typography.titleSmall)
                 Text("Confira o número:")
                 BigNumber(who.number)

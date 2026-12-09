@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun JournalScreen(campaign: String, journal: String, gm: Boolean, drafts: Drafts, change: Change) {
-    Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(16.dp)) {
+    Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(12.dp)) {
         if (!gm) {
             Text(journal.ifEmpty { "O diário ainda está em branco." })
         } else {

@@ -48,13 +48,12 @@ fun SheetScreen(campaign: String, sheets: Sheets, drafts: Drafts, change: Change
         Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // as fichas e o botão de criar dividem a linha
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             sheets.characters.forEach {
                 FilterChip(it.id == character?.id, { selected = it.id }, { Text(it.title) })
             }
-        }
-        if (sheets.canCreate) {
-            MainButton(
+            if (sheets.canCreate) MainButton(
                 {
                     val id = newId()
                     val name = if (sheets.gm) "Novo personagem" else sheets.players.find { it.id == sheets.you }?.name ?: "Herói"
@@ -88,10 +87,13 @@ fun SheetScreen(campaign: String, sheets: Sheets, drafts: Drafts, change: Change
                 val fields = sheets.fields.filter { it.category == category }
                 if (fields.isEmpty()) return@forEach
                 Text(title, style = MaterialTheme.typography.titleMedium)
-                fields.forEach { field ->
-                    key(field.id, field.type) {
-                        SheetField(field, character.values[field.id], editable, drafts, "$campaign/${character.id}/${field.id}") { next, done ->
-                            change({ fieldCommand(it.view, character.id, field.id, next) }, done)
+                // os números ficam lado a lado; texto e caixas tomam a linha toda
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    fields.forEach { field ->
+                        key(field.id, field.type) {
+                            SheetField(field, character.values[field.id], editable, drafts, "$campaign/${character.id}/${field.id}") { next, done ->
+                                change({ fieldCommand(it.view, character.id, field.id, next) }, done)
+                            }
                         }
                     }
                 }
@@ -144,7 +146,7 @@ private fun SheetField(field: Field, value: Any?, enabled: Boolean, drafts: Draf
     Column {
         when (field.type) {
             "checkbox" -> Check(field.label, value == true, enabled) { on -> set({ on }) {} }
-            "number" -> NumberInput(key, field.label, value, Modifier.fillMaxWidth(), plain)
+            "number" -> NumberInput(key, field.label, value, Modifier, plain)
             "counter" -> Row(verticalAlignment = Alignment.CenterVertically) {
                 fun step(by: Int) {
                     // o que está digitado vale antes do passo
@@ -159,8 +161,8 @@ private fun SheetField(field: Field, value: Any?, enabled: Boolean, drafts: Draf
             "status" -> {
                 val status = value as? JSONObject
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumberInput("$key/current", field.label, status?.opt("current"), Modifier.weight(1f), writeNumber { now, typed -> statusWith(now, "current", typed) })
-                    NumberInput("$key/max", "Máximo", status?.opt("max"), Modifier.weight(1f), writeNumber { now, typed -> statusWith(now, "max", typed) })
+                    NumberInput("$key/current", field.label, status?.opt("current"), Modifier, writeNumber { now, typed -> statusWith(now, "current", typed) })
+                    NumberInput("$key/max", "Máximo", status?.opt("max"), Modifier, writeNumber { now, typed -> statusWith(now, "max", typed) })
                 }
                 Bar(number(status?.opt("current")), number(status?.opt("max")))
             }

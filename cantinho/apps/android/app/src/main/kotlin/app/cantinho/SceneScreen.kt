@@ -1,5 +1,6 @@
 package app.cantinho
 
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.LocalTextStyle
 import android.net.Uri
@@ -199,6 +200,9 @@ private fun Vision(board: Board, scene: Scene, change: Change, save: (JSONObject
 @Composable
 private fun Reach(label: String, saved: Float, onSet: (Int) -> Unit) {
     var value by remember(saved) { mutableFloatStateOf(saved) }
-    Text(label, style = MaterialTheme.typography.bodySmall)
-    Slider(value, { value = it }, valueRange = 3f..45f, onValueChangeFinished = { onSet(value.roundToInt()) })
+    // o nome ao lado da barra, para não gastar uma linha a mais por herói
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, Modifier.width(128.dp), style = MaterialTheme.typography.bodySmall, maxLines = 2)
+        Slider(value, { value = it }, Modifier.weight(1f), valueRange = 3f..45f, onValueChangeFinished = { onSet(value.roundToInt()) })
+    }
 }

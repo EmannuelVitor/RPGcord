@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,7 +48,14 @@ class MainActivity : ComponentActivity() {
                     ) {
                         error?.let {
                             // tocar dispensa o aviso
-                            Text(message(it), Modifier.fillMaxWidth().clickable(onClick = model::clearError).padding(8.dp), color = MaterialTheme.colorScheme.error)
+                            Surface(
+                                Modifier.fillMaxWidth().clickable(onClick = model::clearError),
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                            ) {
+                                Text(message(it), Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error)
+                            }
                         }
                         val current = home
                         val item = current?.campaigns?.find { it.id == map?.campaign }

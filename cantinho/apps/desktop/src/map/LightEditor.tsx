@@ -10,7 +10,7 @@ export function LightEditor({ light, isNew, onChange, onSave, onDelete, onCancel
   const set = (change: Partial<Light>) => onChange({ ...light, ...change });
   return (
     <form
-      className="absolute bottom-3 right-3 flex w-72 flex-col gap-2 rounded-card border border-line-strong bg-surface p-3"
+      className="absolute bottom-3 right-3 flex w-72 flex-col gap-2 rounded-card border border-line-strong bg-surface p-3 shadow-(--shadow-popover)"
       onSubmit={(event) => {
         event.preventDefault();
         onSave();

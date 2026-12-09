@@ -8,12 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -48,16 +45,15 @@ fun SheetScreen(campaign: String, sheets: Sheets, drafts: Drafts, change: Change
     SideEffect { onScreen = character?.id }
     // uma coluna comum: numa LazyColumn o campo seria descartado ao rolar
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // as fichas e o botão de criar dividem a linha
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             sheets.characters.forEach {
                 FilterChip(it.id == character?.id, { selected = it.id }, { Text(it.title) })
             }
-        }
-        if (sheets.canCreate) {
-            Button(
+            if (sheets.canCreate) MainButton(
                 {
                     val id = newId()
                     val name = if (sheets.gm) "Novo personagem" else sheets.players.find { it.id == sheets.you }?.name ?: "Herói"
@@ -66,11 +62,11 @@ fun SheetScreen(campaign: String, sheets: Sheets, drafts: Drafts, change: Change
                     execute(createCharacter(id, name)) { creating = false }
                 },
                 enabled = !creating,
-            ) { Text(if (sheets.gm) "Nova ficha" else "Criar minha ficha") }
+            ) { Labeled(Lucide.Plus, if (sheets.gm) "Nova ficha" else "Criar minha ficha") }
         }
         if (sheets.waiting) Text("Há mudanças na ficha aguardando o mestre.", color = MaterialTheme.colorScheme.tertiary)
         if (character == null) {
-            Text("Nenhuma ficha ainda.")
+            Empty("Nenhuma ficha ainda.")
             return@Column
         }
 
@@ -91,10 +87,13 @@ fun SheetScreen(campaign: String, sheets: Sheets, drafts: Drafts, change: Change
                 val fields = sheets.fields.filter { it.category == category }
                 if (fields.isEmpty()) return@forEach
                 Text(title, style = MaterialTheme.typography.titleMedium)
-                fields.forEach { field ->
-                    key(field.id, field.type) {
-                        SheetField(field, character.values[field.id], editable, drafts, "$campaign/${character.id}/${field.id}") { next, done ->
-                            change({ fieldCommand(it.view, character.id, field.id, next) }, done)
+                // os números ficam lado a lado; texto e caixas tomam a linha toda
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    fields.forEach { field ->
+                        key(field.id, field.type) {
+                            SheetField(field, character.values[field.id], editable, drafts, "$campaign/${character.id}/${field.id}") { next, done ->
+                                change({ fieldCommand(it.view, character.id, field.id, next) }, done)
+                            }
                         }
                     }
                 }
@@ -110,15 +109,15 @@ fun SheetScreen(campaign: String, sheets: Sheets, drafts: Drafts, change: Change
             }
         }
         if (sheets.canDelete(character)) {
-            TextButton({
+            QuietButton({
                 // sai do campo antes: o que foi digitado é gravado antes de apagar
                 focus.clearFocus()
                 deleting = character.id
-            }) { Text("Apagar ficha") }
+            }, danger = true) { Labeled(Lucide.Trash, "Apagar ficha") }
         }
     }
     sheets.characters.find { it.id == deleting }?.let { doomed ->
-        Confirm("Apagar a ficha “${doomed.title}”?", "Apagar", { execute(deleteCharacter(doomed.id)) {} }, { deleting = null }) {
+        Confirm("Apagar a ficha “${doomed.title}”?", "Apagar", { execute(deleteCharacter(doomed.id)) {} }, { deleting = null }, danger = true) {
             Text("O pino desta ficha sai do mapa. Não dá para desfazer.")
         }
     }
@@ -147,22 +146,23 @@ private fun SheetField(field: Field, value: Any?, enabled: Boolean, drafts: Draf
     Column {
         when (field.type) {
             "checkbox" -> Check(field.label, value == true, enabled) { on -> set({ on }) {} }
-            "number" -> NumberInput(key, field.label, value, Modifier.fillMaxWidth(), plain)
+            "number" -> NumberInput(key, field.label, value, Modifier, plain)
             "counter" -> Row(verticalAlignment = Alignment.CenterVertically) {
                 fun step(by: Int) {
                     // o que está digitado vale antes do passo
                     drafts.commit(key, plain)
                     set({ number(it) + by }) {}
                 }
-                TextButton({ step(-1) }, enabled = enabled) { Text("−") }
-                NumberInput(key, field.label, value, Modifier.weight(1f), plain)
-                TextButton({ step(1) }, enabled = enabled) { Text("+") }
+                // o contador numa peça só, como no PC: menos, o valor e mais
+                IconAction(Lucide.Minus, "Diminuir ${field.label}", enabled = enabled) { step(-1) }
+                NumberInput(key, field.label, value, Modifier, plain)
+                IconAction(Lucide.Plus, "Aumentar ${field.label}", enabled = enabled) { step(1) }
             }
             "status" -> {
                 val status = value as? JSONObject
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumberInput("$key/current", field.label, status?.opt("current"), Modifier.weight(1f), writeNumber { now, typed -> statusWith(now, "current", typed) })
-                    NumberInput("$key/max", "Máximo", status?.opt("max"), Modifier.weight(1f), writeNumber { now, typed -> statusWith(now, "max", typed) })
+                    NumberInput("$key/current", field.label, status?.opt("current"), Modifier, writeNumber { now, typed -> statusWith(now, "current", typed) })
+                    NumberInput("$key/max", "Máximo", status?.opt("max"), Modifier, writeNumber { now, typed -> statusWith(now, "max", typed) })
                 }
                 Bar(number(status?.opt("current")), number(status?.opt("max")))
             }

@@ -2,7 +2,7 @@ import { Pencil, UserMinus } from "lucide-react";
 import { useState } from "react";
 import { core, type Run } from "../core/api";
 import type { AppState, CampaignItem, PlayerId, View } from "../core/types";
-import { Button } from "../ui/Button";
+import { Button, IconButton } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
 import { netOf, NetworkSection } from "./NetworkSection";
@@ -35,16 +35,20 @@ function Members({ state, item, run, view }: Props & { view: View }) {
       <h3 className="text-heading">Participantes</h3>
       <ul className="flex flex-col gap-1">
         {Object.entries(view.members).map(([id, member]) => (
-          <li key={id} className="flex items-center gap-2 rounded-control bg-surface-elevated px-3 py-2">
-            {connected && id !== view.gm && (
-              <span title={connected.includes(id) ? "conectado" : "fora"} className={`size-2 rounded-full ${connected.includes(id) ? "bg-ok" : "bg-ink-faint"}`} />
-            )}
+          <li key={id} className="flex min-h-11 items-center gap-2.5 rounded-control bg-surface-elevated px-2 py-1">
+            <span aria-hidden className="relative flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-meta font-semibold text-accent">
+              {member.name.slice(0, 1).toUpperCase()}
+              {connected && id !== view.gm && (
+                <span title={connected.includes(id) ? "conectado" : "fora"} className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-surface-elevated ${connected.includes(id) ? "bg-ok" : "bg-ink-ghost"}`} />
+              )}
+            </span>
+            {connected && id !== view.gm && <span className="sr-only">{connected.includes(id) ? "conectado" : "fora"}</span>}
             <span className="min-w-0 flex-1 truncate">{member.name}</span>
             <span className="text-ink-faint">{[id === view.gm && "mestre", id === view.you && "você"].filter(Boolean).join(", ")}</span>
             {item.is_gm && id !== view.gm && (
-              <button type="button" aria-label={`Remover ${member.name}`} className="cursor-pointer text-danger" onClick={() => setAsking({ kind: "remove", id, name: member.name })}>
+              <IconButton label={`Remover ${member.name}`} danger onClick={() => setAsking({ kind: "remove", id, name: member.name })}>
                 <UserMinus size={16} />
-              </button>
+              </IconButton>
             )}
           </li>
         ))}

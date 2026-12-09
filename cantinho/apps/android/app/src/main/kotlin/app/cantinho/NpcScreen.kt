@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,7 +36,7 @@ private val FIELDS = listOf(
 @Composable
 fun NpcScreen(campaign: String, npcs: List<Npc>, drafts: Drafts, change: Change, execute: Execute) {
     var selected by rememberSaveable(campaign) { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Roster(npcs.map { it.item }, selected, create = "Novo NPC", empty = "Nenhum NPC ainda.", onSelect = { selected = it }) {
             val id = newId()
             change({ newNpc(id) }) { ok -> if (ok) selected = id }
@@ -68,11 +66,11 @@ private fun NpcEditor(prefix: String, npc: Npc, drafts: Drafts, change: Change, 
         // cabem as 20 tags de 40 letras que o núcleo guarda
         Modifier.fillMaxWidth(), maxChars = 1000,
     )
-    OutlinedButton({ deleting = true }) { Text("Apagar NPC") }
+    QuietButton({ deleting = true }, danger = true) { Labeled(Lucide.Trash, "Apagar NPC") }
     if (deleting) {
         Confirm("Apagar “${npc.name}”?", "Apagar", {
             focus.clearFocus()
             execute(deleteNpc(npc.id)) {}
-        }, { deleting = false }) { Text("Não dá para desfazer.") }
+        }, { deleting = false }, danger = true) { Text("Não dá para desfazer.") }
     }
 }

@@ -5,11 +5,12 @@ import { enqueue, newId, type Run, setInitiative } from "../core/api";
 import type { Command, Initiative, View } from "../core/types";
 import { isGm, tokenName } from "../map/pieces";
 import { MonsterCards } from "../prep/MonsterCards";
-import { Button } from "../ui/Button";
+import { Button, IconButton } from "../ui/Button";
 import { Commit } from "../ui/Commit";
 import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
 import { Select } from "../ui/Select";
+import { Empty } from "../ui/Empty";
 
 type Change = (next: (now: Initiative) => Initiative) => Promise<boolean>;
 type Asking = { title: string; confirm: string; act: () => Promise<unknown> };
@@ -36,7 +37,7 @@ export function InitiativePanel({ view, run }: { view: View; run: Run }) {
         <p className="text-ink-dim">{current ? `Turno de ${current.name}` : running ? "Em combate" : "Combate ainda não iniciado"}</p>
       </section>
 
-      {!entries.length && <p className="text-ink-faint">Ninguém na ordem de iniciativa.</p>}
+      {!entries.length && <Empty>Ninguém na ordem de iniciativa.</Empty>}
       <ol className="flex flex-col gap-1">
         {entries.map((entry) => (
           <li
@@ -52,18 +53,16 @@ export function InitiativePanel({ view, run }: { view: View; run: Run }) {
                   label=""
                   aria-label={`Iniciativa de ${entry.name}`}
                   type="number"
-                  className="w-20"
                   value={entry.value}
                   onCommit={(v) => change((now) => ({ ...now, entries: now.entries.map((e) => (e.id === entry.id ? { ...e, value: Math.trunc(+v) || 0 } : e)) }))}
                 />
-                <button
-                  type="button"
-                  aria-label={`Tirar ${entry.name}`}
-                  className="cursor-pointer text-danger"
+                <IconButton
+                  label={`Tirar ${entry.name}`}
+                  danger
                   onClick={() => void change((now) => ({ ...now, entries: now.entries.filter((e) => e.id !== entry.id) }))}
                 >
                   <Trash2 size={14} />
-                </button>
+                </IconButton>
               </>
             ) : (
               <strong className="font-mono">{entry.value}</strong>
@@ -76,7 +75,7 @@ export function InitiativePanel({ view, run }: { view: View; run: Run }) {
 
       {gm && (
         <>
-          <div className="flex gap-2">
+          <div className="joined self-start">
             {running ? (
               <>
                 <Button onClick={() => void send({ type: "advance_initiative", forward: false })}>
@@ -93,7 +92,7 @@ export function InitiativePanel({ view, run }: { view: View; run: Run }) {
             )}
           </div>
           <AddEntry view={view} change={change} />
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-1">
             <Button disabled={!Object.keys(view.tokens).length} onClick={rollAll}>
               <Dices size={14} /> Rolar todos os pinos
             </Button>
@@ -143,10 +142,17 @@ function AddEntry({ view, change }: { view: View; change: Change }) {
       <h3 className="text-heading">Adicionar à ordem</h3>
       <Select label="Pino" value={chosen?.id ?? ""} options={{ "": "Participante avulso", ...Object.fromEntries(free.map((t) => [t.id, tokenName(view, t)])) }} onChange={setToken} />
       {!chosen && <Field label="Nome" value={name} maxLength={80} required onChange={(e) => setName(e.target.value)} />}
-      <Field label="Valor" type="number" value={value} onChange={(e) => setValue(e.target.value)} />
-      <Button type="submit" className="justify-center">
-        <Plus size={14} /> Adicionar
-      </Button>
+      <Field
+        label="Valor"
+        type="number"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        after={
+          <Button type="submit">
+            <Plus size={14} /> Adicionar
+          </Button>
+        }
+      />
     </form>
   );
 }

@@ -1,5 +1,8 @@
 package app.cantinho
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.LocalTextStyle
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -14,13 +17,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Slider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -75,37 +75,37 @@ fun SceneScreen(
             modifier, maxChars = 80, keyboard = keyboard,
         )
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Typed("nome", "Nome da cena", scene.name, Modifier.fillMaxWidth(), KeyboardType.Text) { name -> { setScene(it) { put("name", name) } } }
-        Text("Imagem do mapa", style = MaterialTheme.typography.titleMedium)
-        Button({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-            Text("Escolher imagem")
+        Heading("Imagem do mapa") {
+            MainButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                Labeled(Lucide.Image, "Escolher")
+            }
+            if (scene.image != null) IconAction(Lucide.ImageOff, "Tirar a imagem") { onImage(null) }
         }
-        if (scene.image != null) OutlinedButton({ onImage(null) }) { Text("Tirar a imagem") }
-        Text("Ajuste")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FITS.forEach { (value, label) -> FilterChip(value == scene.fit, { save { put("fit", value) } }, { Text(label) }) }
-        }
-        SwitchRow("Grade", scene.grid) { save { put("grid", it) } }
-        if (scene.grid) {
-            Typed("grade", "Tamanho da grade", scene.gridSize.toString(), Modifier.fillMaxWidth(), KeyboardType.Number) { typed ->
-                { setScene(it) { put("grid_size", gridSize(typed)) } }
+        Segmented(FITS, scene.fit, Modifier.fillMaxWidth()) { save { put("fit", it) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { SwitchRow("Grade", scene.grid) { save { put("grid", it) } } }
+            if (scene.grid) {
+                Typed("grade", "Tamanho da grade", scene.gridSize.toString(), Modifier, KeyboardType.Number) { typed ->
+                    { setScene(it) { put("grid_size", gridSize(typed)) } }
+                }
             }
         }
 
-        Text("Névoa", style = MaterialTheme.typography.titleMedium)
-        SwitchRow("Cobrir o mapa com névoa", scene.fog) {
+        SwitchRow("Névoa", scene.fog, heading = true) {
             onTool(null)
             save { put("fog", it) }
         }
         if (scene.fog) {
-            ToolButtons(painting, onTool)
-            OutlinedButton({ covering = true }) { Text("Cobrir tudo") }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                ToolButtons(painting, Modifier.weight(1f), onTool)
+                IconAction(Lucide.CloudFog, "Cobrir tudo") { covering = true }
+            }
             Vision(board, scene, change, ::save)
         }
 
-        Text("Luzes", style = MaterialTheme.typography.titleMedium)
-        Button(onPlaceLight) { Text("Colocar luz") }
+        Heading("Luzes") { QuietButton(onPlaceLight) { Labeled(Lucide.Lightbulb, "Colocar luz") } }
         scene.lights.forEach { light ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(light.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -114,14 +114,13 @@ fun SceneScreen(
                     { on -> change({ editLight(it.view, light.id) { put("enabled", on) } }) {} },
                     Modifier.semantics { contentDescription = "Acender ${light.name}" },
                 )
-                TextButton({ onEditLight(light) }) { Text("Editar") }
-                TextButton({ change({ deleteLight(it.view, light.id) }) {} }) { Text("Apagar") }
+                IconAction(Lucide.Pencil, "Editar ${light.name}") { onEditLight(light) }
+                IconAction(Lucide.Trash, "Apagar ${light.name}", danger = true) { change({ deleteLight(it.view, light.id) }) {} }
             }
         }
 
-        Text("Movimento", style = MaterialTheme.typography.titleMedium)
         val bounds = scene.bounds
-        SwitchRow("Limitar o movimento dos jogadores", bounds.enabled) { on -> change({ editBounds(it.view) { put("enabled", on) } }) {} }
+        SwitchRow("Limitar o movimento", bounds.enabled, heading = true) { on -> change({ editBounds(it.view) { put("enabled", on) } }) {} }
         if (bounds.enabled) {
             val values = listOf(bounds.left, bounds.right, bounds.top, bounds.bottom)
             SIDES.zip(values).chunked(2).forEach { pair ->
@@ -135,18 +134,18 @@ fun SceneScreen(
             }
         }
 
-        if (board.assets.isNotEmpty()) Text("Cenários", style = MaterialTheme.typography.titleMedium)
+        if (board.assets.isNotEmpty()) Heading("Cenários")
         board.assets.forEach { asset ->
             fun toggle(key: String, to: Boolean) = change({ editAsset(it.view, asset.id) { put(key, to) } }) {}
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(asset.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                TextButton({ toggle("hidden", !asset.hidden) }) { Text(if (asset.hidden) "Mostrar" else "Ocultar") }
-                TextButton({ toggle("locked", !asset.locked) }) { Text(if (asset.locked) "Destravar" else "Travar") }
+                IconAction(if (asset.hidden) Lucide.EyeOff else Lucide.Eye, "${if (asset.hidden) "Mostrar" else "Ocultar"} ${asset.name}") { toggle("hidden", !asset.hidden) }
+                IconAction(if (asset.locked) Lucide.Lock else Lucide.LockOpen, "${if (asset.locked) "Destravar" else "Travar"} ${asset.name}") { toggle("locked", !asset.locked) }
             }
         }
 
         val players = board.members.filter { !it.gm }
-        if (players.isNotEmpty()) Text("Fora da cena", style = MaterialTheme.typography.titleMedium)
+        if (players.isNotEmpty()) Heading("Fora da cena")
         players.forEach { member ->
             val out = member.id in scene.excluded
             Row(
@@ -160,7 +159,7 @@ fun SceneScreen(
     }
 
     if (covering) {
-        Confirm("Cobrir o mapa todo?", "Cobrir", { save { putAreas(emptyList()) } }, { covering = false }) {
+        Confirm("Cobrir o mapa todo?", "Cobrir", { save { putAreas(emptyList()) } }, { covering = false }, danger = true) {
             Text("Tudo o que foi revelado volta para a névoa.")
         }
     }
@@ -170,9 +169,9 @@ fun SceneScreen(
 private typealias Command = (view: JSONObject) -> JSONObject
 
 @Composable
-fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
+fun SwitchRow(label: String, checked: Boolean, heading: Boolean = false, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Switch, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = if (heading) MaterialTheme.typography.titleMedium else LocalTextStyle.current)
         Switch(checked, null)
     }
 }
@@ -180,11 +179,9 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
 /** O quanto os heróis enxergam através da névoa. */
 @Composable
 private fun Vision(board: Board, scene: Scene, change: Change, save: (JSONObject.() -> Unit) -> Unit) {
-    Text("Visão dos heróis")
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("shared" to "Compartilhada", "individual" to "Cada um a sua").forEach { (value, label) ->
-            FilterChip((value == "shared") == scene.sharedVision, { save { put("vision", value) } }, { Text(label) })
-        }
+    Text("Visão dos heróis", style = MaterialTheme.typography.labelLarge)
+    Segmented(listOf(true to "Compartilhada", false to "Cada um a sua"), scene.sharedVision, Modifier.fillMaxWidth()) { shared ->
+        save { put("vision", if (shared) "shared" else "individual") }
     }
     val general = scene.visionRadius.roundToInt()
     Reach("Alcance geral ($general%)", scene.visionRadius) { save { put("vision_radius", it) } }
@@ -194,7 +191,7 @@ private fun Vision(board: Board, scene: Scene, change: Change, save: (JSONObject
             Column(Modifier.weight(1f)) {
                 Reach("${hero.name} (${hero.vision?.let { "${it.roundToInt()}%" } ?: "geral"})", hero.vision ?: scene.visionRadius, ::see)
             }
-            if (hero.vision != null) TextButton({ see(JSONObject.NULL) }) { Text("Geral") }
+            if (hero.vision != null) TextButton({ see(JSONObject.NULL) }) { Labeled(Lucide.RotateCcw, "Geral") }
         }
     }
 }
@@ -203,6 +200,9 @@ private fun Vision(board: Board, scene: Scene, change: Change, save: (JSONObject
 @Composable
 private fun Reach(label: String, saved: Float, onSet: (Int) -> Unit) {
     var value by remember(saved) { mutableFloatStateOf(saved) }
-    Text(label, style = MaterialTheme.typography.bodySmall)
-    Slider(value, { value = it }, valueRange = 3f..45f, onValueChangeFinished = { onSet(value.roundToInt()) })
+    // o nome ao lado da barra, para não gastar uma linha a mais por herói
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, Modifier.width(128.dp), style = MaterialTheme.typography.bodySmall, maxLines = 2)
+        Slider(value, { value = it }, Modifier.weight(1f), valueRange = 3f..45f, onValueChangeFinished = { onSet(value.roundToInt()) })
+    }
 }

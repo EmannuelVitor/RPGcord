@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -39,6 +41,18 @@ class FlowTest {
     private fun tap(text: String) {
         see(text)
         screen.onNodeWithText(text).performClick()
+    }
+
+    /** Um botão só de ícone, como o que abre um menu de ações. */
+    private fun press(label: String) {
+        screen.waitUntilAtLeastOneExists(hasContentDescription(label), 10_000)
+        screen.onNodeWithContentDescription(label).performClick()
+    }
+
+    /** Uma página da barra de baixo: o grupo, depois a sub-aba. */
+    private fun page(group: String, name: String) {
+        tap(group)
+        tap(name)
     }
 
     /** Para o que fica abaixo no painel da cena. */
@@ -70,6 +84,7 @@ class FlowTest {
         type("Ana")
         tap("Começar")
         // o nome trocado vale para as mesas criadas depois
+        press("Mais opções")
         tap("Trocar nome")
         screen.onNode(hasSetTextAction()).performTextReplacement("Lia")
         tap("Salvar")
@@ -80,6 +95,7 @@ class FlowTest {
         tap("Criar")
 
         // a pergunta aberta sobrevive ao giro
+        press("Mais ações de Torre")
         tap("Apagar")
         recreate()
         tap("Cancelar")
@@ -97,11 +113,11 @@ class FlowTest {
             screen.onNodeWithTag("mapa").performClick()
             screen.onAllNodesWithText("Criatura do mestre").fetchSemanticsNodes().isNotEmpty()
         }
-        tap("Fechar")
+        press("Fechar")
 
         // névoa: escolher o pincel volta ao mapa com a barra, e "Mover" a recolhe
-        tap("Cena")
-        scrollTap("Cobrir o mapa com névoa")
+        page("Cenário", "Cena")
+        scrollTap("Névoa")
         scrollTap("Revelar")
         see("Pincel (10%)")
         // com o pincel na mão, dois dedos ainda dão zoom
@@ -124,7 +140,7 @@ class FlowTest {
         screen.waitUntilDoesNotExist(hasText("Pincel (10%)"), 10_000)
 
         // luz: um toque no mapa abre o editor, que sobrevive ao giro; só "Salvar" grava
-        tap("Cena")
+        page("Cenário", "Cena")
         scrollTap("Colocar luz")
         see("Toque no mapa para colocar a luz")
         screen.onNodeWithTag("mapa").performClick()
@@ -149,12 +165,12 @@ class FlowTest {
         if (!tablet) tap("Voltar")
         see("120%")
 
-        tap("Ficha")
+        page("Jogo", "Ficha")
         tap("Nova ficha")
         see("Nome do personagem")
         if (!tablet) tap("Voltar")
 
-        tap("Dados")
+        page("Jogo", "Dados")
         tap("Rolar 1d20")
         // o histórico fica abaixo dos controles: rola até a rolagem aparecer
         val rolled = hasText("1d20 · Somar todos")
@@ -162,8 +178,7 @@ class FlowTest {
         screen.onNode(rolled).assertIsDisplayed()
 
         if (!tablet) tap("Voltar")
-        // o último botão da linha pode estar fora da tela no celular
-        screen.onNodeWithText("Iniciativa").performScrollTo().performClick()
+        page("Jogo", "Iniciativa")
         see("Ninguém na ordem de iniciativa.")
         screen.onNode(hasSetTextAction() and hasText("Nome")).performScrollTo().performTextInput("Orc")
         screen.onNodeWithText("Adicionar").performScrollTo().performClick()
@@ -172,7 +187,7 @@ class FlowTest {
 
         // bestiário: a criatura vira pino, e apagá-la não tira o pino
         if (!tablet) tap("Voltar")
-        screen.onNodeWithText("Preparar").performScrollTo().performClick()
+        page("Cenário", "Preparar")
         tap("Nova criatura")
         screen.waitUntil(10_000) { board().creatures!!.size == 1 }
         scrollTap("Pôr no mapa")
@@ -197,11 +212,11 @@ class FlowTest {
 
         // diário e NPCs: sair do painel grava o que foi digitado
         if (!tablet) tap("Voltar")
-        screen.onNodeWithText("Diário").performScrollTo().performClick()
+        page("Registros", "Diário")
         screen.onNode(hasSetTextAction()).performTextInput("Chegamos à torre.")
         if (!tablet) tap("Voltar") else tap("Mesa")
         screen.waitUntil(10_000) { board().journal == "Chegamos à torre." }
-        screen.onNodeWithText("NPCs").performScrollTo().performClick()
+        page("Registros", "NPCs")
         tap("Nenhum NPC ainda.")
         // o botão; depois de criado, a lista tem um item com o mesmo texto
         screen.onNode(hasText("Novo NPC") and hasClickAction()).performClick()
@@ -210,7 +225,7 @@ class FlowTest {
         screen.onNode(hasSetTextAction() and hasText("Tags, separadas por vírgula")).performScrollTo().performTextInput("vila, aliada")
         if (!tablet) tap("Voltar") else tap("Mesa")
         screen.waitUntil(10_000) { board().npcs!!.single().tags == listOf("vila", "aliada") }
-        screen.onNodeWithText("NPCs").performScrollTo().performClick()
+        page("Registros", "NPCs")
         screen.waitUntilAtLeastOneExists(hasText("Novo NPC") and isSelectable(), 10_000)
         screen.onNode(hasText("Novo NPC") and isSelectable()).performClick()
         scrollTap("Apagar NPC")

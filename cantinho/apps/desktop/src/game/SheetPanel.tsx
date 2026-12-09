@@ -11,6 +11,7 @@ import { Select } from "../ui/Select";
 import { CATEGORIES } from "./categories";
 import { SheetField } from "./SheetField";
 import { shownSheet } from "./sheets";
+import { Empty } from "../ui/Empty";
 
 type Props = { view: View; pending: Snapshot["pending"]; run: Run };
 
@@ -52,7 +53,7 @@ export function SheetPanel({ view, pending, run }: Props) {
         {pending.some((p) => p.command.type === "create_character" || p.command.type === "update_character") && (
           <p className="text-warn">Há mudanças na ficha aguardando o mestre.</p>
         )}
-        {!character && <p className="text-ink-faint">Nenhuma ficha ainda.</p>}
+        {!character && <Empty>Nenhuma ficha ainda.</Empty>}
       </section>
 
       {character && (

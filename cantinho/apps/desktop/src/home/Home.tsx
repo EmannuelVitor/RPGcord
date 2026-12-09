@@ -1,7 +1,8 @@
-import { Download, Pencil, Plus, Trash2, LogOut, Upload, LogIn } from "lucide-react";
+import { Crown, Dices, DoorOpen, Download, FileWarning, Info, LogIn, LogOut, Pencil, Plus, Trash2, Upload, Users } from "lucide-react";
 import { useState } from "react";
 import { core, type Run } from "../core/api";
 import type { AppState, CampaignItem } from "../core/types";
+import { BrandMark } from "../ui/BrandMark";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
@@ -37,49 +38,74 @@ export function Home({ state, run, onOpen, onJoin }: Props) {
     });
 
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-5 p-6">
-      <header className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl">Cantinho do RPG da Yoru</h1>
-        <Button onClick={() => ask({ kind: "name" }, state.name ?? "")} aria-label="Trocar o meu nome">
-          {state.name} <Pencil size={14} />
+    <main className="mx-auto flex max-w-3xl flex-col gap-6 px-6 py-8">
+      <header className="flex items-center gap-3">
+        <BrandMark size={44} />
+        <h1 className="min-w-0 flex-1 truncate text-2xl">Cantinho do RPG da Yoru</h1>
+        <Button onClick={() => ask({ kind: "name" }, state.name ?? "")} aria-label="Trocar o meu nome" className="pl-1.5">
+          <span aria-hidden className="flex size-6 items-center justify-center rounded-full bg-accent-soft text-meta font-semibold text-accent">
+            {state.name?.slice(0, 1).toUpperCase()}
+          </span>
+          {state.name} <Pencil size={14} className="text-ink-faint" />
         </Button>
       </header>
       <div className="flex flex-wrap gap-2">
         <Button tone="primary" onClick={() => ask({ kind: "new" })}>
           <Plus size={16} /> Nova campanha
         </Button>
-        <Button onClick={() => ask({ kind: "join" })}>
-          <LogIn size={16} /> Entrar com código
-        </Button>
-        <Button onClick={() => void restore()}>
-          <Upload size={16} /> Restaurar cópia
-        </Button>
+        <div className="joined">
+          <Button onClick={() => ask({ kind: "join" })}>
+            <LogIn size={16} /> Entrar com código
+          </Button>
+          <Button onClick={() => void restore()}>
+            <Upload size={16} /> Restaurar cópia
+          </Button>
+        </div>
       </div>
-      {state.campaigns.length === 0 && <p className="text-ink-faint">Nenhuma campanha neste PC ainda.</p>}
+      {state.campaigns.length === 0 && (
+        <div className="flex flex-col items-center gap-2 rounded-card border border-dashed border-line px-6 py-10 text-center text-ink-faint">
+          <Dices size={32} className="text-accent" />
+          <p>Nenhuma campanha neste PC ainda.</p>
+        </div>
+      )}
       <ul className="flex flex-col gap-2">
         {state.campaigns.map((item) => (
-          <li key={item.campaign} className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-surface px-4 py-3">
-            <span className="min-w-0 flex-1 truncate text-base">{title(item, state.net)}</span>
-            <NetNote net={state.net} campaign={item.campaign} />
-            {!item.damaged && <span className="text-ink-faint">{item.is_gm ? "mestre" : "jogador"}</span>}
+          <li key={item.campaign} className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-surface p-3 hover:border-line-strong">
+            <span
+              aria-hidden
+              className={`flex size-10 shrink-0 items-center justify-center rounded-control ${item.damaged ? "bg-danger-soft text-danger" : "bg-accent-soft text-accent"}`}
+            >
+              {item.damaged ? <FileWarning size={20} /> : item.is_gm ? <Crown size={20} /> : <Users size={20} />}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-display text-heading font-semibold">{title(item, state.net)}</p>
+              <p className="flex gap-2 text-body-sm">
+                {!item.damaged && <span className="text-ink-faint">{item.is_gm ? "mestre" : "jogador"}</span>}
+                <NetNote net={state.net} campaign={item.campaign} />
+              </p>
+            </div>
             {!item.damaged && (
-              <Button tone="primary" onClick={() => onOpen(item)}>
-                Abrir
+              <Button tone="soft" onClick={() => onOpen(item)}>
+                <DoorOpen size={14} /> Abrir
               </Button>
             )}
-            {item.is_gm && (
-              <Button onClick={() => void run(() => core.exportBackup(item.campaign))}>
-                <Download size={14} /> Cópia
+            <div className="joined">
+              {item.is_gm && (
+                <Button onClick={() => void run(() => core.exportBackup(item.campaign))}>
+                  <Download size={14} /> Cópia
+                </Button>
+              )}
+              <Button onClick={() => ask({ kind: "remove", item })}>
+                {item.is_gm || item.damaged ? <><Trash2 size={14} /> Apagar</> : <><LogOut size={14} /> Sair</>}
               </Button>
-            )}
-            <Button onClick={() => ask({ kind: "remove", item })}>
-              {item.is_gm || item.damaged ? <><Trash2 size={14} /> Apagar</> : <><LogOut size={14} /> Sair</>}
-            </Button>
+            </div>
           </li>
         ))}
       </ul>
       {state.campaigns.some((c) => c.is_gm) && (
-        <p className="text-ink-faint">A cópia de segurança ainda não leva as imagens da mesa.</p>
+        <p className="flex items-center gap-2 text-body-sm text-ink-faint">
+          <Info size={14} className="shrink-0" /> A cópia de segurança ainda não leva as imagens da mesa.
+        </p>
       )}
 
       {asking?.kind === "new" && (

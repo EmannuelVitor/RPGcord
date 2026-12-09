@@ -1,4 +1,5 @@
-/* Cores, fontes e raios copiados do tema "Midnight Anime" do Yoru. Na integração, este arquivo dá lugar ao dele. */
+/* Cores, fontes e raios do tema "Noite" do Yoru (PRESETS.noite): superfícies lilás, âmbar só na ação principal
+   de cada tela e lilás (o do tema "Lilás") na seleção e no destaque. Na integração, este arquivo dá lugar ao dele. */
 @import "tailwindcss";
 
 @theme {
@@ -6,58 +7,152 @@
   --font-sans: "Inter Variable", "Segoe UI Variable Text", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
 
-  --color-bg: oklch(0.147 0.018 272.5);
-  --color-bg-deep: oklch(0.171 0.024 272);
-  --color-surface: oklch(0.198 0.027 270.7);
-  --color-surface-elevated: oklch(0.249 0.037 274.3);
-  --color-surface-hover: oklch(0.291 0.041 273.8);
+  --color-bg: #0e0b18;
+  --color-bg-deep: #0a0813;
+  --color-surface: #161127;
+  --color-surface-elevated: #221a3a;
+  --color-surface-hover: #2a2147;
 
-  --color-accent: oklch(0.709 0.159 293.5);
-  --color-accent-deep: oklch(0.606 0.219 292.7);
-  --color-primary: oklch(0.541 0.247 293);
-  --color-primary-hover: oklch(0.491 0.241 292.6);
-  --color-on-primary: oklch(1 0 0);
-  --color-selected: oklch(0.606 0.219 292.7 / 14%);
+  /* lilás: seleção, foco e destaque */
+  --color-accent: #b9a2ff;
+  --color-accent-deep: #9b7bff;
+  --color-accent-soft: rgb(155 123 255 / 14%);
+  --color-selected: rgb(185 162 255 / 13%);
+  /* âmbar: a ação principal, com texto escuro */
+  --color-primary: #f2b65a;
+  --color-primary-hover: #e39d3a;
+  --color-on-primary: #1b1305;
 
-  --color-ok: oklch(0.7833 0.1487 166.4);
-  --color-warn: oklch(0.837 0.164 84.4);
-  --color-warn-soft: oklch(0.837 0.164 84.4 / 12%);
-  --color-danger: oklch(0.719 0.169 13.4);
-  --color-danger-soft: oklch(0.719 0.169 13.4 / 12%);
-  --color-danger-fill: oklch(0.514 0.198 16.9);
-  --color-danger-fill-hover: oklch(0.455 0.171 13.7);
+  --color-ok: #36d6a3;
+  --color-ok-soft: rgb(54 214 163 / 14%);
+  --color-warn: #f5cd62;
+  --color-warn-soft: rgb(245 205 98 / 12%);
+  --color-danger: #fb7185;
+  --color-danger-soft: rgb(251 113 133 / 12%);
+  --color-danger-fill: #c92a50;
+  --color-danger-fill-hover: #a82243;
 
-  --color-line: oklch(0.315 0.044 272.9);
-  --color-line-strong: oklch(0.606 0.219 292.7 / 45%);
-  --color-scrim: oklch(0.1 0.01 277 / 62%);
+  --color-line: #342a5c;
+  --color-line-strong: rgb(155 123 255 / 45%);
+  --color-scrim: rgb(6 4 12 / 62%);
 
-  --color-ink: oklch(0.966 0.017 293.1);
-  --color-ink-dim: oklch(0.741 0.036 281.9);
-  --color-ink-faint: oklch(0.677 0.04 280.3);
+  --color-ink: #f3f0ff;
+  --color-ink-dim: #b7aed3;
+  --color-ink-faint: #9c94bc;
+  --color-ink-ghost: #6b6490;
 
   --text-micro: 0.625rem;
   --text-meta: 0.6875rem;
+  --text-meta--line-height: 1rem;
+  --text-body-sm: 0.8125rem;
+  --text-body-sm--line-height: 1.25rem;
   --text-heading: 0.9375rem;
+  --text-heading--line-height: 1.375rem;
 
   --radius-control: 0.625rem;
   --radius-card: 0.75rem;
   --radius-window: 0.875rem;
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 :root {
   color-scheme: dark;
+  --shadow-popover: 0 16px 40px -12px oklch(0 0 0 / 65%), 0 0 0 1px var(--color-line);
 }
 
-body {
-  @apply m-0 bg-bg font-sans text-sm text-ink;
+@layer base {
+  body {
+    @apply m-0 bg-bg font-sans text-sm text-ink antialiased;
+    line-height: 1.45;
+    /* Inter: 'l' com cauda e 'I' com serifa, para não confundir com '1' em nomes e códigos */
+    font-feature-settings: "cv05", "cv08";
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display font-semibold;
+  }
+
+  button {
+    transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out), opacity 120ms var(--ease-out);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent-deep);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: color-mix(in oklch, var(--color-accent-deep) 35%, transparent);
+  }
+
+  ::placeholder {
+    color: var(--color-ink-faint);
+  }
+
+  input {
+    accent-color: var(--color-accent-deep);
+  }
+
+  input[type="checkbox"] {
+    @apply size-4 cursor-pointer;
+  }
+
+  input[type="file"] {
+    @apply cursor-pointer text-ink-dim;
+  }
+
+  ::file-selector-button {
+    @apply mr-3 cursor-pointer rounded-control border-0 bg-surface-hover px-3 py-1 font-sans font-medium text-ink;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-line);
+    border-radius: 10px;
+    border: 3px solid transparent;
+    background-clip: padding-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-line-strong);
+    background-clip: padding-box;
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
 }
 
-input {
-  accent-color: var(--color-primary);
+@layer components {
+  /* painéis da mesa: uma linha entre as seções */
+  .panel > * > section + section {
+    @apply border-t border-line pt-4;
+  }
 }
 
-h1,
-h2,
-h3 {
-  @apply font-display;
+/* Botões (e campo) grudados num só controle. Fora das camadas para valer sobre o rounded-* de cada peça. */
+.joined {
+  display: flex;
+  align-items: stretch;
+}
+
+.joined > * + * {
+  margin-left: 1px;
+}
+
+.joined > :not(:first-child) {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.joined > :not(:last-child) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
 }

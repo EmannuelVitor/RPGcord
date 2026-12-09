@@ -17,13 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,7 +48,7 @@ fun PinCard(board: Board, token: Token, drafts: Drafts, change: Change, execute:
         execute(command) {}
     }
 
-    Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.scrollWithBar(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(token.name, style = MaterialTheme.typography.titleMedium)
@@ -61,18 +57,21 @@ fun PinCard(board: Board, token: Token, drafts: Drafts, change: Change, execute:
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            TextButton(onClose) { Text("Fechar") }
+            // tirar do mapa e fechar ficam no canto, como no cartão do PC
+            if (board.handles(token)) IconAction(Lucide.Trash, "Tirar do mapa", danger = true) { removing = true }
+            IconAction(Lucide.X, "Fechar", onClick = onClose)
         }
         if (board.handles(token)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ send(lockToken(token.id, !token.locked)) }) { Text(if (token.locked) "Liberar" else "Fixar") }
+            ButtonRow {
+                QuietButton({ send(lockToken(token.id, !token.locked)) }) {
+                    Labeled(if (token.locked) Lucide.LockOpen else Lucide.Lock, if (token.locked) "Liberar" else "Fixar")
+                }
                 if (board.gm) {
-                    OutlinedButton({
+                    QuietButton({
                         focus.clearFocus()
                         change({ editToken(it.view, token.id) { put("hidden", !getBoolean("hidden")) } }) {}
-                    }) { Text(if (token.hidden) "Mostrar" else "Ocultar") }
+                    }) { Labeled(if (token.hidden) Lucide.Eye else Lucide.EyeOff, if (token.hidden) "Mostrar" else "Ocultar") }
                 }
-                OutlinedButton({ removing = true }) { Text("Tirar do mapa") }
             }
         }
         val sheet = token.sheet
@@ -86,7 +85,7 @@ fun PinCard(board: Board, token: Token, drafts: Drafts, change: Change, execute:
         }
     }
     if (removing) {
-        Confirm("Tirar “${token.name}” do mapa?", "Tirar", { send(deleteToken(token.id)) }, { removing = false }) {
+        Confirm("Tirar “${token.name}” do mapa?", "Tirar", { send(deleteToken(token.id)) }, { removing = false }, danger = true) {
             Text("O pino sai do mapa e da iniciativa.")
         }
     }
@@ -99,14 +98,14 @@ fun AddPin(board: Board, onCreate: (name: String, color: String, image: Uri?) ->
         NewMonster(onCreate, modifier)
     } else if (board.missingPin) {
         var placing by remember { mutableStateOf(false) }
-        Button(
+        MainButton(
             {
                 placing = true
                 onPlaceMine { placing = false }
             },
             modifier,
             enabled = !placing,
-        ) { Text("Colocar meu pino") }
+        ) { Labeled(Lucide.UserRound, "Colocar meu pino") }
     }
 }
 
@@ -118,21 +117,22 @@ private fun NewMonster(onCreate: (name: String, color: String, image: Uri?) -> U
     var image by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { from -> from?.let { image = it.toString() } }
 
-    Button(
+    // o mestre põe pinos com frequência, mas o botão não deve brigar com o mapa: tom secundário, como no PC
+    QuietButton(
         {
             name = ""
             image = null
             asking = true
         },
         modifier,
-    ) { Text("Pino de criatura") }
+    ) { Labeled(Lucide.Plus, "Pino de criatura") }
     if (asking) {
         Confirm("Pino de criatura", "Colocar", { onCreate(name, color, image?.let(Uri::parse)) }, { asking = false }, enabled = name.isNotBlank()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it.take(100) }, Modifier.fillMaxWidth(), label = { Text("Nome") }, singleLine = true)
                 ColorRow(PIN_COLORS, color) { color = it }
-                OutlinedButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                    Text(if (image == null) "Imagem (opcional)" else "Imagem escolhida · trocar")
+                QuietButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                    Labeled(Lucide.Image, if (image == null) "Imagem (opcional)" else "Imagem escolhida · trocar")
                 }
             }
         }

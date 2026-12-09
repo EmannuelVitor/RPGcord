@@ -13,17 +13,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -53,12 +48,12 @@ fun InitiativeScreen(campaign: String, initiative: Initiative, gm: Boolean, draf
 
     // uma coluna comum: numa LazyColumn o campo seria descartado ao rolar
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text("Rodada ${initiative.round}", style = MaterialTheme.typography.titleMedium)
         Text(initiative.status)
-        if (entries.isEmpty()) Text("Ninguém na ordem de iniciativa.")
+        if (entries.isEmpty()) Empty("Ninguém na ordem de iniciativa.")
         entries.forEach { entry ->
             key(entry.id) {
                 val turn = entry.id == initiative.current?.id
@@ -77,10 +72,10 @@ fun InitiativeScreen(campaign: String, initiative: Initiative, gm: Boolean, draf
                                 Modifier.width(88.dp),
                                 keyboard = KeyboardType.Number,
                             )
-                            TextButton({
+                            IconAction(Lucide.Trash, "Tirar ${entry.name}", danger = true) {
                                 focus.clearFocus()
                                 change({ removeEntry(it.view, entry.id) }) {}
-                            }) { Text("Tirar") }
+                            }
                         } else {
                             Text("${entry.value}", style = MaterialTheme.typography.titleMedium)
                         }
@@ -95,23 +90,23 @@ fun InitiativeScreen(campaign: String, initiative: Initiative, gm: Boolean, draf
         }
 
         if (gm) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // as ações de menos uso do combate ficam no menu, ao lado do avanço de turno
+            val more = listOfNotNull(
+                // há pinos: ou na ordem ou fora dela
+                Action("Rolar todos os pinos", Lucide.Dices) { if (entries.isEmpty()) send(rollInitiative()) else asking = "rolar" }
+                    .takeIf { initiative.free.isNotEmpty() || entries.any { it.color != null } },
+                Action("Limpar combate", Lucide.RotateCcw, danger = true) { asking = "limpar" }.takeIf { entries.isNotEmpty() },
+            )
+            ButtonRow {
                 if (initiative.running) {
-                    OutlinedButton({ send(advanceInitiative(false)) }) { Text("Anterior") }
-                    Button({ send(advanceInitiative(true)) }) { Text("Próximo") }
+                    QuietButton({ send(advanceInitiative(false)) }) { Labeled(Lucide.ChevronLeft, "Anterior") }
+                    MainButton({ send(advanceInitiative(true)) }) { Labeled(Lucide.ChevronRight, "Próximo") }
                 } else {
-                    Button({ send(advanceInitiative(true)) }, enabled = entries.isNotEmpty()) { Text("Iniciar combate") }
+                    MainButton({ send(advanceInitiative(true)) }, enabled = entries.isNotEmpty()) { Labeled(Lucide.Swords, "Iniciar combate") }
                 }
+                if (more.isNotEmpty()) MoreMenu("Mais ações do combate", more)
             }
             AddEntry(campaign, initiative.free, change)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // há pinos: ou na ordem ou fora dela
-                OutlinedButton(
-                    { if (entries.isEmpty()) send(rollInitiative()) else asking = "rolar" },
-                    enabled = initiative.free.isNotEmpty() || entries.any { it.color != null },
-                ) { Text("Rolar todos os pinos") }
-                OutlinedButton({ asking = "limpar" }, enabled = entries.isNotEmpty()) { Text("Limpar combate") }
-            }
         }
     }
     asking?.let { what ->
@@ -121,6 +116,7 @@ fun InitiativeScreen(campaign: String, initiative: Initiative, gm: Boolean, draf
             if (roll) "Rolar" else "Limpar",
             { send(if (roll) rollInitiative() else clearInitiative()) },
             { asking = null },
+            danger = !roll,
         ) { Text("A ordem atual se perde.") }
     }
 }
@@ -142,33 +138,29 @@ private fun AddEntry(campaign: String, free: List<Token>, change: Change) {
     if (chosen == null) {
         OutlinedTextField(name, { name = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("Nome") }, singleLine = true)
     }
-    OutlinedTextField(
-        value,
-        { value = it },
-        Modifier.fillMaxWidth(),
-        label = { Text("Valor inicial") },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-    )
-    Button(
-        {
-            focus.clearFocus()
-            adding = true
-            val id = newId()
-            val entry = chosen?.name ?: name
-            val typed = typedValue(value)
-            val pin = chosen?.id
-            change({ addEntry(it.view, id, pin, entry, typed) }) { ok ->
-                adding = false
-                if (ok) {
-                    token = null
-                    name = ""
+    // o valor e o botão que o usa, lado a lado
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        NumberField("Valor inicial", value) { value = it }
+        QuietButton(
+            {
+                focus.clearFocus()
+                adding = true
+                val id = newId()
+                val entry = chosen?.name ?: name
+                val typed = typedValue(value)
+                val pin = chosen?.id
+                change({ addEntry(it.view, id, pin, entry, typed) }) { ok ->
+                    adding = false
+                    if (ok) {
+                        token = null
+                        name = ""
+                    }
                 }
-            }
-        },
-        Modifier.fillMaxWidth(),
-        enabled = !adding && (chosen != null || name.isNotBlank()),
-    ) { Text("Adicionar") }
+            },
+            Modifier.weight(1f),
+            enabled = !adding && (chosen != null || name.isNotBlank()),
+        ) { Labeled(Lucide.Plus, "Adicionar") }
+    }
 }
 
 @Composable

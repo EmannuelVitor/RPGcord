@@ -94,13 +94,8 @@ suspend fun AwaitPointerEventScope.brush(
 
 /** Mover, revelar e encobrir; `reveal` nulo é mover. */
 @Composable
-fun ToolButtons(reveal: Boolean?, onPick: (reveal: Boolean?) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(null to "Mover", true to "Revelar", false to "Encobrir").forEach { (value, label) ->
-            FilterChip(value == reveal, { onPick(value) }, { Text(label) })
-        }
-    }
-}
+fun ToolButtons(reveal: Boolean?, modifier: Modifier = Modifier, onPick: (reveal: Boolean?) -> Unit) =
+    Segmented(listOf(null to "Mover", true to "Revelar", false to "Encobrir"), reveal, modifier, onPick = onPick)
 
 /** A barra sobre o mapa enquanto se espera o toque da luz nova. */
 @Composable
@@ -108,7 +103,7 @@ fun PlaceBar(onCancel: () -> Unit, modifier: Modifier) {
     Surface(modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Toque no mapa para colocar a luz", Modifier.weight(1f, fill = false))
-            TextButton(onCancel) { Text("Cancelar") }
+            TextButton(onCancel) { Labeled(Lucide.X, "Cancelar") }
         }
     }
 }
@@ -118,7 +113,7 @@ fun PlaceBar(onCancel: () -> Unit, modifier: Modifier) {
 fun BrushBar(tool: FogTool, onPick: (reveal: Boolean?) -> Unit, onRadius: (Int) -> Unit, modifier: Modifier) {
     Surface(modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-            ToolButtons(tool.reveal, onPick)
+            ToolButtons(tool.reveal, Modifier.padding(top = 8.dp), onPick)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Pincel (${tool.radius}%)", style = MaterialTheme.typography.bodySmall)
                 Slider(tool.radius.toFloat(), { onRadius(it.roundToInt()) }, Modifier.weight(1f).padding(start = 8.dp), valueRange = 2f..30f)

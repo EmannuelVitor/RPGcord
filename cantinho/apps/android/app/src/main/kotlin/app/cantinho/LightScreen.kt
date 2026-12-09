@@ -2,18 +2,13 @@ package app.cantinho
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Modifier
@@ -44,8 +39,8 @@ fun LightEditor(
     modifier: Modifier = Modifier,
 ) {
     // os botões ficam à vista; só os ajustes rolam
-    Column(modifier.padding(16.dp)) {
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier.padding(12.dp)) {
+        Column(Modifier.weight(1f, fill = false).scrollWithBar(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(if (isNew) "Nova luz" else "Editar luz", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(light.name, { onChange(light.copy(name = it.take(80))) }, Modifier.fillMaxWidth(), label = { Text("Nome") }, singleLine = true)
             Text("Alcance (${light.dim.roundToInt()}%)", style = MaterialTheme.typography.bodySmall)
@@ -61,10 +56,10 @@ fun LightEditor(
             ColorRow(LIGHT_COLORS, light.color) { onChange(light.copy(color = it)) }
             SwitchRow("Acesa", light.enabled) { onChange(light.copy(enabled = it)) }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onSave) { Text("Salvar") }
-            TextButton(onCancel) { Text("Cancelar") }
-            if (!isNew) OutlinedButton(onDelete) { Text("Apagar") }
+        ButtonRow {
+            MainButton(onSave) { Labeled(Lucide.Check, "Salvar") }
+            QuietButton(onCancel) { Text("Cancelar") }
+            if (!isNew) IconAction(Lucide.Trash, "Apagar luz", danger = true, onClick = onDelete)
         }
     }
 }

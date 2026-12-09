@@ -26,17 +26,22 @@ export function SheetField({ field, value, onChange }: Props) {
       case "counter": {
         const step = (by: number) => void onChange((now) => Number(now) + by);
         return (
-          <div className="flex items-end gap-1">
-            <Button className="py-3" aria-label={`Diminuir ${field.label}`} onClick={() => step(-1)}>
-              <Minus size={14} />
-            </Button>
-            <div className="min-w-0 flex-1">
-              <Commit {...common} {...limits} value={Number(value ?? 0)} onCommit={(v) => set(Number(v))} />
-            </div>
-            <Button className="py-3" aria-label={`Aumentar ${field.label}`} onClick={() => step(1)}>
-              <Plus size={14} />
-            </Button>
-          </div>
+          <Commit
+            {...common}
+            {...limits}
+            value={Number(value ?? 0)}
+            onCommit={(v) => set(Number(v))}
+            before={
+              <Button aria-label={`Diminuir ${field.label}`} onClick={() => step(-1)}>
+                <Minus size={14} />
+              </Button>
+            }
+            after={
+              <Button aria-label={`Aumentar ${field.label}`} onClick={() => step(1)}>
+                <Plus size={14} />
+              </Button>
+            }
+          />
         );
       }
       case "status": {

@@ -19,7 +19,7 @@ export function MonsterSheetEditor({ sheet, onChange, reveal }: Props) {
     if (!reveal) return null;
     const shown = reveal.keys.includes(key);
     return (
-      <Button tone={shown ? "primary" : "quiet"} aria-label={`${shown ? "Ocultar" : "Revelar"} ${what}`} aria-pressed={shown} title={shown ? "Os jogadores veem" : "Oculto dos jogadores"} onClick={() => reveal.toggle(key)}>
+      <Button tone={shown ? "soft" : "quiet"} aria-label={`${shown ? "Ocultar" : "Revelar"} ${what}`} aria-pressed={shown} title={shown ? "Os jogadores veem" : "Oculto dos jogadores"} onClick={() => reveal.toggle(key)}>
         {shown ? <Eye size={14} /> : <EyeOff size={14} />}
       </Button>
     );

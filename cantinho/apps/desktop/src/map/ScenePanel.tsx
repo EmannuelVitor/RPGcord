@@ -1,5 +1,5 @@
 // O que o mestre ajusta na cena. Cada mudança manda a cena inteira.
-import { Eraser, Lightbulb, MousePointer2, Paintbrush, Pencil, Trash2 } from "lucide-react";
+import { CloudFog, Eraser, ImageOff, Lightbulb, MousePointer2, Paintbrush, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { core, type Run, type SceneChange, setScene } from "../core/api";
 import { upload } from "../core/image";
@@ -28,7 +28,7 @@ export function ScenePanel({ view, scene, run, tool, onTool, onEditLight }: Prop
   const heroes = Object.values(view.tokens).filter((token) => heroOf(view, token));
 
   const toolButton = (kind: Tool["kind"], label: string, icon: React.ReactNode) => (
-    <Button tone={tool.kind === kind ? "primary" : "quiet"} onClick={() => onTool(kind === "reveal" || kind === "hide" ? { kind, radius } : { kind })}>
+    <Button tone={tool.kind === kind ? "soft" : "quiet"} aria-pressed={tool.kind === kind} onClick={() => onTool(kind === "reveal" || kind === "hide" ? { kind, radius } : { kind })}>
       {icon} {label}
     </Button>
   );
@@ -48,7 +48,11 @@ export function ScenePanel({ view, scene, run, tool, onTool, onEditLight }: Prop
             void run(async () => setScene(view.campaign, { image: await upload(file) })).then(() => (input.value = ""));
           }}
         />
-        {scene.image && <Button onClick={() => void save({ image: null })}>Tirar a imagem</Button>}
+        {scene.image && (
+          <Button onClick={() => void save({ image: null })}>
+            <ImageOff size={14} /> Tirar a imagem
+          </Button>
+        )}
         <Select label="Ajuste" value={scene.fit} options={{ contain: "Inteiro", cover: "Preencher", stretch: "Esticar" }} onChange={(fit) => void save({ fit })} />
         <Check label="Grade" checked={scene.grid} onChange={(grid) => void save({ grid })} />
         {scene.grid && <Commit label="Tamanho da grade" type="number" min={8} max={256} value={scene.grid_size} onCommit={(v) => save({ grid_size: Math.round(+v) || 48 })} />}
@@ -59,13 +63,15 @@ export function ScenePanel({ view, scene, run, tool, onTool, onEditLight }: Prop
         <Check label="Cobrir o mapa com névoa" checked={scene.fog} onChange={(fog) => { onTool(MOVE); void save({ fog }); }} />
         {scene.fog && (
           <>
-            <div className="flex flex-wrap gap-2">
+            <div role="group" aria-label="Ferramenta da névoa" className="grid grid-cols-3 gap-1 rounded-control bg-bg-deep p-1">
               {toolButton("move", "Mover", <MousePointer2 size={14} />)}
               {toolButton("reveal", "Revelar", <Paintbrush size={14} />)}
               {toolButton("hide", "Encobrir", <Eraser size={14} />)}
             </div>
             {"radius" in tool && <Field label={`Pincel (${radius}%)`} type="range" min={2} max={30} value={radius} onChange={(e) => onTool({ ...tool, radius: +e.target.value })} />}
-            <Button onClick={() => setCovering(true)}>Cobrir tudo</Button>
+            <Button onClick={() => setCovering(true)}>
+              <CloudFog size={14} /> Cobrir tudo
+            </Button>
             <Select label="Visão dos heróis" value={scene.vision} options={{ shared: "Compartilhada", individual: "Cada um a sua" }} onChange={(vision) => void save({ vision })} />
             <Commit label={`Alcance geral (${scene.vision_radius}%)`} type="range" min={3} max={45} value={scene.vision_radius} onCommit={(v) => save({ vision_radius: +v })} />
             {heroes.map((token) => (
@@ -95,12 +101,14 @@ export function ScenePanel({ view, scene, run, tool, onTool, onEditLight }: Prop
             <div className="min-w-0 flex-1 truncate">
               <Check label={light.name} checked={light.enabled} onChange={(enabled) => void save((now) => ({ lights: withLight(now, { ...light, enabled }) }))} />
             </div>
-            <Button aria-label={`Editar ${light.name}`} onClick={() => onEditLight(light)}>
-              <Pencil size={14} />
-            </Button>
-            <Button aria-label={`Apagar ${light.name}`} onClick={() => void save((now) => ({ lights: without(now, light.id) }))}>
-              <Trash2 size={14} />
-            </Button>
+            <div className="joined">
+              <Button aria-label={`Editar ${light.name}`} onClick={() => onEditLight(light)}>
+                <Pencil size={14} />
+              </Button>
+              <Button aria-label={`Apagar ${light.name}`} onClick={() => void save((now) => ({ lights: without(now, light.id) }))}>
+                <Trash2 size={14} />
+              </Button>
+            </div>
           </div>
         ))}
       </section>

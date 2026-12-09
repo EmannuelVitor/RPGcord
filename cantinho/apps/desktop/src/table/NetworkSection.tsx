@@ -1,4 +1,4 @@
-import { Copy } from "lucide-react";
+import { Check, Copy, Plug, RefreshCw, Unplug, Wifi, WifiOff, X } from "lucide-react";
 import { useState } from "react";
 import { core, type Run } from "../core/api";
 import type { AppState, CampaignItem, NetState } from "../core/types";
@@ -43,7 +43,7 @@ function Hosting({ state, item, run }: Props) {
         <p className="text-ink-dim">A mesa está fechada: ninguém entra nem recebe mudanças.</p>
         {state.net && <p className="text-warn">Abrir aqui fecha a outra conexão.</p>}
         <Button tone="primary" onClick={() => void open(false)}>
-          Abrir na rede
+          <Wifi size={14} /> Abrir na rede
         </Button>
         {busy && (
           <>
@@ -57,13 +57,21 @@ function Hosting({ state, item, run }: Props) {
   return (
     <>
       {net.local_only && <p className="text-warn">Sem rede local neste PC: só quem está neste PC consegue entrar com este código.</p>}
-      <Field label="Código de entrada" className="font-mono text-xs" readOnly value={net.code} onFocus={(e) => e.target.select()} />
-      <div className="flex gap-2">
-        <Button onClick={() => void run(() => navigator.clipboard.writeText(net.code))}>
-          <Copy size={14} /> Copiar
-        </Button>
-        <Button onClick={() => void run(core.disconnect)}>Fechar na rede</Button>
-      </div>
+      <Field
+        label="Código de entrada"
+        className="font-mono text-xs"
+        readOnly
+        value={net.code}
+        onFocus={(e) => e.target.select()}
+        after={
+          <Button onClick={() => void run(() => navigator.clipboard.writeText(net.code))}>
+            <Copy size={14} /> Copiar
+          </Button>
+        }
+      />
+      <Button className="self-start" onClick={() => void run(core.disconnect)}>
+        <WifiOff size={14} /> Fechar na rede
+      </Button>
       {net.waiting.map((who) => (
         <div key={who.id} className="flex flex-col gap-2 rounded-card border border-line-strong bg-surface-elevated p-3">
           <p>
@@ -72,11 +80,13 @@ function Hosting({ state, item, run }: Props) {
           <p className="text-ink-dim">
             Confira o número: <span className="font-mono text-ink">{who.number}</span>
           </p>
-          <div className="flex gap-2">
+          <div className="joined self-start">
             <Button tone="primary" onClick={() => void run(() => core.accept(who.id))}>
-              Aceitar
+              <Check size={14} /> Aceitar
             </Button>
-            <Button onClick={() => void run(() => core.reject(who.id))}>Recusar</Button>
+            <Button onClick={() => void run(() => core.reject(who.id))}>
+              <X size={14} /> Recusar
+            </Button>
           </div>
         </div>
       ))}
@@ -92,7 +102,10 @@ function Playing({ state, item, run }: Props) {
   const online = status === "online";
   return (
     <>
-      <p className={online ? "text-ok" : "text-warn"}>{status ? STATUS_TEXT[status] : "Desconectado"}</p>
+      <p className={`flex items-center gap-2 font-medium ${online ? "text-ok" : "text-warn"}`}>
+        <span aria-hidden className="size-2 rounded-full bg-current" />
+        {status ? STATUS_TEXT[status] : "Desconectado"}
+      </p>
       {net?.role === "player" && status === "waiting" && <p className="font-mono text-lg">{net.number}</p>}
       {!online && pending > 0 && (
         <p className="rounded-card bg-warn-soft p-2 text-warn">O que você fez está na fila e vai quando a conexão voltar ({pending}).</p>
@@ -101,7 +114,7 @@ function Playing({ state, item, run }: Props) {
         <>
           {item.has_code && (
             <Button tone="primary" onClick={() => void run(() => core.reconnect(item.campaign))}>
-              Reconectar
+              <RefreshCw size={14} /> Reconectar
             </Button>
           )}
           <form
@@ -111,14 +124,25 @@ function Playing({ state, item, run }: Props) {
               void run(() => core.join(code));
             }}
           >
-            <Field label="Código novo, se o endereço do mestre mudou" className="font-mono text-xs" value={code} onChange={(e) => setCode(e.target.value)} />
-            <Button type="submit" disabled={!code.trim()}>
-              Conectar
-            </Button>
+            <Field
+              label="Código novo, se o endereço do mestre mudou"
+              className="font-mono text-xs"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              after={
+                <Button type="submit" disabled={!code.trim()}>
+                  <Plug size={14} /> Conectar
+                </Button>
+              }
+            />
           </form>
         </>
       )}
-      {online && <Button onClick={() => void run(core.disconnect)}>Desconectar</Button>}
+      {online && (
+        <Button onClick={() => void run(core.disconnect)}>
+          <Unplug size={14} /> Desconectar
+        </Button>
+      )}
     </>
   );
 }

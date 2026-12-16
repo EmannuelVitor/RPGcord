@@ -1,6 +1,8 @@
 //! A janela do aplicativo: repassa os pedidos ao `cantinho-app` e avisa a tela quando algo muda.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod account;
+
 use std::{
     fs,
     path::PathBuf,
@@ -218,6 +220,7 @@ fn data_dir(window: &AppHandle) -> Option<PathBuf> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let window = app.handle().clone();
             let dir = data_dir(&window);
@@ -230,6 +233,7 @@ fn main() {
             };
             app.manage(opened);
             app.manage(Chosen::default());
+            app.manage(account::Account::open(app.handle().clone()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -253,7 +257,12 @@ fn main() {
             pick_backup,
             confirm_restore,
             add_image,
-            image
+            image,
+            account::account_state,
+            account::sign_in,
+            account::cancel_sign_in,
+            account::sign_out,
+            account::delete_account
         ])
         .run(tauri::generate_context!())
         .expect("janela do Cantinho");

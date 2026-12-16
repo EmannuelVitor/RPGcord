@@ -94,12 +94,12 @@ fn wait_callback(listener: &TcpListener, keep: impl Fn() -> bool) -> Option<Stri
             .and_then(|rest| rest.split(' ').next())
             .filter(|target| target.starts_with("/callback?"));
         let (status, body) = match target {
-            Some(_) => ("200 OK", "Pode voltar ao Cantinho."),
+            Some(_) => ("200 OK", include_str!("callback.html")),
             None => ("404 Not Found", ""),
         };
         let _ = write!(
             stream,
-            "HTTP/1.1 {status}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
         );
         if let Some(target) = target {
@@ -211,7 +211,7 @@ mod tests {
             Some("/callback?code=x")
         );
         let reply = browser.join().unwrap();
-        assert!(reply.starts_with("HTTP/1.1 200") && reply.contains("Pode voltar ao Cantinho."));
+        assert!(reply.starts_with("HTTP/1.1 200") && reply.contains("Pode voltar ao Cantinho"));
     }
 
     #[test]

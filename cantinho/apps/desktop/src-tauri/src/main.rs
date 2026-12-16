@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod account;
+mod cloud;
 
 use std::{
     fs,
@@ -234,6 +235,7 @@ fn main() {
             app.manage(opened);
             app.manage(Chosen::default());
             app.manage(account::Account::open(app.handle().clone()));
+            cloud::keep_in_sync(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -262,7 +264,11 @@ fn main() {
             account::sign_in,
             account::cancel_sign_in,
             account::sign_out,
-            account::delete_account
+            account::delete_account,
+            cloud::send_to_cloud,
+            cloud::download,
+            cloud::resolve,
+            cloud::delete_everywhere
         ])
         .run(tauri::generate_context!())
         .expect("janela do Cantinho");

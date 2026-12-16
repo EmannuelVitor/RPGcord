@@ -18,6 +18,7 @@ const MESSAGES = new Map(
     login_rejected: "O login não foi concluído. Tente de novo.",
     cancelled: "O login foi cancelado.",
     not_configured: "As contas não estão disponíveis nesta versão.",
+    refused: "A nuvem não aceitou esta campanha. Ela pode estar grande demais, ou você chegou ao limite de campanhas.",
     exists: "Essa campanha já existe neste PC.",
   }),
 );

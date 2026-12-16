@@ -1,4 +1,4 @@
-import { Crown, Dices, DoorOpen, Download, FileWarning, Info, LogIn, LogOut, Pencil, Plus, Trash2, Upload, Users } from "lucide-react";
+import { CloudDownload, CloudUpload, Crown, Dices, DoorOpen, Download, FileWarning, Info, LogIn, LogOut, Pencil, Plus, Trash2, Upload, Users } from "lucide-react";
 import { useState } from "react";
 import { AccountMenu } from "../account/AccountMenu";
 import type { AccountApi } from "../account/api";
@@ -9,10 +9,11 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
 import { isRemoved, networkNote } from "../table/status";
+import { badge, inCloud } from "./cloud";
 
 type Asking =
   | { kind: "new" | "join" | "name" | "restore" }
-  | { kind: "remove"; item: CampaignItem };
+  | { kind: "remove" | "conflict"; item: CampaignItem };
 
 type Props = { account: AccountApi; state: AppState; run: Run; onOpen: (item: CampaignItem) => void; onJoin: (code: string) => void };
 
@@ -32,6 +33,14 @@ export function Home({ account, state, run, onOpen, onJoin }: Props) {
   const close = () => setAsking(undefined);
   const done = async (action: () => Promise<unknown>) => {
     if (await run(action)) close();
+  };
+
+  const [busy, setBusy] = useState<string>();
+  const cloudAction = async (item: CampaignItem) => {
+    if (item.cloud === "conflict") return ask({ kind: "conflict", item });
+    setBusy(item.campaign);
+    await run(() => (item.cloud === "remote_only" ? core.download(item.campaign) : core.sendToCloud(item.campaign)));
+    setBusy(undefined);
   };
 
   const restore = () =>
@@ -84,15 +93,22 @@ export function Home({ account, state, run, onOpen, onJoin }: Props) {
               <p className="truncate font-display text-heading font-semibold">{title(item, state.net)}</p>
               <p className="flex gap-2 text-body-sm">
                 {!item.damaged && <span className="text-ink-faint">{item.is_gm ? "mestre" : "jogador"}</span>}
+                {item.cloud && <span className={item.cloud === "conflict" ? "text-danger" : "text-ink-faint"}>{badge(item.cloud).label}</span>}
                 <NetNote net={state.net} campaign={item.campaign} />
               </p>
             </div>
-            {!item.damaged && (
+            {item.cloud && badge(item.cloud).action && (
+              <Button disabled={busy === item.campaign} onClick={() => void cloudAction(item)}>
+                {item.cloud === "remote_only" ? <CloudDownload size={14} /> : <CloudUpload size={14} />}
+                {busy === item.campaign ? "Aguarde…" : badge(item.cloud).action}
+              </Button>
+            )}
+            {!item.damaged && item.cloud !== "remote_only" && (
               <Button tone="soft" onClick={() => onOpen(item)}>
                 <DoorOpen size={14} /> Abrir
               </Button>
             )}
-            <div className="joined">
+            {item.cloud !== "remote_only" && <div className="joined">
               {item.is_gm && (
                 <Button onClick={() => void run(() => core.exportBackup(item.campaign))}>
                   <Download size={14} /> Cópia
@@ -101,7 +117,7 @@ export function Home({ account, state, run, onOpen, onJoin }: Props) {
               <Button onClick={() => ask({ kind: "remove", item })}>
                 {item.is_gm || item.damaged ? <><Trash2 size={14} /> Apagar</> : <><LogOut size={14} /> Sair</>}
               </Button>
-            </div>
+            </div>}
           </li>
         ))}
       </ul>
@@ -141,6 +157,9 @@ export function Home({ account, state, run, onOpen, onJoin }: Props) {
           <p>Essa campanha já existe neste PC. O que há nela será trocado pelo conteúdo da cópia.</p>
         </Dialog>
       )}
+      {asking?.kind === "conflict" && (
+        <Conflict item={asking.item} name={title(asking.item, state.net)} onCancel={close} onConfirm={(keep) => void done(() => core.resolve(asking.item.campaign, keep))} />
+      )}
       {asking?.kind === "remove" && (
         <Removal item={asking.item} name={title(asking.item, state.net)} onCancel={close} onConfirm={(action) => void done(action)} />
       )}
@@ -148,21 +167,53 @@ export function Home({ account, state, run, onOpen, onJoin }: Props) {
   );
 }
 
+function Choice<T extends string>({ options, value, onChange }: { options: [T, string][]; value: T; onChange: (value: T) => void }) {
+  return (
+    <fieldset className="flex flex-col gap-2">
+      {options.map(([option, label]) => (
+        <label key={option} className="flex items-center gap-2">
+          <input type="radio" checked={value === option} onChange={() => onChange(option)} className="accent-(--color-accent)" />
+          {label}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function Conflict({ item, name, onCancel, onConfirm }: { item: CampaignItem; name: string; onCancel: () => void; onConfirm: (keep: "mine" | "cloud") => void }) {
+  const [keep, setKeep] = useState<"mine" | "cloud">("mine");
+  return (
+    <Dialog title={`“${name}” mudou em dois aparelhos`} confirm="Manter esta" onCancel={onCancel} onConfirm={() => onConfirm(keep)} key={item.campaign}>
+      <p>Escolha qual versão continua. A outra não se perde: ela fica na lista como “(cópia)”.</p>
+      <Choice value={keep} onChange={setKeep} options={[["mine", "A deste PC"], ["cloud", "A da nuvem"]]} />
+    </Dialog>
+  );
+}
+
 function Removal({ item, name, onCancel, onConfirm }: { item: CampaignItem; name: string; onCancel: () => void; onConfirm: (action: () => Promise<unknown>) => void }) {
   const owner = item.is_gm || item.damaged;
+  const [where, setWhere] = useState<"here" | "everywhere">("here");
+  const remove = where === "everywhere" ? core.deleteEverywhere : owner ? core.remove : core.leave;
   return (
     <Dialog
       title={`${owner ? "Apagar" : "Sair de"} “${name}”?`}
       confirm={owner ? "Apagar" : "Sair"}
       tone="danger"
       onCancel={onCancel}
-      onConfirm={() => onConfirm(() => (owner ? core.remove(item.campaign) : core.leave(item.campaign)))}
+      onConfirm={() => onConfirm(() => remove(item.campaign))}
     >
-      <p>
-        {owner
-          ? "A campanha é apagada deste PC e não dá para desfazer."
-          : "A mesa é apagada deste PC. O mestre só é avisado se você estiver conectado a ela agora."}
-      </p>
+      {inCloud(item.cloud) ? (
+        <>
+          <Choice value={where} onChange={setWhere} options={[["here", "Só deste PC"], ["everywhere", "Deste PC e da nuvem"]]} />
+          <p className="text-ink-faint">{where === "here" ? "Ela continua na sua conta e dá para baixar de novo." : "A campanha some deste PC e da sua conta. Não dá para desfazer."}</p>
+        </>
+      ) : (
+        <p>
+          {owner
+            ? "A campanha é apagada deste PC e não dá para desfazer."
+            : "A mesa é apagada deste PC. O mestre só é avisado se você estiver conectado a ela agora."}
+        </p>
+      )}
     </Dialog>
   );
 }

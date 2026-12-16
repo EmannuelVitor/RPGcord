@@ -94,3 +94,29 @@ fn delete_without_jwt_is_401() {
         401
     );
 }
+
+#[test]
+#[ignore]
+fn anon_reads_no_campaign() {
+    let (status, rows) = call("GET", "/rest/v1/campaigns?select=id", None, "");
+    assert!(status >= 400 || rows.as_array().is_some_and(Vec::is_empty));
+}
+
+/// A conta A precisa ter ao menos uma campanha enviada.
+#[test]
+#[ignore]
+fn user_cannot_see_or_change_other_campaigns() {
+    let (a, b) = (var("CANTINHO_TOKEN_A"), var("CANTINHO_TOKEN_B"));
+    let owner = mine("CANTINHO_TOKEN_A")[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let path = format!("/rest/v1/campaigns?owner=eq.{owner}");
+    let (status, rows) = call("GET", &path, Some(&a), "");
+    assert_eq!(status, 200);
+    assert!(!rows.as_array().unwrap().is_empty());
+    let (_, seen) = call("GET", &path, Some(&b), "");
+    assert!(seen.as_array().is_none_or(Vec::is_empty));
+    let (status, changed) = call("PATCH", &path, Some(&b), r#"{"name":"invadida"}"#);
+    assert!(status >= 400 || changed.as_array().is_some_and(Vec::is_empty));
+}

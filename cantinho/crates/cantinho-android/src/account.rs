@@ -10,6 +10,14 @@ const REDIRECT: &str = "app.cantinho://auth";
 
 static ACCOUNTS: Mutex<Option<Arc<Accounts>>> = Mutex::new(None);
 
+/// As contas, depois de abertas.
+pub(crate) fn accounts() -> Option<Arc<Accounts>> {
+    ACCOUNTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
 fn run(action: &str, arg: &str) -> Result<Value, CloudError> {
     let mut slot = ACCOUNTS.lock().unwrap_or_else(PoisonError::into_inner);
     if action == "open" {

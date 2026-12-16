@@ -19,6 +19,7 @@ private val messages = mapOf(
     "login_rejected" to "O login não foi concluído. Tente de novo.",
     "cancelled" to "O login foi cancelado.",
     "not_configured" to "As contas não estão disponíveis nesta versão.",
+    "refused" to "A nuvem não aceitou esta campanha. Ela pode estar grande demais, ou você chegou ao limite de campanhas.",
     "exists" to "Essa campanha já existe neste aparelho.",
 )
 

@@ -112,6 +112,24 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Fora da fila de gravações: a rede pode demorar. */
+    fun cloud(campaign: String, action: CloudAction) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _error.value = null
+            attempt { unwrap(Core.cloud(action.action, campaign, action.arg)) }
+            reload()
+        }
+    }
+
+    /** Sem internet, ou com um problema numa campanha, a próxima volta tenta de novo: não vira aviso. */
+    suspend fun sync() = withContext(Dispatchers.IO) {
+        try {
+            unwrap(Core.cloud("sync", "", ""))
+        } catch (_: CoreException) {
+        }
+        if (_home.value != null) reload()
+    }
+
     fun setName(name: String) = run { unwrap(Core.setName(name)) }
 
     fun createCampaign(name: String, description: String) = run { unwrap(Core.createCampaign(name, description)) }

@@ -59,12 +59,14 @@ fun ColumnScope.Campaigns(
     onDelete: (String) -> Unit,
     onRestore: (Uri) -> Unit,
     export: Export,
+    onCloud: (String, CloudAction) -> Unit,
     account: List<Action>,
 ) {
     var naming by rememberSaveable { mutableStateOf(false) }
     var creating by rememberSaveable { mutableStateOf(false) }
     var joining by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
+    var everywhere by rememberSaveable { mutableStateOf(false) }
     val saveCopy = rememberExport("cantinho-copia.json", Core::backup, export)
     // qualquer tipo: há provedores que não marcam o .json, e quem confere é o núcleo
     val pickCopy = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from -> from?.let(onRestore) }
@@ -87,7 +89,7 @@ fun ColumnScope.Campaigns(
             Card {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(
-                        Modifier.weight(1f).clickable(enabled = !item.damaged) { onOpen(item) }.padding(12.dp),
+                        Modifier.weight(1f).clickable(enabled = !item.damaged && item.cloud != CloudState.REMOTE_ONLY) { onOpen(item) }.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         // o papel nesta mesa, como no PC
@@ -98,19 +100,29 @@ fun ColumnScope.Campaigns(
                             Text(title(item, home.net), style = MaterialTheme.typography.titleMedium)
                             val role = if (item.damaged) null else if (item.gm) "mestre" else "jogador"
                             Text(
-                                listOfNotNull(role, networkNote(home.net, item.id)).joinToString(" · "),
+                                listOfNotNull(role, item.cloud?.label, networkNote(home.net, item.id)).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
+                    val remote = item.cloud == CloudState.REMOTE_ONLY
+                    fun remove(alsoCloud: Boolean) {
+                        everywhere = alsoCloud
+                        removing = item.id
+                    }
                     MoreMenu(
                         "Mais ações de ${title(item, home.net)}",
-                        listOfNotNull(
-                            Action("Cópia", Lucide.Download) { saveCopy(item.id) }.takeIf { item.gm && !item.damaged },
-                            if (item.gm || item.damaged) Action("Apagar", Lucide.Trash, danger = true) { removing = item.id }
-                            else Action("Sair", Lucide.LogOut, danger = true) { removing = item.id },
-                        ),
+                        item.cloud?.actions.orEmpty().map { Action(it.label, if (it.action == "download") Lucide.Download else Lucide.Upload) { onCloud(item.id, it) } } +
+                            listOfNotNull(
+                                Action("Cópia", Lucide.Download) { saveCopy(item.id) }.takeIf { item.gm && !item.damaged && !remote },
+                                when {
+                                    remote -> null
+                                    item.gm || item.damaged -> Action(if (item.cloud?.inCloud == true) "Apagar deste aparelho" else "Apagar", Lucide.Trash, danger = true) { remove(false) }
+                                    else -> Action("Sair", Lucide.LogOut, danger = true) { remove(false) }
+                                },
+                                Action("Apagar também da nuvem", Lucide.Trash, danger = true) { remove(true) }.takeIf { item.cloud?.inCloud == true },
+                            ),
                     )
                 }
             }
@@ -152,12 +164,22 @@ fun ColumnScope.Campaigns(
         Confirm(
             "${if (owner) "Apagar" else "Sair de"} “${title(item, home.net)}”?",
             if (owner) "Apagar" else "Sair",
-            { if (owner) onDelete(item.id) else onLeave(item.id) },
+            {
+                when {
+                    everywhere -> onCloud(item.id, CloudAction("", "delete"))
+                    owner -> onDelete(item.id)
+                    else -> onLeave(item.id)
+                }
+            },
             { removing = null },
             danger = true,
         ) {
             Text(
-                if (owner) {
+                if (everywhere) {
+                    "A campanha some deste aparelho e da sua conta. Não dá para desfazer."
+                } else if (item.cloud?.inCloud == true) {
+                    "Ela continua na sua conta e dá para baixar de novo."
+                } else if (owner) {
                     "A campanha é apagada deste aparelho e não dá para desfazer."
                 } else {
                     "A mesa é apagada deste aparelho. O mestre só é avisado se você estiver conectado a ela agora."

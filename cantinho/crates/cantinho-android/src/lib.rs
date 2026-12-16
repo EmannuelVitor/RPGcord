@@ -4,9 +4,11 @@
 //! As regras ficam em `cantinho-app`; aqui só se converte texto em chamadas e de volta.
 
 mod account;
+mod cloud;
 mod jni_glue;
 
 pub use account::account;
+pub use cloud::cloud;
 
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},

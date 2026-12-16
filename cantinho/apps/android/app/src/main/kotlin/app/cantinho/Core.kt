@@ -15,6 +15,8 @@ object Core {
 
     /** Os pedidos da conta: open, state, begin, finish, cancel, resume, sign_out, delete. Os de rede demoram. */
     @JvmStatic external fun account(action: String, arg: String): String
+    /** As campanhas na conta: sync, send, download, resolve, delete. Demoram: usam a rede. */
+    @JvmStatic external fun cloud(action: String, campaign: String, arg: String): String
     @JvmStatic external fun open(dir: String, listener: CoreListener): String
     @JvmStatic external fun close()
     @JvmStatic external fun state(selected: String?): String

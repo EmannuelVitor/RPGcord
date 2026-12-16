@@ -129,10 +129,74 @@ impl Backup {
     /// Só o próprio mestre restaura, e só um estado dentro dos limites.
     pub fn read(bytes: &[u8], me: PlayerId) -> Result<Backup, ErrorCode> {
         let backup: Backup = load(BACKUP, bytes)?;
-        let state = &backup.state;
-        if state.gm != me {
+        if backup.state.gm != me {
             return Err(ErrorCode::Forbidden);
         }
+        backup.checked()
+    }
+
+    /// Uma cópia da conta de quem usa, feita por outro aparelho dela: o mestre passa a ser `me`.
+    /// Para arquivos escolhidos pela pessoa, use [`Backup::read`].
+    pub fn read_as(bytes: &[u8], me: PlayerId) -> Result<Backup, ErrorCode> {
+        let mut backup: Backup = load(BACKUP, bytes)?;
+        let old = backup.state.gm;
+        if old != me {
+            if backup.state.members.contains_key(&me) {
+                return Err(ErrorCode::Invalid);
+            }
+            backup.rekey(old, me);
+        }
+        backup.checked()
+    }
+
+    /// A mesma cópia, como outra campanha.
+    pub fn as_copy(mut self, id: Id, name: &str) -> Backup {
+        self.state.id = id;
+        self.state.name = clean_line(name, 80);
+        self
+    }
+
+    pub fn to_bytes(&self) -> Vec<u8> {
+        save(BACKUP, self)
+    }
+
+    fn rekey(&mut self, old: PlayerId, new: PlayerId) {
+        let swap = |p: PlayerId| if p == old { new } else { p };
+        let set = |s: &mut BTreeSet<PlayerId>| *s = s.iter().copied().map(swap).collect();
+        let state = &mut self.state;
+        state.gm = new;
+        if let Some(member) = state.members.remove(&old) {
+            state.members.insert(new, member);
+        }
+        for character in state.characters.values_mut() {
+            character.owner = swap(character.owner);
+            set(&mut character.controllers);
+        }
+        for token in state.tokens.values_mut() {
+            token.locked_by = token.locked_by.map(swap);
+        }
+        for roll in &mut state.rolls {
+            roll.player = swap(roll.player);
+        }
+        set(&mut state.scene.excluded);
+        state.notes = std::mem::take(&mut state.notes)
+            .into_iter()
+            .map(|(author, mut note)| {
+                set(&mut note.with);
+                (swap(author), note)
+            })
+            .collect();
+        state.note_seq = std::mem::take(&mut state.note_seq)
+            .into_iter()
+            .map(|(author, seq)| (swap(author), seq))
+            .collect();
+        set(&mut self.note.with);
+    }
+
+    fn checked(self) -> Result<Backup, ErrorCode> {
+        let backup = self;
+        let state = &backup.state;
+        let me = state.gm;
         let fits = state.members.contains_key(&me)
             // uma revisão absurda estouraria na próxima mudança
             && state.revision <= MAX_REVISION
@@ -664,3 +728,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "backup_owner_tests.rs"]
+mod owner_tests;

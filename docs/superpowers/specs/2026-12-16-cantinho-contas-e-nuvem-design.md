@@ -1,6 +1,6 @@
 # Cantinho: contas, campanhas na nuvem e mesa pela internet
 
-Data: 16/12/2026. Estado: **aguardando aprovação** deste documento (o caminho já foi aprovado em conversa).
+Data: 16/12/2026. Estado: **aprovado** pelo responsável em 16/12/2026.
 
 Itens marcados com **(proposta)** são escolhas de quem escreveu; podem ser vetados.
 

@@ -6,6 +6,9 @@ mod api;
 mod pkce;
 mod store;
 
+pub use accounts::{AccountState, Accounts};
+pub use store::{FileSecrets, SecretStore};
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

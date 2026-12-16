@@ -1,1 +1,419 @@
+//! A conta neste aparelho: começar o login, receber o retorno, continuar logado, sair.
 
+use std::{
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+use crate::{
+    api::{self, Http, Supabase},
+    pkce, CloudError, Profile, Provider, SecretStore,
+};
+
+const SESSION: &str = "sessao";
+const PENDING: &str = "login";
+const PATIENCE_SECS: u64 = 300;
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum AccountState {
+    Unavailable,
+    SignedOut,
+    Waiting,
+    SignedIn { profile: Profile },
+}
+
+#[derive(Serialize, Deserialize)]
+struct Session {
+    refresh: String,
+    profile: Profile,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Pending {
+    verifier: String,
+    nonce: String,
+    at: u64,
+}
+
+struct Server {
+    http: Arc<dyn Http>,
+    base: String,
+}
+
+pub struct Accounts {
+    server: Option<Server>,
+    secrets: Box<dyn SecretStore>,
+    now: Box<dyn Fn() -> u64 + Send + Sync>,
+    /// Uma mudança de sessão por vez: o refresh token do Supabase é de uso único.
+    turn: Mutex<()>,
+}
+
+impl Accounts {
+    pub fn open(secrets: Box<dyn SecretStore>) -> Accounts {
+        let server = match (
+            option_env!("CANTINHO_SUPABASE_URL"),
+            option_env!("CANTINHO_SUPABASE_KEY"),
+        ) {
+            (Some(base), Some(key)) if !base.is_empty() && !key.is_empty() => Some(Server {
+                http: Arc::new(Supabase::new(base, key)),
+                base: base.trim_end_matches('/').into(),
+            }),
+            _ => None,
+        };
+        let now = || {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |t| t.as_secs())
+        };
+        Accounts {
+            server,
+            secrets,
+            now: Box::new(now),
+            turn: Mutex::new(()),
+        }
+    }
+
+    pub fn state(&self) -> AccountState {
+        if self.server.is_none() {
+            return AccountState::Unavailable;
+        }
+        if let Ok(Some(session)) = self.read::<Session>(SESSION) {
+            return AccountState::SignedIn {
+                profile: session.profile,
+            };
+        }
+        match self.pending() {
+            Some(_) => AccountState::Waiting,
+            None => AccountState::SignedOut,
+        }
+    }
+
+    /// Devolve o endereço que o navegador deve abrir.
+    pub fn begin(&self, p: Provider, redirect: &str) -> Result<String, CloudError> {
+        let server = self.server()?;
+        let pending = Pending {
+            verifier: pkce::secret()?,
+            nonce: pkce::secret()?,
+            at: (self.now)(),
+        };
+        self.write(PENDING, &pending)?;
+        let back = format!("{redirect}?nonce={}", pending.nonce);
+        Ok(pkce::authorize_url(
+            &server.base,
+            p,
+            &back,
+            &pkce::challenge(&pending.verifier),
+        ))
+    }
+
+    /// Recebe o endereço de retorno. Só vale o do login que este aparelho começou, uma vez.
+    pub fn finish(&self, callback_url: &str) -> Result<(), CloudError> {
+        let server = self.server()?;
+        let _turn = self.turn();
+        let query = callback_url.split_once('?').map_or("", |(_, q)| q);
+        let query = query.split('#').next().unwrap_or("");
+        let value = |name: &str| {
+            query
+                .split('&')
+                .filter_map(|pair| pair.split_once('='))
+                .find(|(k, _)| *k == name)
+                .map(|(_, v)| v)
+        };
+        let pending = self.pending().ok_or(CloudError::Rejected)?;
+        if value("nonce") != Some(pending.nonce.as_str()) {
+            return Err(CloudError::Rejected);
+        }
+        self.secrets.set(PENDING, None)?;
+        if value("error").is_some() {
+            return Err(CloudError::Cancelled);
+        }
+        let code = value("code").ok_or(CloudError::Rejected)?;
+        let tokens = api::exchange(&*server.http, code, &pending.verifier)?;
+        self.keep(tokens)
+    }
+
+    pub fn cancel(&self) {
+        let _ = self.secrets.set(PENDING, None);
+    }
+
+    /// Confere a sessão ao abrir o app. Sem internet, a pessoa continua logada.
+    pub fn resume(&self) -> Result<(), CloudError> {
+        let server = self.server()?;
+        let _turn = self.turn();
+        let Some(session) = self.read::<Session>(SESSION)? else {
+            return Ok(());
+        };
+        match api::refresh(&*server.http, &session.refresh) {
+            Ok(tokens) => self.keep(tokens),
+            Err(CloudError::Rejected) => {
+                self.secrets.set(SESSION, None)?;
+                Err(CloudError::Rejected)
+            }
+            Err(other) => Err(other),
+        }
+    }
+
+    /// Sai deste aparelho, com ou sem internet.
+    pub fn sign_out(&self) -> Result<(), CloudError> {
+        let server = self.server()?;
+        let _turn = self.turn();
+        let session = self.read::<Session>(SESSION).ok().flatten();
+        self.secrets.set(SESSION, None)?;
+        if let Some(Ok(tokens)) = session.map(|s| api::refresh(&*server.http, &s.refresh)) {
+            let _ = server.http.post(
+                "/auth/v1/logout?scope=local",
+                Some(&tokens.access),
+                json!({}),
+            );
+        }
+        Ok(())
+    }
+
+    pub fn delete_account(&self) -> Result<(), CloudError> {
+        let server = self.server()?;
+        let _turn = self.turn();
+        let session = self.read::<Session>(SESSION)?.ok_or(CloudError::Rejected)?;
+        let tokens = api::refresh(&*server.http, &session.refresh)?;
+        let access = tokens.access.clone();
+        self.keep(tokens)?;
+        let (status, _) =
+            server
+                .http
+                .post("/functions/v1/delete-account", Some(&access), json!({}))?;
+        api::check(status)?;
+        self.secrets.set(SESSION, None)
+    }
+
+    fn server(&self) -> Result<&Server, CloudError> {
+        self.server.as_ref().ok_or(CloudError::NotConfigured)
+    }
+
+    fn turn(&self) -> MutexGuard<'_, ()> {
+        self.turn.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn pending(&self) -> Option<Pending> {
+        let pending = self.read::<Pending>(PENDING).ok().flatten()?;
+        ((self.now)().saturating_sub(pending.at) <= PATIENCE_SECS).then_some(pending)
+    }
+
+    fn keep(&self, tokens: api::Tokens) -> Result<(), CloudError> {
+        self.write(
+            SESSION,
+            &Session {
+                refresh: tokens.refresh,
+                profile: tokens.profile,
+            },
+        )
+    }
+
+    fn read<T: for<'de> Deserialize<'de>>(&self, key: &str) -> Result<Option<T>, CloudError> {
+        let Some(text) = self.secrets.get(key)? else {
+            return Ok(None);
+        };
+        serde_json::from_str(&text)
+            .map(Some)
+            .map_err(|_| CloudError::Storage)
+    }
+
+    fn write(&self, key: &str, value: &impl Serialize) -> Result<(), CloudError> {
+        let text = serde_json::to_string(value).map_err(|_| CloudError::Storage)?;
+        self.secrets.set(key, Some(&text))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::Value;
+    use std::{
+        collections::HashMap,
+        sync::atomic::{AtomicU64, Ordering},
+    };
+
+    #[derive(Clone, Default)]
+    struct Memory(Arc<Mutex<HashMap<String, String>>>);
+    impl SecretStore for Memory {
+        fn get(&self, key: &str) -> Result<Option<String>, CloudError> {
+            Ok(self.0.lock().unwrap().get(key).cloned())
+        }
+        fn set(&self, key: &str, value: Option<&str>) -> Result<(), CloudError> {
+            let mut map = self.0.lock().unwrap();
+            match value {
+                Some(v) => drop(map.insert(key.into(), v.into())),
+                None => drop(map.remove(key)),
+            }
+            Ok(())
+        }
+    }
+
+    struct Fake(Mutex<u16>);
+    impl Http for Fake {
+        fn post(&self, _: &str, _: Option<&str>, _: Value) -> Result<(u16, Value), CloudError> {
+            Ok((
+                *self.0.lock().unwrap(),
+                json!({"access_token": "a", "refresh_token": "segredo",
+                "user": {"id": "u1", "user_metadata": {"full_name": "Ana"}}}),
+            ))
+        }
+    }
+
+    struct Rig {
+        store: Memory,
+        http: Arc<Fake>,
+        clock: Arc<AtomicU64>,
+    }
+    impl Rig {
+        fn new() -> Rig {
+            Rig {
+                store: Memory::default(),
+                http: Arc::new(Fake(Mutex::new(200))),
+                clock: Arc::default(),
+            }
+        }
+        fn open(&self) -> Accounts {
+            let clock = self.clock.clone();
+            Accounts {
+                server: Some(Server {
+                    http: self.http.clone(),
+                    base: "https://x".into(),
+                }),
+                secrets: Box::new(self.store.clone()),
+                now: Box::new(move || clock.load(Ordering::SeqCst)),
+                turn: Mutex::new(()),
+            }
+        }
+        /// O retorno que o navegador traria para o login em andamento.
+        fn callback(&self) -> String {
+            let pending: Pending =
+                serde_json::from_str(&self.store.get(PENDING).unwrap().unwrap()).unwrap();
+            format!("app.cantinho://auth?nonce={}&code=c", pending.nonce)
+        }
+        fn signed_in(&self) -> Accounts {
+            let a = self.open();
+            a.begin(Provider::Google, "app.cantinho://auth").unwrap();
+            a.finish(&self.callback()).unwrap();
+            a
+        }
+    }
+
+    fn is_in(a: &Accounts) -> bool {
+        matches!(a.state(), AccountState::SignedIn { .. })
+    }
+
+    #[test]
+    fn finish_signs_in_and_persists() {
+        let rig = Rig::new();
+        rig.signed_in();
+        assert!(is_in(&rig.open()));
+    }
+
+    #[test]
+    fn finish_after_restart_works() {
+        let rig = Rig::new();
+        rig.open()
+            .begin(Provider::Discord, "app.cantinho://auth")
+            .unwrap();
+        assert_eq!(rig.open().finish(&rig.callback()), Ok(()));
+    }
+
+    #[test]
+    fn finish_with_other_nonce_is_rejected() {
+        let rig = Rig::new();
+        let a = rig.open();
+        a.begin(Provider::Google, "app.cantinho://auth").unwrap();
+        assert_eq!(
+            a.finish("app.cantinho://auth?nonce=outro&code=c"),
+            Err(CloudError::Rejected)
+        );
+        assert_eq!(a.state(), AccountState::Waiting);
+    }
+
+    #[test]
+    fn finish_twice_is_rejected() {
+        let rig = Rig::new();
+        let a = rig.open();
+        a.begin(Provider::Google, "app.cantinho://auth").unwrap();
+        let back = rig.callback();
+        a.finish(&back).unwrap();
+        assert_eq!(a.finish(&back), Err(CloudError::Rejected));
+        assert!(is_in(&a));
+    }
+
+    #[test]
+    fn cancel_returns_to_signed_out() {
+        let a = Rig::new().open();
+        a.begin(Provider::Google, "app.cantinho://auth").unwrap();
+        a.cancel();
+        assert_eq!(a.state(), AccountState::SignedOut);
+    }
+
+    #[test]
+    fn waiting_expires_after_5_min() {
+        let rig = Rig::new();
+        let a = rig.open();
+        a.begin(Provider::Google, "app.cantinho://auth").unwrap();
+        let back = rig.callback();
+        rig.clock.store(301, Ordering::SeqCst);
+        assert_eq!(a.state(), AccountState::SignedOut);
+        assert_eq!(a.finish(&back), Err(CloudError::Rejected));
+    }
+
+    #[test]
+    fn provider_error_in_callback_is_cancelled() {
+        let rig = Rig::new();
+        let a = rig.open();
+        a.begin(Provider::Google, "app.cantinho://auth").unwrap();
+        let back = rig.callback().replace("code=c", "error=access_denied");
+        assert_eq!(a.finish(&back), Err(CloudError::Cancelled));
+        assert_eq!(a.state(), AccountState::SignedOut);
+    }
+
+    #[test]
+    fn resume_offline_stays_signed_in() {
+        let rig = Rig::new();
+        let a = rig.signed_in();
+        *rig.http.0.lock().unwrap() = 503;
+        assert_eq!(a.resume(), Err(CloudError::Offline));
+        assert!(is_in(&a));
+    }
+
+    #[test]
+    fn resume_rejected_signs_out() {
+        let rig = Rig::new();
+        let a = rig.signed_in();
+        *rig.http.0.lock().unwrap() = 400;
+        assert_eq!(a.resume(), Err(CloudError::Rejected));
+        assert_eq!(a.state(), AccountState::SignedOut);
+    }
+
+    #[test]
+    fn sign_out_works_offline() {
+        let rig = Rig::new();
+        let a = rig.signed_in();
+        *rig.http.0.lock().unwrap() = 503;
+        a.sign_out().unwrap();
+        assert_eq!(a.state(), AccountState::SignedOut);
+    }
+
+    #[test]
+    fn failed_delete_keeps_the_session() {
+        let rig = Rig::new();
+        let a = rig.signed_in();
+        *rig.http.0.lock().unwrap() = 503;
+        assert_eq!(a.delete_account(), Err(CloudError::Offline));
+        assert!(is_in(&a));
+    }
+
+    #[test]
+    fn state_does_not_contain_tokens() {
+        let a = Rig::new().signed_in();
+        assert!(!serde_json::to_string(&a.state())
+            .unwrap()
+            .contains("segredo"));
+    }
+}

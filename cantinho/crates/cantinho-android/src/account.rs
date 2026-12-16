@@ -57,7 +57,7 @@ mod tests {
         let reply = account("finish", "app.cantinho://auth?nonce=x&code=y");
         // compilado sem servidor, a recusa é `not_configured`
         assert!(
-            reply == r#"{"err":"rejected"}"# || reply == r#"{"err":"not_configured"}"#,
+            reply == r#"{"err":"login_rejected"}"# || reply == r#"{"err":"not_configured"}"#,
             "{reply}"
         );
     }

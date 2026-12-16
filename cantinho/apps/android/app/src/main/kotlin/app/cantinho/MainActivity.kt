@@ -37,6 +37,12 @@ class MainActivity : ComponentActivity() {
         receive(intent)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // um login que venceu enquanto o app estava atrás
+        account.refresh()
+    }
+
     private fun receive(intent: Intent) {
         intent.data?.takeIf { it.scheme == "app.cantinho" }?.let { account.finish(it.toString()) }
         intent.data = null
@@ -44,7 +50,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        receive(intent)
+        // numa recriação ou vindo dos Recentes, o intent traz de novo um retorno já usado
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) receive(intent)
         setContent {
             CantinhoTheme {
                 val home by model.home.collectAsState()

@@ -125,10 +125,11 @@ pub fn sign_in(
         .local_addr()
         .map_err(|_| CloudError::Storage)?
         .port();
+    // antes de começar: uma espera antiga que vença agora não pode cancelar este login
+    let mine = account.attempt.fetch_add(1, Ordering::SeqCst) + 1;
     let url = account
         .accounts
         .begin(provider, &format!("http://127.0.0.1:{port}/callback"))?;
-    let mine = account.attempt.fetch_add(1, Ordering::SeqCst) + 1;
     if window.opener().open_url(url, None::<&str>).is_err() {
         account.accounts.cancel();
         return Err(CloudError::Storage);

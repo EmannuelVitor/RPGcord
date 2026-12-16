@@ -147,7 +147,12 @@ impl Accounts {
         let Some(session) = self.read::<Session>(SESSION)? else {
             return Ok(());
         };
-        match api::refresh(&*server.http, &session.refresh) {
+        // se a resposta se perdeu, repetir já: o Supabase aceita o mesmo token por alguns segundos
+        let refreshed = match api::refresh(&*server.http, &session.refresh) {
+            Err(CloudError::Offline) => api::refresh(&*server.http, &session.refresh),
+            other => other,
+        };
+        match refreshed {
             Ok(tokens) => self.keep(tokens),
             Err(CloudError::Rejected) => {
                 self.secrets.set(SESSION, None)?;
@@ -251,12 +256,18 @@ mod tests {
         }
     }
 
-    struct Fake(Mutex<u16>);
+    /// O segundo campo: quantos dos próximos pedidos perdem a resposta.
+    struct Fake(Mutex<u16>, Mutex<u32>);
     impl Http for Fake {
         fn post(&self, _: &str, _: Option<&str>, _: Value) -> Result<(u16, Value), CloudError> {
+            let mut lost = self.1.lock().unwrap();
+            if *lost > 0 {
+                *lost -= 1;
+                return Err(CloudError::Offline);
+            }
             Ok((
                 *self.0.lock().unwrap(),
-                json!({"access_token": "a", "refresh_token": "segredo",
+                json!({"error_code": "session_not_found", "access_token": "a", "refresh_token": "segredo",
                 "user": {"id": "u1", "user_metadata": {"full_name": "Ana"}}}),
             ))
         }
@@ -271,7 +282,7 @@ mod tests {
         fn new() -> Rig {
             Rig {
                 store: Memory::default(),
-                http: Arc::new(Fake(Mutex::new(200))),
+                http: Arc::new(Fake(Mutex::new(200), Mutex::new(0))),
                 clock: Arc::default(),
             }
         }
@@ -389,6 +400,14 @@ mod tests {
         *rig.http.0.lock().unwrap() = 400;
         assert_eq!(a.resume(), Err(CloudError::Rejected));
         assert_eq!(a.state(), AccountState::SignedOut);
+    }
+
+    #[test]
+    fn resume_retries_a_lost_answer_at_once() {
+        let rig = Rig::new();
+        let a = rig.signed_in();
+        *rig.http.1.lock().unwrap() = 1;
+        assert_eq!(a.resume(), Ok(()));
     }
 
     #[test]

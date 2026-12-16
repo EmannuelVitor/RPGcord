@@ -28,7 +28,26 @@ pub fn exchange(h: &dyn Http, code: &str, verifier: &str) -> Result<Tokens, Clou
 
 pub fn refresh(h: &dyn Http, token: &str) -> Result<Tokens, CloudError> {
     let body = json!({ "refresh_token": token });
-    tokens(h.post("/auth/v1/token?grant_type=refresh_token", None, body)?)
+    let (status, body) = h.post("/auth/v1/token?grant_type=refresh_token", None, body)?;
+    // só a resposta que fala da sessão desloga: chave trocada ou bloqueio no caminho também dão 401 e 403
+    if check(status) == Err(CloudError::Rejected) && !session_is_over(&body) {
+        return Err(CloudError::Offline);
+    }
+    tokens((status, body))
+}
+
+fn session_is_over(body: &Value) -> bool {
+    matches!(
+        body["error_code"].as_str(),
+        Some(
+            "refresh_token_not_found"
+                | "refresh_token_already_used"
+                | "session_not_found"
+                | "session_expired"
+                | "user_not_found"
+                | "user_banned"
+        )
+    )
 }
 
 /// Só 400, 401 e 403 querem dizer "esta sessão não vale"; o resto é tentar de novo depois.
@@ -58,8 +77,11 @@ fn tokens((status, body): (u16, Value)) -> Result<Tokens, CloudError> {
         refresh,
         profile: Profile {
             id,
-            name: name.unwrap_or_else(|| "Aventureiro".into()),
-            avatar_url: text(&meta["avatar_url"]).or_else(|| text(&meta["picture"])),
+            // vêm do provedor sem limite, e o cofre do Windows tem um
+            name: name.map_or_else(|| "Aventureiro".into(), |n| n.chars().take(80).collect()),
+            avatar_url: text(&meta["avatar_url"])
+                .or_else(|| text(&meta["picture"]))
+                .filter(|url| url.len() <= 512),
         },
     })
 }
@@ -151,9 +173,30 @@ mod tests {
     #[test]
     fn refresh_400_is_rejected() {
         assert_eq!(
-            refresh(&fake(400, Value::Null), "r").err(),
+            refresh(
+                &fake(400, json!({"error_code": "refresh_token_not_found"})),
+                "r"
+            )
+            .err(),
             Some(CloudError::Rejected)
         );
+    }
+
+    #[test]
+    fn invalid_api_key_does_not_end_the_session() {
+        let body = json!({"message": "Invalid API key"});
+        assert_eq!(
+            refresh(&fake(401, body), "r").err(),
+            Some(CloudError::Offline)
+        );
+    }
+
+    #[test]
+    fn profile_from_the_provider_is_bounded() {
+        let body = json!({"access_token": "a", "refresh_token": "r", "user": {"id": "u1",
+            "user_metadata": {"full_name": "a".repeat(500), "avatar_url": "h".repeat(600)}}});
+        let profile = exchange(&fake(200, body), "c", "v").unwrap().profile;
+        assert_eq!((profile.name.len(), profile.avatar_url), (80, None));
     }
 
     #[test]

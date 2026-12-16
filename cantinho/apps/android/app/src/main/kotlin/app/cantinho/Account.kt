@@ -50,7 +50,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun refresh() {
+    fun refresh() {
         _state.value = parseAccount(unwrap(Core.account("state", "")) as JSONObject)
     }
 

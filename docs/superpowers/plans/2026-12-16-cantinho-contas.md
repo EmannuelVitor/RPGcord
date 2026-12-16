@@ -4,7 +4,7 @@
 
 **Goal:** Entrar com Google ou Discord no Cantinho de PC e de Android, continuar logado, sair e excluir a conta.
 
-**Architecture:** Um crate novo, `cantinho-cloud`, faz OAuth com PKCE no Supabase Auth e guarda a sessão. O PC recebe o retorno por HTTP em `127.0.0.1`; o Android, pelo link `app.cantinho://auth`. As telas só veem `AccountState`; nunca um token. A conta é independente do `App` atual: nada de campanhas ou rede local muda nesta entrega.
+**Architecture:** Um crate novo, `cantinho-cloud`, faz OAuth com PKCE no Supabase Auth e guarda a sessão. O PC recebe o retorno por HTTP em `127.0.0.1`; o Android, pelo link `app.cantinho://auth**`. Essa configuração é feita no painel; não rodar `supabase config push`. As telas só veem `AccountState`; nunca um token. A conta é independente do `App` atual: nada de campanhas ou rede local muda nesta entrega.
 
 **Tech Stack:** Rust (ureq 3 + rustls, sha2, keyring 3), Tauri 2 + React 19, Kotlin + Compose via JNI, Supabase (Auth, Postgres, Edge Functions).
 

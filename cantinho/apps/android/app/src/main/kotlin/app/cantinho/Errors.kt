@@ -16,6 +16,7 @@ private val messages = mapOf(
     "rejected" to "Recusado pelo mestre.",
     "image_full" to "A imagem ficou grande demais, mesmo reduzida.",
     "offline" to "Sem conexão com o servidor. Tente de novo daqui a pouco.",
+    "login_rejected" to "O login não foi concluído. Tente de novo.",
     "cancelled" to "O login foi cancelado.",
     "not_configured" to "As contas não estão disponíveis nesta versão.",
     "exists" to "Essa campanha já existe neste aparelho.",

@@ -30,6 +30,7 @@ pub struct Profile {
 #[serde(rename_all = "snake_case")]
 pub enum CloudError {
     Offline,
+    #[serde(rename = "login_rejected")]
     Rejected,
     Cancelled,
     Storage,

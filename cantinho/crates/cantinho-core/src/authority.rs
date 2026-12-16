@@ -221,6 +221,10 @@ impl Backup {
     pub fn campaign(&self) -> Id {
         self.state.id
     }
+
+    pub fn name(&self) -> &str {
+        &self.state.name
+    }
 }
 
 impl Authority {
@@ -234,6 +238,26 @@ impl Authority {
 
     pub fn note(&self) -> &Note {
         &self.note
+    }
+
+    /// Todas as imagens que a campanha usa, visíveis ou não.
+    pub fn images(&self) -> BTreeSet<String> {
+        let state = &self.state;
+        let tokens = state.tokens.values().filter_map(|token| match &token.kind {
+            TokenKind::Monster { image, .. } => image.as_ref(),
+            TokenKind::Hero { .. } => None,
+        });
+        let assets = state.assets.values().filter_map(|a| a.image.as_ref());
+        let creatures = state.creatures.values().filter_map(|c| c.image.as_ref());
+        state
+            .scene
+            .image
+            .iter()
+            .chain(tokens)
+            .chain(assets)
+            .chain(creatures)
+            .map(|image| image.hash.clone())
+            .collect()
     }
 
     pub fn secrets(&self) -> Secrets {
@@ -282,6 +306,24 @@ impl Authority {
                 note: self.note.clone(),
             },
         )
+    }
+
+    /// Como [`Authority::restore`], para a cópia que vem de outro aparelho da mesma conta: a nota
+    /// do mestre é a da cópia, e só as dos jogadores ficam as de agora.
+    pub fn adopt(
+        backup: Backup,
+        current: Option<&Authority>,
+        env: &mut Env,
+    ) -> Transition<Authority> {
+        let gm = backup.state.gm;
+        let (note, shared) = (backup.note.clone(), backup.state.notes.get(&gm).cloned());
+        let mut transition = Authority::restore(backup, current, env);
+        transition.next.note = note;
+        match shared {
+            Some(shared) => drop(transition.next.state.notes.insert(gm, shared)),
+            None => drop(transition.next.state.notes.remove(&gm)),
+        }
+        transition
     }
 
     /// Restaura sobre `current`, se houver. As notas valem as de agora: o que alguém recolheu

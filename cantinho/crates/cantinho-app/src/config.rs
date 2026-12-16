@@ -58,7 +58,7 @@ impl Config {
     }
 }
 
-fn write(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let temporary = file.with_extension("json.tmp");
     let mut out = fs::File::create(&temporary)?;
     out.write_all(bytes)?;

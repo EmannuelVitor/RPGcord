@@ -158,6 +158,7 @@ name = "cantinho-android"
 version = "0.1.0"
 dependencies = [
  "cantinho-app",
+ "cantinho-cloud",
  "cantinho-core",
  "cantinho-lan",
  "image-webp",

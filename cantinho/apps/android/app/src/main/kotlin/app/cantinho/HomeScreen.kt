@@ -31,8 +31,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun NameStep(onName: (String) -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
+fun NameStep(suggested: String, onName: (String) -> Unit) {
+    // null até a pessoa digitar: assim o nome da conta aparece mesmo se chegar depois
+    var typed by rememberSaveable { mutableStateOf<String?>(null) }
+    val name = typed ?: suggested
     Column(
         Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
@@ -41,7 +43,7 @@ fun NameStep(onName: (String) -> Unit) {
         BrandMark(72.dp)
         Text("Cantinho do RPG da Yoru", style = MaterialTheme.typography.headlineSmall)
         Text("Como você quer ser chamado na mesa?", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Seu nome") }, singleLine = true)
+        OutlinedTextField(name, { typed = it }, Modifier.fillMaxWidth(), label = { Text("Seu nome") }, singleLine = true)
         MainButton({ onName(name) }, Modifier.fillMaxWidth(), enabled = name.isNotBlank()) { Text("Começar") }
     }
 }
@@ -57,6 +59,7 @@ fun ColumnScope.Campaigns(
     onDelete: (String) -> Unit,
     onRestore: (Uri) -> Unit,
     export: Export,
+    account: List<Action>,
 ) {
     var naming by rememberSaveable { mutableStateOf(false) }
     var creating by rememberSaveable { mutableStateOf(false) }
@@ -74,7 +77,7 @@ fun ColumnScope.Campaigns(
             listOf(
                 Action("Trocar nome", Lucide.Pencil) { naming = true },
                 Action("Restaurar cópia", Lucide.Upload) { pickCopy.launch(arrayOf("*/*")) },
-            ),
+            ) + account,
         )
     }
     val list = rememberLazyListState()

@@ -146,6 +146,18 @@ pub extern "system" fn Java_app_cantinho_Core_addImage(
     write(&env, add_image(&webp, width, height))
 }
 
+#[no_mangle]
+pub extern "system" fn Java_app_cantinho_Core_account(
+    mut env: JNIEnv,
+    _: JClass,
+    action: JString,
+    arg: JString,
+) -> jstring {
+    let action = read(&mut env, &action);
+    let arg = read(&mut env, &arg);
+    write(&env, crate::account(&action, &arg))
+}
+
 /// As chamadas que recebem um texto só.
 macro_rules! one_text {
     ($($java:ident => $act:path),* $(,)?) => {$(

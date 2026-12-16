@@ -13,6 +13,8 @@ object Core {
         System.loadLibrary("cantinho_android")
     }
 
+    /** Os pedidos da conta: open, state, begin, finish, cancel, resume, sign_out, delete. Os de rede demoram. */
+    @JvmStatic external fun account(action: String, arg: String): String
     @JvmStatic external fun open(dir: String, listener: CoreListener): String
     @JvmStatic external fun close()
     @JvmStatic external fun state(selected: String?): String

@@ -3,7 +3,10 @@
 //! Toda resposta é `{"ok": ...}` ou `{"err": <código>}`. Nenhum panic atravessa a fronteira.
 //! As regras ficam em `cantinho-app`; aqui só se converte texto em chamadas e de volta.
 
+mod account;
 mod jni_glue;
+
+pub use account::account;
 
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},

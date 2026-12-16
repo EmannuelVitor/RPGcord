@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useAccount } from "./account/api";
+import { welcomeStep } from "./account/step";
 import { core, useApp } from "./core/api";
 import { message } from "./core/errors";
 import type { CampaignId, CampaignItem } from "./core/types";
@@ -15,6 +17,9 @@ export function App() {
   const [switching, setSwitching] = useState<() => void>();
   const { state, error, run, clearError } = useApp(selected);
 
+  const accountApi = useAccount(run);
+  const [skipped, setSkipped] = useState(false);
+
   // aceito: da espera direto para a mesa
   const online = state?.net?.role === "player" && state.net.status.state === "online" ? state.net.status.campaign : null;
   useEffect(() => {
@@ -24,8 +29,9 @@ export function App() {
     }
   }, [joining, online]);
 
-  if (!state) return <p className="p-6">{error ? message(error) : "Abrindo..."}</p>;
+  if (!state || !accountApi.account) return <p className="p-6">{error ? message(error) : "Abrindo..."}</p>;
 
+  const step = welcomeStep(accountApi.account, state.name, skipped);
   const item = state.campaigns.find((c) => c.campaign === selected);
 
   // trocar de mesa fecha a conexão aberta; antes, pergunta
@@ -45,8 +51,8 @@ export function App() {
 
   return (
     <>
-      {state.name === null ? (
-        <Welcome run={run} />
+      {step !== "done" ? (
+        <Welcome run={run} step={step} api={accountApi} onSkip={() => setSkipped(true)} />
       ) : joining ? (
         <Joining
           net={state.net}
@@ -58,7 +64,7 @@ export function App() {
       ) : item ? (
         <Table key={item.campaign} state={state} item={item} run={run} onBack={() => setSelected(null)} />
       ) : (
-        <Home state={state} run={run} onOpen={open} onJoin={(code) => guarded(() => void join(code))} />
+        <Home account={accountApi} state={state} run={run} onOpen={open} onJoin={(code) => guarded(() => void join(code))} />
       )}
       {switching && (
         <Dialog

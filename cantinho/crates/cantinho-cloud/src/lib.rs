@@ -1,0 +1,38 @@
+//! A conta do Cantinho: login pelo Supabase Auth e a sessão guardada neste aparelho.
+#![forbid(unsafe_code)]
+
+mod accounts;
+mod api;
+mod pkce;
+mod store;
+
+pub use accounts::{AccountState, Accounts};
+pub use store::{FileSecrets, SecretStore};
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Provider {
+    Google,
+    Discord,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Profile {
+    pub id: String,
+    pub name: String,
+    pub avatar_url: Option<String>,
+}
+
+/// Sem detalhes de propósito: nada que venha do servidor chega à tela ou aos logs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CloudError {
+    Offline,
+    #[serde(rename = "login_rejected")]
+    Rejected,
+    Cancelled,
+    Storage,
+    NotConfigured,
+}

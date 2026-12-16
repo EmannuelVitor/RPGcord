@@ -9,6 +9,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 cantinho-app = { path = "../cantinho-app" }
+cantinho-cloud = { path = "../cantinho-cloud" }
 cantinho-core = { path = "../cantinho-core" }
 cantinho-lan = { path = "../cantinho-lan" }
 jni = "0.21"

@@ -14,6 +14,10 @@ const MESSAGES = new Map(
     wrong_master: "Quem respondeu não é o mestre deste código.",
     rejected: "Recusado pelo mestre.",
     image_full: "A imagem ficou grande demais, mesmo reduzida.",
+    offline: "Sem conexão com o servidor. Tente de novo daqui a pouco.",
+    login_rejected: "O login não foi concluído. Tente de novo.",
+    cancelled: "O login foi cancelado.",
+    not_configured: "As contas não estão disponíveis nesta versão.",
     exists: "Essa campanha já existe neste PC.",
   }),
 );

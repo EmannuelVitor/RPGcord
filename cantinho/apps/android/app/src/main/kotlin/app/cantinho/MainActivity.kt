@@ -1,5 +1,6 @@
 package app.cantinho
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -20,19 +21,45 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 class MainActivity : ComponentActivity() {
     private val model: CantinhoViewModel by viewModels()
+    private val account: AccountViewModel by viewModels()
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receive(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // um login que venceu enquanto o app estava atrás
+        account.refresh()
+    }
+
+    private fun receive(intent: Intent) {
+        intent.data?.takeIf { it.scheme == "app.cantinho" }?.let { account.finish(it.toString()) }
+        intent.data = null
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // numa recriação ou vindo dos Recentes, o intent traz de novo um retorno já usado
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) receive(intent)
         setContent {
             CantinhoTheme {
                 val home by model.home.collectAsState()
-                val error by model.error.collectAsState()
+                val coreError by model.error.collectAsState()
+                val accountError by account.error.collectAsState()
+                val error = coreError ?: accountError
+                val signed by account.state.collectAsState()
+                var skipped by rememberSaveable { mutableStateOf(false) }
                 val opened by model.opened.collectAsState()
                 val joining by model.joining.collectAsState()
                 val replacing by model.replacing.collectAsState()
@@ -49,7 +76,10 @@ class MainActivity : ComponentActivity() {
                         error?.let {
                             // tocar dispensa o aviso
                             Surface(
-                                Modifier.fillMaxWidth().clickable(onClick = model::clearError),
+                                Modifier.fillMaxWidth().clickable {
+                                    model.clearError()
+                                    account.clearError()
+                                },
                                 shape = MaterialTheme.shapes.medium,
                                 color = MaterialTheme.colorScheme.surfaceContainer,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
@@ -61,7 +91,11 @@ class MainActivity : ComponentActivity() {
                         val item = current?.campaigns?.find { it.id == map?.campaign }
                         when {
                             current == null -> Text("Abrindo a mesa...")
-                            current.name == null -> NameStep(model::setName)
+                            current.name == null -> when {
+                                signed is AccountState.Waiting || (signed is AccountState.SignedOut && !skipped) ->
+                                    SignInStep(signed, account::signIn, account::cancel) { skipped = true }
+                                else -> NameStep((signed as? AccountState.SignedIn)?.name.orEmpty(), model::setName)
+                            }
                             joining -> Joining(current.net, model::cancelJoining)
                             map != null && item != null -> MapScreen(
                                 map.board,
@@ -99,10 +133,12 @@ class MainActivity : ComponentActivity() {
                                 onDelete = { id -> model.ask { Core.delete(id) } },
                                 onRestore = model::restore,
                                 export = model::export,
+                                account = accountActions(signed, account),
                             )
                         }
                     }
                 }
+                AccountDialogs(account)
                 if (replacing != null) {
                     Confirm("Substituir a campanha?", "Substituir", model::confirmRestore, model::cancelRestore) {
                         Text("Essa campanha já existe neste aparelho. O que há nela será trocado pelo conteúdo da cópia.")

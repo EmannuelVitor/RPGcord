@@ -40,12 +40,19 @@ impl Remote for Fake<'_> {
     fn fetch(&self, id: &str) -> Result<Option<Stored>, CloudError> {
         Ok(self.1.lock().unwrap().rows.get(id).cloned())
     }
-    fn put(&self, id: &str, name: &str, body: &str, base: Option<u64>) -> Result<Put, CloudError> {
+    fn put(
+        &self,
+        id: &str,
+        name: &str,
+        body: &str,
+        base: Option<&Head>,
+    ) -> Result<Put, CloudError> {
         let mut sky = self.1.lock().unwrap();
-        if sky.rows.get(id).map(|s| s.head.version) != base {
+        let there = sky.rows.get(id).map(|s| (s.head.version, &s.head.digest));
+        if there != base.map(|head| (head.version, &head.digest)) {
             return Ok(Put::Stale);
         }
-        let version = base.unwrap_or(0) + 1;
+        let version = base.map_or(0, |head| head.version) + 1;
         let head = Head {
             id: id.into(),
             name: name.into(),
@@ -320,4 +327,35 @@ fn without_an_account_there_is_no_cloud_state() {
     t.pc_sync();
     t.pc.cloud().signed_out();
     assert_eq!(cloud_of(&mut t.pc, t.id), None);
+}
+
+/// Apagar e enviar de novo recomeça a contagem: a mesma versão pode ser outra campanha.
+#[test]
+fn a_recreated_row_with_the_same_version_is_a_conflict() {
+    let mut t = two();
+    t.on_both();
+    t.phone.cloud().delete(&Fake("u1", &t.sky), t.id).unwrap();
+    rename(&mut t.phone, t.id, "Torre");
+    t.phone.cloud().send(&Fake("u1", &t.sky), t.id).unwrap();
+    rename(&mut t.pc, t.id, "Porto");
+    t.pc_sync();
+    assert_eq!(
+        t.sky.lock().unwrap().rows[&t.id.to_string()].head.name,
+        "Torre"
+    );
+    assert_eq!(cloud_of(&mut t.pc, t.id), Some(CloudState::Conflict));
+}
+
+#[test]
+fn a_recreated_row_with_a_lower_version_is_downloaded() {
+    let mut t = two();
+    t.on_both();
+    rename(&mut t.pc, t.id, "Porto");
+    t.pc_sync();
+    t.phone_sync();
+    t.phone.cloud().delete(&Fake("u1", &t.sky), t.id).unwrap();
+    rename(&mut t.phone, t.id, "Torre");
+    t.phone.cloud().send(&Fake("u1", &t.sky), t.id).unwrap();
+    t.pc_sync();
+    assert_eq!(names(&mut t.pc), ["Torre"]);
 }

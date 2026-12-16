@@ -11,9 +11,10 @@ use std::{
 
 use cantinho_cloud::{digest, CloudError, Head, Put, Remote, Stored};
 use cantinho_core::{error::ErrorCode, id::Id};
+use cantinho_host::{Host, OsEntropy, SystemClock};
 use serde::{Deserialize, Serialize};
 
-use crate::{config, Device, Error};
+use crate::{config, Device, Error, Store};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -40,10 +41,18 @@ struct Link {
     user: String,
     /// A última versão da nuvem que este aparelho conhece; 0 antes do primeiro envio.
     version: u64,
+    /// O resumo do que havia na nuvem nessa versão.
+    cloud: String,
     /// Como a campanha estava aqui quando ficou igual à nuvem.
     local: String,
     /// O que se tentou enviar por último: se a resposta se perder, reconhece o próprio envio.
     sending: Option<String>,
+}
+
+impl Link {
+    fn is(&self, head: &Head) -> bool {
+        head.version == self.version && head.digest == self.cloud
+    }
 }
 
 #[derive(Default)]
@@ -100,7 +109,7 @@ impl Cloud {
         Some(match find(heads, campaign) {
             None if link.version == 0 => CloudState::Pending,
             None => CloudState::Gone,
-            Some(head) if head.version > link.version => {
+            Some(head) if !link.is(head) => {
                 let ours = link.sending.as_ref() == Some(&head.digest);
                 if changed == Some(true) && !ours {
                     CloudState::Conflict
@@ -178,7 +187,7 @@ impl Cloud {
         {
             return Err(Error::Exists);
         }
-        self.adopt(remote, campaign, &stored)?;
+        self.adopt(remote, lock(&self.host), campaign, &stored)?;
         self.look(remote)?;
         Ok(())
     }
@@ -186,7 +195,6 @@ impl Cloud {
     pub fn resolve(&self, remote: &dyn Remote, campaign: Id, keep: Keep) -> Result<(), Error> {
         let _turn = lock(&self.turn);
         let stored = fetch(remote, campaign)?;
-        let (body, _) = self.export(campaign).ok_or(ErrorCode::NotFound)?;
         match keep {
             Keep::Mine => {
                 lock(&self.host).copy_backup(stored.body.as_bytes())?;
@@ -196,14 +204,18 @@ impl Cloud {
                     Some(Link {
                         user: remote.user().into(),
                         version: stored.head.version,
+                        cloud: stored.head.digest.clone(),
                         ..Link::default()
                     }),
                 )?;
-                self.upload(remote, campaign, Some(stored.head.version))?;
+                self.upload(remote, campaign, Some(&stored.head))?;
             }
             Keep::Cloud => {
-                lock(&self.host).copy_backup(body.as_bytes())?;
-                self.adopt(remote, campaign, &stored)?;
+                // a cópia e a troca numa trava só: uma edição não cai entre as duas
+                let mut host = lock(&self.host);
+                let mine = host.export_backup(campaign)?;
+                host.copy_backup(&mine)?;
+                self.adopt(remote, host, campaign, &stored)?;
             }
         }
         self.look(remote)?;
@@ -243,28 +255,28 @@ impl Cloud {
                     campaign,
                     Some(Link {
                         version: head.version,
+                        cloud: head.digest.clone(),
                         local: head.digest.clone(),
                         sending: None,
                         ..link
                     }),
                 )
             }
-            Some(head) if head.version == link.version => {
+            Some(head) if link.is(head) => {
                 if changed {
-                    self.upload(remote, campaign, Some(link.version))
+                    self.upload(remote, campaign, Some(head))
                 } else {
                     Ok(())
                 }
             }
-            Some(head) if head.version > link.version && !changed => {
+            Some(_) if !changed => {
                 let stored = fetch(remote, campaign)?;
-                // pode ter mudado aqui enquanto baixava: aí é conflito, e nada se troca
-                match self.export(campaign) {
-                    Some((_, after)) if after == link.local => {
-                        self.adopt(remote, campaign, &stored)
-                    }
-                    _ => Ok(()),
+                // se mudou aqui enquanto baixava, é conflito e nada se troca
+                let host = lock(&self.host);
+                if digest(&host.export_backup(campaign)?) != link.local {
+                    return Ok(());
                 }
+                self.adopt(remote, host, campaign, &stored)
             }
             Some(_) => Ok(()),
         }?;
@@ -272,7 +284,7 @@ impl Cloud {
         Ok(())
     }
 
-    fn upload(&self, remote: &dyn Remote, campaign: Id, base: Option<u64>) -> Result<(), Error> {
+    fn upload(&self, remote: &dyn Remote, campaign: Id, base: Option<&Head>) -> Result<(), Error> {
         let (body, local, name, images) = {
             let host = lock(&self.host);
             let bytes = host.export_backup(campaign)?;
@@ -295,20 +307,17 @@ impl Cloud {
                 }
             }
         }
+        let before = lock(&self.known).links.get(&campaign).cloned();
         let link = Link {
             user: remote.user().into(),
-            version: base.unwrap_or(0),
-            local: lock(&self.known)
-                .links
-                .get(&campaign)
-                .map(|l| l.local.clone())
-                .unwrap_or_default(),
             sending: Some(local.clone()),
+            ..before.unwrap_or_default()
         };
         self.link(campaign, Some(link.clone()))?;
         if let Put::Saved(version) = remote.put(&campaign.to_string(), &name, &body, base)? {
             let done = Link {
                 version,
+                cloud: local.clone(),
                 local,
                 sending: None,
                 ..link
@@ -318,12 +327,21 @@ impl Cloud {
         Ok(())
     }
 
-    fn adopt(&self, remote: &dyn Remote, campaign: Id, stored: &Stored) -> Result<(), Error> {
-        lock(&self.host).adopt_backup(campaign, stored.body.as_bytes())?;
-        let (_, local) = self.export(campaign).ok_or(ErrorCode::Storage)?;
+    /// Recebe o `Host` já travado, para nada mudar entre o que se conferiu, a troca e o resumo.
+    fn adopt(
+        &self,
+        remote: &dyn Remote,
+        mut host: MutexGuard<'_, Host<Store, SystemClock, OsEntropy>>,
+        campaign: Id,
+        stored: &Stored,
+    ) -> Result<(), Error> {
+        host.adopt_backup(campaign, stored.body.as_bytes())?;
+        let local = digest(&host.export_backup(campaign)?);
+        drop(host);
         let link = Link {
             user: remote.user().into(),
             version: stored.head.version,
+            cloud: stored.head.digest.clone(),
             local,
             sending: None,
         };

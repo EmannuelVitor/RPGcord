@@ -35,8 +35,10 @@ pub trait Remote: Send + Sync {
     fn user(&self) -> &str;
     fn list(&self) -> Result<Vec<Head>, CloudError>;
     fn fetch(&self, id: &str) -> Result<Option<Stored>, CloudError>;
-    /// Sem `base`, cria a campanha; com `base`, só grava se a nuvem ainda está nessa versão.
-    fn put(&self, id: &str, name: &str, body: &str, base: Option<u64>) -> Result<Put, CloudError>;
+    /// Sem `base`, cria a campanha; com `base`, só grava se a nuvem ainda está nessa versão e com
+    /// esse conteúdo (a contagem recomeça quando a campanha é apagada e enviada de novo).
+    fn put(&self, id: &str, name: &str, body: &str, base: Option<&Head>)
+        -> Result<Put, CloudError>;
     fn delete(&self, id: &str) -> Result<(), CloudError>;
     fn images(&self) -> Result<BTreeSet<String>, CloudError>;
     fn put_image(&self, hash: &str, bytes: &[u8]) -> Result<(), CloudError>;
@@ -116,9 +118,15 @@ impl Remote for Supabase {
         Ok(self.rows::<Stored>("GET", &path, &[], &[])?.pop())
     }
 
-    fn put(&self, id: &str, name: &str, body: &str, base: Option<u64>) -> Result<Put, CloudError> {
+    fn put(
+        &self,
+        id: &str,
+        name: &str,
+        body: &str,
+        base: Option<&Head>,
+    ) -> Result<Put, CloudError> {
         let id = hex(id)?;
-        let version = base.map_or(1, |v| v + 1);
+        let version = base.map_or(1, |head| head.version + 1);
         let mut row = json!({ "name": name, "version": version, "body": body,
                               "digest": digest(body.as_bytes()) });
         let json_body = ("content-type", "application/json");
@@ -131,7 +139,8 @@ impl Remote for Supabase {
                 Put::Saved(1)
             });
         };
-        let path = format!("{TABLE}?id=eq.{id}&version=eq.{base}&select=version");
+        let (was, sum) = (base.version, hex(&base.digest)?);
+        let path = format!("{TABLE}?id=eq.{id}&version=eq.{was}&digest=eq.{sum}&select=version");
         let headers = [json_body, ("prefer", "return=representation")];
         let changed: Vec<Value> =
             self.rows("PATCH", &path, &headers, row.to_string().as_bytes())?;
@@ -197,6 +206,15 @@ impl Remote for Supabase {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn at(version: u64) -> Head {
+        Head {
+            id: "ab".into(),
+            name: "Mina".into(),
+            version,
+            digest: "ab".into(),
+        }
+    }
     use std::sync::Mutex;
 
     #[derive(Default)]
@@ -250,14 +268,14 @@ mod tests {
     #[test]
     fn put_filters_by_base_version() {
         let (r, http) = remote(200, br#"[{"version":5}]"#);
-        assert_eq!(r.put("ab", "Mina", "{}", Some(4)), Ok(Put::Saved(5)));
+        assert_eq!(r.put("ab", "Mina", "{}", Some(&at(4))), Ok(Put::Saved(5)));
         assert!(http.seen.lock().unwrap()[0].contains("version=eq.4"));
     }
 
     #[test]
     fn put_zero_rows_is_stale() {
         assert_eq!(
-            remote(200, b"[]").0.put("ab", "M", "{}", Some(4)),
+            remote(200, b"[]").0.put("ab", "M", "{}", Some(&at(4))),
             Ok(Put::Stale)
         );
     }

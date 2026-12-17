@@ -3,8 +3,7 @@
 
 use std::{
     collections::BTreeMap,
-    io::ErrorKind,
-    net::{IpAddr, Ipv4Addr, SocketAddrV4, TcpListener, TcpStream},
+    net::{Ipv4Addr, SocketAddrV4},
     sync::{
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         Arc, Mutex, MutexGuard,
@@ -24,16 +23,38 @@ use cantinho_store::Storage;
 use serde::Serialize;
 
 use crate::{
-    channel::{accept, Peer, Receiver},
+    channel::{accept_boxed, Peer, Receiver},
     code::Code,
+    conn::{Accept, Conn, Tcp},
     frame::{Frame, MAX_FRAME},
     identity::{fingerprint, short_number, Identity},
-    is_local,
     link::Link,
     lock, silent, Entropy, LanError, Limits, Notify, Shared, WAITING_FRAME,
 };
 
 const TICK: Duration = Duration::from_millis(20);
+
+/// O que fazer com quem terminou o aperto de mão.
+pub enum Entry {
+    /// Membro entra; os outros aguardam o mestre aceitar.
+    Ask,
+    /// Entra já, virando membro se ainda não era.
+    Admit,
+    Refuse,
+}
+
+pub trait Door: Send + Sync {
+    fn knock(&self, peer: &Peer) -> Entry;
+}
+
+/// A porta da rede local.
+struct Approval;
+
+impl Door for Approval {
+    fn knock(&self, _: &Peer) -> Entry {
+        Entry::Ask
+    }
+}
 
 /// Quem pediu para entrar.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -47,7 +68,7 @@ pub struct Waiting {
 struct Waiter {
     link: Link,
     name: String,
-    from: IpAddr,
+    from: String,
     since: Instant,
 }
 
@@ -56,13 +77,13 @@ struct Seats {
     members: BTreeMap<PlayerId, Link>,
     waiting: BTreeMap<PlayerId, Waiter>,
     /// Endereços das conexões que ainda estão se apresentando.
-    arriving: Vec<IpAddr>,
+    arriving: Vec<String>,
 }
 
 impl Seats {
     /// Quantas conexões deste endereço ainda não são de um membro.
-    fn knocking(&self, from: IpAddr) -> usize {
-        let arriving = self.arriving.iter().filter(|&&ip| ip == from).count();
+    fn knocking(&self, from: &str) -> usize {
+        let arriving = self.arriving.iter().filter(|other| *other == from).count();
         arriving + self.waiting.values().filter(|w| w.from == from).count()
     }
 }
@@ -72,6 +93,7 @@ struct Inner<S: Storage, C: Clock, E: Entropy> {
     me: Arc<Identity>,
     campaign: Id,
     name: String,
+    door: Arc<dyn Door>,
     limits: Limits,
     seats: Mutex<Seats>,
     notify: Notify,
@@ -111,6 +133,33 @@ where
         limits: Limits,
         notify: Notify,
     ) -> Result<Self, LanError> {
+        let (listener, port) = Tcp::bind(bind)?;
+        let door = Arc::new(Approval);
+        let mut master = Self::open_on(
+            host,
+            me,
+            campaign,
+            name,
+            Box::new(listener),
+            door,
+            limits,
+            notify,
+        )?;
+        master.port = port;
+        Ok(master)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_on(
+        host: Shared<S, C, E>,
+        me: Arc<Identity>,
+        campaign: Id,
+        name: &str,
+        listener: Box<dyn Accept>,
+        door: Arc<dyn Door>,
+        limits: Limits,
+        notify: Notify,
+    ) -> Result<Self, LanError> {
         let owns = lock(&host)
             .snapshot(campaign)
             .and_then(|s| s.view)
@@ -118,14 +167,12 @@ where
         if !owns {
             return Err(LanError::Invalid);
         }
-        let listener = TcpListener::bind(bind).map_err(|error| bind_error(error.kind()))?;
-        listener.set_nonblocking(true).map_err(|_| LanError::Io)?;
-        let port = listener.local_addr().map_err(|_| LanError::Io)?.port();
         let inner = Arc::new(Inner {
             host,
             me,
             campaign,
             name: name.to_string(),
+            door,
             limits,
             seats: Mutex::default(),
             notify,
@@ -134,10 +181,10 @@ where
             stopped: AtomicBool::new(false),
         });
         let shared = inner.clone();
-        let accepting = thread::spawn(move || listen(&shared, &listener));
+        let accepting = thread::spawn(move || listen(&shared, listener));
         Ok(Master {
             inner,
-            port,
+            port: 0,
             accepting: Some(accepting),
         })
     }
@@ -227,7 +274,7 @@ impl<S: Storage, C: Clock, E: Entropy> Drop for Master<S, C, E> {
     }
 }
 
-fn listen<S, C, E>(inner: &Arc<Inner<S, C, E>>, listener: &TcpListener)
+fn listen<S, C, E>(inner: &Arc<Inner<S, C, E>>, mut listener: Box<dyn Accept>)
 where
     S: Storage + 'static,
     C: Clock + Send + 'static,
@@ -237,25 +284,24 @@ where
         if inner.expire() {
             (inner.notify)();
         }
-        let Ok((stream, from)) = listener.accept() else {
-            thread::sleep(TICK);
+        let Some(conn) = listener.accept(TICK) else {
             continue;
         };
-        let local = matches!(from.ip(), IpAddr::V4(ip) if is_local(ip));
-        if !local || inner.open.load(Ordering::SeqCst) >= inner.limits.connections {
+        if inner.open.load(Ordering::SeqCst) >= inner.limits.connections {
             continue;
         }
+        let from = conn.origin();
         {
             let mut seats = lock(&inner.seats);
-            if seats.knocking(from.ip()) >= inner.limits.per_address {
+            if seats.knocking(&from) >= inner.limits.per_address {
                 continue;
             }
-            seats.arriving.push(from.ip());
+            seats.arriving.push(from.clone());
         }
         inner.open.fetch_add(1, Ordering::SeqCst);
         let inner = inner.clone();
         thread::spawn(move || {
-            inner.serve(stream, from.ip());
+            inner.serve(conn, from);
             inner.open.fetch_sub(1, Ordering::SeqCst);
         });
     }
@@ -263,12 +309,12 @@ where
 
 impl<S: Storage, C: Clock, E: Entropy> Inner<S, C, E> {
     /// Cuida de uma conexão do começo ao fim, na thread dela.
-    fn serve(&self, stream: TcpStream, from: IpAddr) {
+    fn serve(&self, conn: Box<dyn Conn>, from: String) {
         let serial = self.serial.fetch_add(1, Ordering::SeqCst);
-        let entered = self.greet(stream, from, serial);
+        let entered = self.greet(conn, from.clone(), serial);
         {
             let mut seats = lock(&self.seats);
-            if let Some(index) = seats.arriving.iter().position(|&ip| ip == from) {
+            if let Some(index) = seats.arriving.iter().position(|other| *other == from) {
                 seats.arriving.swap_remove(index);
             }
         }
@@ -281,10 +327,14 @@ impl<S: Storage, C: Clock, E: Entropy> Inner<S, C, E> {
     }
 
     /// Aperto de mão e lugar à mesa (ou na fila).
-    fn greet(&self, stream: TcpStream, from: IpAddr, serial: u64) -> Option<(PlayerId, Receiver)> {
-        stream.set_nonblocking(false).ok()?;
+    fn greet(
+        &self,
+        conn: Box<dyn Conn>,
+        from: String,
+        serial: u64,
+    ) -> Option<(PlayerId, Receiver)> {
         let (sender, receiver, peer) =
-            accept(stream, &self.me, &self.name, self.limits.handshake).ok()?;
+            accept_boxed(conn, &self.me, &self.name, self.limits.handshake).ok()?;
         if peer.id == self.me.id() || receiver.silence(self.limits.silence).is_err() {
             return None;
         }
@@ -293,16 +343,33 @@ impl<S: Storage, C: Clock, E: Entropy> Inner<S, C, E> {
         self.enter(peer, from, link).then_some((id, receiver))
     }
 
-    /// Membro entra direto; os outros aguardam, se houver lugar.
-    fn enter(&self, peer: Peer, from: IpAddr, link: Link) -> bool {
+    fn enter(&self, peer: Peer, from: String, link: Link) -> bool {
+        // a porta pode ir à internet: é consultada antes de qualquer trava
+        let entry = self.door.knock(&peer);
         let mut host = lock(&self.host);
         let mut seats = lock(&self.seats);
         if self.stopped.load(Ordering::SeqCst) {
             return false;
         }
-        if members(&host, self.campaign).contains(&peer.id) {
+        let member = members(&host, self.campaign).contains(&peer.id);
+        let admitted = match entry {
+            Entry::Ask => member,
+            Entry::Admit => {
+                let add = Command::AddMember {
+                    player: peer.id,
+                    name: peer.name.clone(),
+                };
+                member || host.execute(self.campaign, add).is_ok()
+            }
+            Entry::Refuse => false,
+        };
+        if admitted {
             self.admit(&mut host, &mut seats, peer.id, link);
             return true;
+        }
+        if !matches!(entry, Entry::Ask) {
+            link.send(Frame::Rejected);
+            return false;
         }
         if seats.waiting.len() >= self.limits.queue && !seats.waiting.contains_key(&peer.id) {
             return false;
@@ -443,25 +510,4 @@ fn members<S: Storage, C: Clock, E: Entropy>(host: &Host<S, C, E>, campaign: Id)
         .and_then(|snapshot| snapshot.view)
         .map(|view| view.members.into_keys().collect())
         .unwrap_or_default()
-}
-
-fn bind_error(kind: ErrorKind) -> LanError {
-    match kind {
-        // no Windows, uma porta de uma faixa reservada dá "sem permissão"
-        ErrorKind::AddrInUse | ErrorKind::PermissionDenied => LanError::Busy,
-        _ => LanError::Io,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_port_the_system_refuses_counts_as_busy() {
-        assert_eq!(bind_error(ErrorKind::AddrInUse), LanError::Busy);
-        // no Windows, uma porta de uma faixa reservada
-        assert_eq!(bind_error(ErrorKind::PermissionDenied), LanError::Busy);
-        assert_eq!(bind_error(ErrorKind::AddrNotAvailable), LanError::Io);
-    }
 }

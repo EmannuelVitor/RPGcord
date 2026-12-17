@@ -76,11 +76,11 @@ fn stolen_signature_is_refused() {
         let master = scope.spawn(|| accept(server, &gm, "Mestre", WAIT));
         // diz ser a vítima, mas só pode assinar com a própria chave
         let forged = |channel_key: &[u8]| {
-            let mut bytes = hello(&ana, "Ana", channel_key);
+            let mut bytes = hello(&ana, "Ana", &[], channel_key);
             bytes[..32].copy_from_slice(victim.id().as_bytes());
             bytes
         };
-        let _ = connect_with(client, fingerprint(gm.id()), forged, WAIT);
+        let _ = connect_with(Box::new(client), |id| id == gm.id(), forged, WAIT);
         assert_eq!(master.join().unwrap().err(), Some(LanError::Handshake));
     });
 }
@@ -198,4 +198,18 @@ fn a_slow_handshake_is_cut_at_the_deadline() {
     assert!(accept(server, &gm, "Mestre", Duration::from_millis(200)).is_err());
     assert!(started.elapsed() < Duration::from_millis(700));
     drip.join().unwrap();
+}
+
+#[test]
+fn a_changed_proof_fails_the_handshake() {
+    let me = crate::identity::Identity::temporary();
+    let key = [7; 32];
+    let mut bytes = crate::channel::hello(&me, "Ana", b"conta-a", &key);
+    let peer = crate::channel::read_hello(&bytes, Some(&key)).unwrap();
+    assert_eq!(
+        (peer.name.as_str(), peer.proof.as_slice()),
+        ("Ana", b"conta-a".as_slice())
+    );
+    *bytes.last_mut().unwrap() = b'b';
+    assert!(crate::channel::read_hello(&bytes, Some(&key)).is_err());
 }

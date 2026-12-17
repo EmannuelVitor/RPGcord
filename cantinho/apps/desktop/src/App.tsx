@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { useAccount } from "./account/api";
 import { welcomeStep } from "./account/step";
@@ -7,7 +9,7 @@ import type { CampaignId, CampaignItem } from "./core/types";
 import { Home } from "./home/Home";
 import { Welcome } from "./home/Welcome";
 import { Joining } from "./table/Joining";
-import { kindOfCode } from "./table/status";
+import { inviteFromLink, kindOfCode } from "./table/status";
 import { Table } from "./table/Table";
 import { Dialog } from "./ui/Dialog";
 import { ErrorBanner } from "./ui/ErrorBanner";
@@ -16,10 +18,25 @@ export function App() {
   const [selected, setSelected] = useState<CampaignId | null>(null);
   const [joining, setJoining] = useState(false);
   const [switching, setSwitching] = useState<() => void>();
+  const [invited, setInvited] = useState<string>();
   const { state, error, run, clearError } = useApp(selected);
 
   const accountApi = useAccount(run);
   const [skipped, setSkipped] = useState(false);
+
+  // um link de convite só preenche o código; entrar é a pessoa que decide
+  useEffect(() => {
+    const take = () =>
+      void invoke<string | null>("take_link").then((link) => {
+        const code = link && inviteFromLink(link);
+        if (!code) return;
+        setSelected(null);
+        setInvited(code);
+      });
+    take();
+    const stop = listen("link", take);
+    return () => void stop.then((unlisten) => unlisten());
+  }, []);
 
   // aceito: da espera direto para a mesa
   const online = state?.net?.role === "player" && state.net.status.state === "online" ? state.net.status.campaign : null;
@@ -68,7 +85,7 @@ export function App() {
       ) : item ? (
         <Table key={item.campaign} state={state} item={item} run={run} onBack={() => setSelected(null)} />
       ) : (
-        <Home account={accountApi} state={state} run={run} onOpen={open} onJoin={(code) => guarded(() => void join(code))} />
+        <Home account={accountApi} invited={invited} onInvited={() => setInvited(undefined)} state={state} run={run} onOpen={open} onJoin={(code) => guarded(() => void join(code))} />
       )}
       {switching && (
         <Dialog

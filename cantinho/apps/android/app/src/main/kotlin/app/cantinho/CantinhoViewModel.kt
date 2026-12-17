@@ -43,6 +43,15 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
     /** O modelo de ficha que espera confirmação; aqui pelo mesmo motivo. */
     var replacingTemplate by mutableStateOf<TemplateChange?>(null)
 
+    /** O código de um link de convite, até a lista de campanhas o mostrar. */
+    var invited by mutableStateOf<String?>(null)
+
+    /** Um link só preenche o código; entrar é a pessoa que decide. */
+    fun invitedBy(link: String) {
+        invited = inviteFromLink(link) ?: return
+        select(null)
+    }
+
     val drafts = Drafts()
 
     private val files = app.contentResolver

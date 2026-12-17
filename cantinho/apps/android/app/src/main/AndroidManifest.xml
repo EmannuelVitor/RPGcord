@@ -18,6 +18,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="app.cantinho" android:host="auth" />
             </intent-filter>
+            <!-- o link de convite para uma mesa -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="app.cantinho" android:host="entrar" />
+            </intent-filter>
         </activity>
     </application>
 </manifest>

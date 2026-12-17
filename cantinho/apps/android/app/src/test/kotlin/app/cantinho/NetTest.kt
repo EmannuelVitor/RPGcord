@@ -87,4 +87,11 @@ class NetTest {
         assertEquals(CodeKind.LAN, kindOfCode("ABCDE-FGH12-34567-89ABC-DEFGH0"))
         assertNull(kindOfCode("oi"))
     }
+
+    @Test
+    fun takesTheCodeOnlyFromAnInviteLink() {
+        assertEquals("ABCD1234EFGH", inviteFromLink("app.cantinho://entrar#abcd1234efgh"))
+        listOf("app.cantinho://auth#ABCD1234EFGH", "app.cantinho://entrar#ABCD1234EFG", "app.cantinho://entrar#ABCD1234EFGH&x=1", "https://exemplo/#ABCD1234EFGH")
+            .forEach { assertNull(it, inviteFromLink(it)) }
+    }
 }

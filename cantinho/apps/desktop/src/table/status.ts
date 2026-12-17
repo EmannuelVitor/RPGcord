@@ -13,6 +13,10 @@ export const STATUS_TEXT: Record<Status["state"], string> = {
 export const statusText = (status: Status, online: boolean) =>
   online && status.state === "offline" ? "O mestre não está online" : STATUS_TEXT[status.state];
 
+/** O código de um `app.cantinho://entrar#CÓDIGO`; nada, se o link traz qualquer outra coisa. */
+export const inviteFromLink = (link: string) =>
+  /^app\.cantinho:\/\/entrar\/?#([0-9A-HJKMNP-TV-Z]{12})$/i.exec(link)?.[1].toUpperCase() ?? null;
+
 /** O convite pela internet tem 12 símbolos; o código da rede local, 26. */
 export function kindOfCode(code: string): "internet" | "lan" | null {
   const length = code.replace(/[\s-]/g, "").length;

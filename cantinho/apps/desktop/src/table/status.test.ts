@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NetState } from "../core/types";
-import { isRemoved, kindOfCode, networkNote, statusText } from "./status";
+import { inviteFromLink, isRemoved, kindOfCode, networkNote, statusText } from "./status";
 
 const player = (state: "online" | "offline" | "rejected"): NetState => ({
   role: "player",
@@ -51,5 +51,15 @@ describe("kindOfCode", () => {
   it("o resto não é código", () => {
     expect(kindOfCode("oi")).toBeNull();
     expect(kindOfCode("")).toBeNull();
+  });
+});
+
+describe("inviteFromLink", () => {
+  it("tira o código de um link de convite", () => {
+    expect(inviteFromLink("app.cantinho://entrar#ABCD1234EFGH")).toBe("ABCD1234EFGH");
+    expect(inviteFromLink("app.cantinho://entrar/#abcd1234efgh")).toBe("ABCD1234EFGH");
+  });
+  it.each(["app.cantinho://auth#ABCD1234EFGH", "app.cantinho://entrar#ABCD1234EFG", "app.cantinho://entrar#<script>", "app.cantinho://entrar#ABCD1234EFGH&x=1", "https://exemplo/#ABCD1234EFGH"])("recusa %s", (link) => {
+    expect(inviteFromLink(link)).toBeNull();
   });
 });

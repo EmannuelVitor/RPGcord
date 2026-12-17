@@ -49,7 +49,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun receive(intent: Intent) {
-        intent.data?.takeIf { it.scheme == "app.cantinho" }?.let { account.finish(it.toString()) }
+        intent.data?.takeIf { it.scheme == "app.cantinho" }?.let {
+            if (it.host == "entrar") model.invitedBy(it.toString()) else account.finish(it.toString())
+        }
         intent.data = null
     }
 
@@ -142,6 +144,8 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onName = model::setName,
                                 onCreate = model::createCampaign,
+                                invited = model.invited,
+                                onInvited = { model.invited = null },
                                 onJoin = { code -> guard { model.join(code) } },
                                 onLeave = model::leave,
                                 onDelete = { id -> model.ask { Core.delete(id) } },

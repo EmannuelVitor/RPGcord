@@ -3,6 +3,7 @@
 
 mod account;
 mod cloud;
+mod link;
 mod online;
 
 use std::{
@@ -220,7 +221,16 @@ fn data_dir(window: &AppHandle) -> Option<PathBuf> {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // o link de convite chega à janela já aberta; ao desenvolver, duas janelas são de propósito
+    #[cfg(not(debug_assertions))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        if let Some(main) = app.get_webview_window("main") {
+            let _ = main.set_focus();
+        }
+    }));
+    builder
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
@@ -237,6 +247,7 @@ fn main() {
             app.manage(Chosen::default());
             app.manage(account::Account::open(app.handle().clone()));
             cloud::keep_in_sync(app.handle().clone());
+            link::listen(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -270,6 +281,7 @@ fn main() {
             cloud::download,
             cloud::resolve,
             cloud::delete_everywhere,
+            link::take_link,
             online::open_online,
             online::invite,
             online::join_online,

@@ -60,6 +60,10 @@ fun statusText(status: String, internet: Boolean = false) = when {
     else -> statusTexts[status] ?: "Desconectado"
 }
 
+/** O código de um `app.cantinho://entrar#CÓDIGO`; nada, se o link traz qualquer outra coisa. */
+fun inviteFromLink(link: String) =
+    Regex("app\\.cantinho://entrar/?#([0-9A-HJKMNP-TV-Z]{12})", RegexOption.IGNORE_CASE).matchEntire(link)?.groupValues?.get(1)?.uppercase()
+
 enum class CodeKind { INTERNET, LAN }
 
 /** O convite pela internet tem 12 símbolos; o código da rede local, 26. */

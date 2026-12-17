@@ -1,6 +1,6 @@
 # Cantinho: mesa pela internet (entrega 3)
 
-Data: 16/12/2026. Estado: **aguardando aprovação**. Detalha a entrega 3 de
+Data: 16/12/2026. Estado: **aprovado** em 16/12/2026. Detalha a entrega 3 de
 `2026-12-16-cantinho-contas-e-nuvem-design.md` e, onde os dois divergem, vale este.
 
 Itens marcados com **(proposta)** são escolhas de quem escreveu; podem ser vetados.
@@ -37,7 +37,8 @@ conseguir ler o que é jogado; ou a mesa pela rede local parar de funcionar.
 - Com o mestre offline: vê o último estado recebido neste aparelho e "O mestre não está online". O app
   reconecta sozinho quando ele volta.
 - Em outro aparelho da mesma conta, é a mesma pessoa, com as mesmas fichas; a campanha aparece na lista e
-  carrega quando o mestre estiver online.
+  carrega quando o mestre estiver online. Uma conta joga por um aparelho de cada vez: ao entrar pelo segundo,
+  o primeiro mostra "Aberta em outro aparelho". **(proposta, decidida ao escrever o plano)**
 
 ## 4. Como funciona
 

@@ -120,3 +120,20 @@ fn user_cannot_see_or_change_other_campaigns() {
     let (status, changed) = call("PATCH", &path, Some(&b), r#"{"name":"invadida"}"#);
     assert!(status >= 400 || changed.as_array().is_some_and(Vec::is_empty));
 }
+
+#[test]
+#[ignore]
+fn table_data_is_closed_to_the_api() {
+    for table in [
+        "devices",
+        "tables",
+        "members",
+        "invites",
+        "blocks",
+        "join_attempts",
+    ] {
+        let path = format!("/rest/v1/{table}?select=*");
+        let (status, _) = call("GET", &path, Some(&var("CANTINHO_TOKEN_A")), "");
+        assert!(matches!(status, 401 | 403), "{table}: {status}");
+    }
+}

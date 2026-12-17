@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::{
     api::{self, Http, Supabase},
-    campaigns, pkce, CloudError, Profile, Provider, Remote, SecretStore,
+    campaigns, pkce, tables, CloudError, Profile, Provider, Remote, SecretStore, Tables,
 };
 
 const SESSION: &str = "sessao";
@@ -88,6 +88,18 @@ impl Accounts {
 
     /// A nuvem das campanhas, presa à conta logada agora.
     pub fn remote(&self) -> Result<Box<dyn Remote>, CloudError> {
+        let (http, access) = self.access()?;
+        Ok(Box::new(campaigns::Supabase { http, access }))
+    }
+
+    /// As mesas pela internet, presas à conta logada agora.
+    pub fn tables(&self) -> Result<Box<dyn Tables>, CloudError> {
+        let (http, access) = self.access()?;
+        Ok(Box::new(tables::Supabase { http, access }))
+    }
+
+    /// Um access token com pelo menos um minuto de vida.
+    fn access(&self) -> Result<(Arc<dyn Http>, Access), CloudError> {
         let server = self.server()?;
         let _turn = self.turn();
         let fresh = self
@@ -102,10 +114,7 @@ impl Accounts {
                 cached.ok_or(CloudError::Rejected)?.0
             }
         };
-        Ok(Box::new(campaigns::Supabase {
-            http: server.http.clone(),
-            access,
-        }))
+        Ok((server.http.clone(), access))
     }
 
     pub fn state(&self) -> AccountState {

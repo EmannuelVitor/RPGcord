@@ -6,10 +6,12 @@ mod api;
 mod campaigns;
 mod pkce;
 mod store;
+mod tables;
 
 pub use accounts::{AccountState, Accounts};
 pub use campaigns::{digest, Head, Put, Remote, Stored};
 pub use store::{FileSecrets, SecretStore};
+pub use tables::{Blocked, Joined, MemberDevice, Tables};
 
 use serde::{Deserialize, Serialize};
 
@@ -39,4 +41,9 @@ pub enum CloudError {
     NotConfigured,
     /// A nuvem respondeu que não aceita: grande demais, acima do limite ou estragado.
     Refused,
+    /// O código de convite não vale.
+    BadInvite,
+    Blocked,
+    TableFull,
+    TooManyTries,
 }

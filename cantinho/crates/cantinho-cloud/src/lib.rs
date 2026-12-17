@@ -5,6 +5,7 @@ mod accounts;
 mod api;
 mod campaigns;
 mod pkce;
+mod realtime;
 mod store;
 mod tables;
 

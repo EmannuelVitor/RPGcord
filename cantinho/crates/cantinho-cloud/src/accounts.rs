@@ -10,8 +10,14 @@ use serde_json::json;
 
 use crate::{
     api::{self, Http, Supabase},
-    campaigns, pkce, tables, CloudError, Profile, Provider, Remote, SecretStore, Tables,
+    campaigns, pkce,
+    realtime::{
+        meet::{self, Rendezvous},
+        socket::{self, Bus, Socket, Timing},
+    },
+    tables, CloudError, Profile, Provider, Remote, SecretStore, Tables,
 };
+use cantinho_lan::conn::{Accept, Dial};
 
 const SESSION: &str = "sessao";
 const PENDING: &str = "login";
@@ -21,6 +27,37 @@ const PATIENCE_SECS: u64 = 300;
 pub(crate) struct Access {
     pub user: String,
     pub token: String,
+}
+
+/// A conta logada, como o Realtime a vê.
+struct Online(Arc<Accounts>);
+
+impl Rendezvous for Online {
+    fn account(&self) -> Result<String, CloudError> {
+        Ok(self.0.access()?.1.user)
+    }
+
+    fn connect(&self) -> Result<Arc<dyn Bus>, CloudError> {
+        let server = self.0.server()?;
+        let host = server.base.replacen("http", "ws", 1);
+        let url = format!(
+            "{host}/realtime/v1/websocket?apikey={}&vsn=1.0.0",
+            server.key
+        );
+        let accounts = self.0.clone();
+        let token = move || Ok(accounts.access()?.1.token);
+        let socket = Socket::start(socket::open(&url)?, Box::new(token), Timing::default());
+        Ok(Arc::new(socket))
+    }
+
+    fn announce(&self, topic: &str, payload: serde_json::Value) -> Result<(), CloudError> {
+        let (http, access) = self.0.access()?;
+        let body = json!({ "messages": [
+            { "topic": topic, "event": "m", "payload": payload, "private": true }
+        ]});
+        let (status, _) = http.post("/realtime/v1/api/broadcast", Some(&access.token), body)?;
+        api::check(status)
+    }
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -48,6 +85,7 @@ struct Pending {
 struct Server {
     http: Arc<dyn Http>,
     base: String,
+    key: String,
 }
 
 pub struct Accounts {
@@ -69,6 +107,7 @@ impl Accounts {
             (Some(base), Some(key)) if !base.is_empty() && !key.is_empty() => Some(Server {
                 http: Arc::new(Supabase::new(base, key)),
                 base: base.trim_end_matches('/').into(),
+                key: key.into(),
             }),
             _ => None,
         };
@@ -96,6 +135,16 @@ impl Accounts {
     pub fn tables(&self) -> Result<Box<dyn Tables>, CloudError> {
         let (http, access) = self.access()?;
         Ok(Box::new(tables::Supabase { http, access }))
+    }
+
+    /// Por onde o mestre de `campaign` recebe os jogadores pela internet.
+    pub fn acceptor(self: &Arc<Self>, campaign: &str) -> Box<dyn Accept> {
+        meet::acceptor(Arc::new(Online(self.clone())), campaign)
+    }
+
+    /// Por onde o aparelho de chave `key` chega ao mestre de `campaign` pela internet.
+    pub fn dialer(self: &Arc<Self>, campaign: &str, key: &str) -> Arc<dyn Dial> {
+        meet::dialer(Arc::new(Online(self.clone())), campaign, key)
     }
 
     /// Um access token com pelo menos um minuto de vida.
@@ -350,6 +399,7 @@ mod tests {
                 server: Some(Server {
                     http: self.http.clone(),
                     base: "https://x".into(),
+                    key: "k".into(),
                 }),
                 secrets: Box::new(self.store.clone()),
                 now: Box::new(move || clock.load(Ordering::SeqCst)),

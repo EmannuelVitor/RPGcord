@@ -94,10 +94,7 @@ fn read_by(stream: &mut dyn Conn, buffer: &mut [u8], deadline: Instant) -> Resul
 fn write_record(stream: &mut dyn Conn, record: &[u8]) -> Result<(), LanError> {
     let length = u16::try_from(record.len()).map_err(|_| LanError::Protocol)?;
     let bytes = [&length.to_be_bytes(), record].concat();
-    stream
-        .write_all(&bytes)
-        .and_then(|()| stream.flush())
-        .map_err(|_| LanError::Io)
+    stream.write_all(&bytes).map_err(|_| LanError::Io)
 }
 
 struct Handshake {
@@ -144,7 +141,8 @@ impl Handshake {
             .state
             .write_message(payload, &mut record)
             .map_err(|_| LanError::Handshake)?;
-        write_record(&mut *self.stream, &record[..n])
+        write_record(&mut *self.stream, &record[..n])?;
+        self.stream.flush().map_err(|_| LanError::Io)
     }
 
     fn receive(&mut self) -> Result<Vec<u8>, LanError> {
@@ -273,7 +271,8 @@ impl Sender {
             self.nonce += 1;
             write_record(&mut *self.stream, &record[..n])?;
         }
-        Ok(())
+        // um quadro inteiro de cada vez: por uma conexão de mensagens, são menos mensagens
+        self.stream.flush().map_err(|_| LanError::Io)
     }
 
     pub fn socket(&self) -> Result<Box<dyn Conn>, LanError> {

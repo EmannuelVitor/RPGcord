@@ -39,6 +39,8 @@ pub enum Status {
     Offline,
     /// Recusado ou removido; não tenta de novo.
     Rejected,
+    /// Passei a jogar esta mesa por outro aparelho; não tenta de novo.
+    Elsewhere,
     /// Quem respondeu não é o mestre do código.
     WrongMaster,
 }
@@ -254,6 +256,7 @@ impl<S: Storage, C: Clock, E: Entropy> Inner<S, C, E> {
                 Frame::Ping => {}
                 Frame::Waiting => self.set(Status::Waiting),
                 Frame::Rejected => return Ok(End::Final(Status::Rejected)),
+                Frame::Elsewhere => return Ok(End::Final(Status::Elsewhere)),
                 Frame::Welcome { campaign: welcome } => {
                     let mut host = lock(&self.host);
                     if self.stopped() {

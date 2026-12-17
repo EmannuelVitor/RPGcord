@@ -38,13 +38,23 @@ const TICK: Duration = Duration::from_millis(20);
 pub enum Entry {
     /// Membro entra; os outros aguardam o mestre aceitar.
     Ask,
-    /// Entra já, virando membro se ainda não era.
-    Admit,
+    /// Entra já, virando membro se ainda não era. Com `replaces`, toma o lugar que a mesma pessoa
+    /// tinha por outro aparelho.
+    Admit {
+        replaces: Option<PlayerId>,
+    },
     Refuse,
+    /// Não dá para saber agora: a conexão cai e a pessoa tenta de novo.
+    Later,
 }
 
 pub trait Door: Send + Sync {
     fn knock(&self, peer: &Peer) -> Entry;
+
+    /// Quem deixou de poder estar à mesa desde a última vez. Perguntado o tempo todo.
+    fn evicted(&self) -> Vec<PlayerId> {
+        Vec::new()
+    }
 }
 
 /// A porta da rede local.
@@ -281,7 +291,8 @@ where
     E: Entropy + 'static,
 {
     while !inner.stopped.load(Ordering::SeqCst) {
-        if inner.expire() {
+        let expired = inner.expire();
+        if inner.evict() || expired {
             (inner.notify)();
         }
         let Some(conn) = listener.accept(TICK) else {
@@ -343,6 +354,50 @@ impl<S: Storage, C: Clock, E: Entropy> Inner<S, C, E> {
         self.enter(peer, from, link).then_some((id, receiver))
     }
 
+    /// Diz se alguém foi tirado.
+    fn evict(&self) -> bool {
+        let gone = self.door.evicted();
+        if gone.is_empty() {
+            return false;
+        }
+        let mut host = lock(&self.host);
+        let mut seats = lock(&self.seats);
+        for player in gone {
+            // quem já não era membro não muda nada
+            let _ = host.execute(self.campaign, Command::RemoveMember { player });
+        }
+        self.deliver(&mut host, &mut seats);
+        true
+    }
+
+    /// Faz de quem chegou um membro, no lugar que já tinha ou num novo.
+    fn take_place(
+        &self,
+        host: &mut Host<S, C, E>,
+        seats: &mut Seats,
+        peer: &Peer,
+        replaces: Option<PlayerId>,
+    ) -> bool {
+        match replaces.filter(|old| members(host, self.campaign).contains(old)) {
+            Some(old) => {
+                if host.move_member(self.campaign, old, peer.id).is_err() {
+                    return false;
+                }
+                if let Some(link) = seats.members.remove(&old) {
+                    link.send(Frame::Elsewhere);
+                }
+                true
+            }
+            None => {
+                let add = Command::AddMember {
+                    player: peer.id,
+                    name: peer.name.clone(),
+                };
+                host.execute(self.campaign, add).is_ok()
+            }
+        }
+    }
+
     fn enter(&self, peer: Peer, from: String, link: Link) -> bool {
         // a porta pode ir à internet: é consultada antes de qualquer trava
         let entry = self.door.knock(&peer);
@@ -354,14 +409,11 @@ impl<S: Storage, C: Clock, E: Entropy> Inner<S, C, E> {
         let member = members(&host, self.campaign).contains(&peer.id);
         let admitted = match entry {
             Entry::Ask => member,
-            Entry::Admit => {
-                let add = Command::AddMember {
-                    player: peer.id,
-                    name: peer.name.clone(),
-                };
-                member || host.execute(self.campaign, add).is_ok()
+            Entry::Admit { replaces } => {
+                member || self.take_place(&mut host, &mut seats, &peer, replaces)
             }
             Entry::Refuse => false,
+            Entry::Later => return false,
         };
         if admitted {
             self.admit(&mut host, &mut seats, peer.id, link);

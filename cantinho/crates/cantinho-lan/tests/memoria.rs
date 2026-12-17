@@ -145,7 +145,7 @@ struct Password;
 impl Door for Password {
     fn knock(&self, peer: &Peer) -> Entry {
         if peer.proof == b"senha" {
-            Entry::Admit
+            Entry::Admit { replaces: None }
         } else {
             Entry::Refuse
         }

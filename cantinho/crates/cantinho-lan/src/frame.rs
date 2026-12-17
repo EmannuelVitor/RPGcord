@@ -15,6 +15,8 @@ pub enum Frame {
         campaign: Id,
     },
     Rejected,
+    /// A mesma pessoa passou a jogar por outro aparelho.
+    Elsewhere,
     Ping,
     /// Mensagem do motor, repassada sem olhar.
     Engine(Vec<u8>),
@@ -27,6 +29,7 @@ impl Frame {
             Frame::Welcome { campaign } => [&[2], campaign.to_string().as_bytes()].concat(),
             Frame::Rejected => vec![3],
             Frame::Ping => vec![4],
+            Frame::Elsewhere => vec![6],
             Frame::Engine(bytes) => [&[5], bytes.as_slice()].concat(),
         }
     }
@@ -42,6 +45,7 @@ impl Frame {
                 .ok_or(LanError::Protocol),
             (3, []) => Ok(Frame::Rejected),
             (4, []) => Ok(Frame::Ping),
+            (6, []) => Ok(Frame::Elsewhere),
             (5, body) => Ok(Frame::Engine(body.to_vec())),
             _ => Err(LanError::Protocol),
         }

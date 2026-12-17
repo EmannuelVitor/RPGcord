@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use serde::{de::DeserializeOwned, Deserialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::{accounts::Access, api::Http, CloudError};
@@ -22,7 +22,7 @@ pub struct MemberDevice {
     pub name: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Blocked {
     pub account: String,
     pub name: String,

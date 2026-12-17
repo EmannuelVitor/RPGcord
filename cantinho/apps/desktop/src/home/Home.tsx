@@ -18,7 +18,7 @@ type Asking =
 type Props = { account: AccountApi; state: AppState; run: Run; onOpen: (item: CampaignItem) => void; onJoin: (code: string) => void };
 
 const title = (item: CampaignItem, net: AppState["net"]) =>
-  item.name ?? (item.damaged ? "Arquivo ilegível" : isRemoved(net, item.campaign) ? "Mesa de que você foi removido" : "Mesa ainda não recebida");
+  item.name ?? (item.damaged ? "Arquivo ilegível" : isRemoved(net, item.campaign) ? "Mesa de que você foi removido" : item.online ? "Mesa pela internet" : "Mesa ainda não recebida");
 
 export function Home({ account, state, run, onOpen, onJoin }: Props) {
   const [asking, setAsking] = useState<Asking>();

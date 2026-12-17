@@ -1,10 +1,11 @@
-import { Check, Copy, Plug, RefreshCw, Unplug, Wifi, WifiOff, X } from "lucide-react";
+import { Check, Copy, Globe, Plug, RefreshCw, Unplug, Wifi, WifiOff, X } from "lucide-react";
 import { useState } from "react";
 import { core, type Run } from "../core/api";
 import type { AppState, CampaignItem, NetState } from "../core/types";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
-import { STATUS_TEXT } from "./status";
+import { Invite } from "./Invite";
+import { statusText } from "./status";
 
 type Props = { state: AppState; item: CampaignItem; run: Run };
 
@@ -19,7 +20,7 @@ export function netOf(net: NetState | null, item: CampaignItem): NetState | unde
 export function NetworkSection(props: Props) {
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="text-heading">Rede local</h3>
+      <h3 className="text-heading">Conexão</h3>
       {props.item.is_gm ? <Hosting {...props} /> : <Playing {...props} />}
     </section>
   );
@@ -42,8 +43,11 @@ function Hosting({ state, item, run }: Props) {
       <>
         <p className="text-ink-dim">A mesa está fechada: ninguém entra nem recebe mudanças.</p>
         {state.net && <p className="text-warn">Abrir aqui fecha a outra conexão.</p>}
-        <Button tone="primary" onClick={() => void open(false)}>
-          <Wifi size={14} /> Abrir na rede
+        <Button tone="primary" onClick={() => void run(() => core.openOnline(item.campaign))}>
+          <Globe size={14} /> Abrir pela internet
+        </Button>
+        <Button onClick={() => void open(false)}>
+          <Wifi size={14} /> Abrir na rede local
         </Button>
         {busy && (
           <>
@@ -51,6 +55,19 @@ function Hosting({ state, item, run }: Props) {
             <Button onClick={() => void open(true)}>Abrir com outra porta</Button>
           </>
         )}
+      </>
+    );
+  }
+  if (net.online) {
+    return (
+      <>
+        <p className="flex items-center gap-2 font-medium text-ok">
+          <span aria-hidden className="size-2 rounded-full bg-current" /> Aberta pela internet
+        </p>
+        <Invite campaign={item.campaign} members={net.connected.length} run={run} />
+        <Button className="self-start" onClick={() => void run(core.disconnect)}>
+          <WifiOff size={14} /> Fechar a mesa
+        </Button>
       </>
     );
   }
@@ -97,27 +114,28 @@ function Hosting({ state, item, run }: Props) {
 function Playing({ state, item, run }: Props) {
   const [code, setCode] = useState("");
   const net = netOf(state.net, item);
-  const status = net?.role === "player" ? net.status.state : undefined;
+  const player = net?.role === "player" ? net : undefined;
+  const status = player?.status.state;
   const pending = state.snapshot?.pending.length ?? 0;
   const online = status === "online";
   return (
     <>
       <p className={`flex items-center gap-2 font-medium ${online ? "text-ok" : "text-warn"}`}>
         <span aria-hidden className="size-2 rounded-full bg-current" />
-        {status ? STATUS_TEXT[status] : "Desconectado"}
+        {player ? statusText(player.status, player.online) : "Desconectado"}
       </p>
-      {net?.role === "player" && status === "waiting" && <p className="font-mono text-lg">{net.number}</p>}
+      {player && status === "waiting" && <p className="font-mono text-lg">{player.number}</p>}
       {!online && pending > 0 && (
         <p className="rounded-card bg-warn-soft p-2 text-warn">O que você fez está na fila e vai quando a conexão voltar ({pending}).</p>
       )}
       {!online && (
         <>
-          {item.has_code && (
-            <Button tone="primary" onClick={() => void run(() => core.reconnect(item.campaign))}>
-              <RefreshCw size={14} /> Reconectar
+          {(item.has_code || item.online) && (
+            <Button tone="primary" onClick={() => void run(() => (item.online ? core.reconnectOnline : core.reconnect)(item.campaign))}>
+              <RefreshCw size={14} /> {status === "elsewhere" ? "Jogar aqui" : "Reconectar"}
             </Button>
           )}
-          <form
+          {!item.online && <form
             className="flex flex-col gap-2"
             onSubmit={(event) => {
               event.preventDefault();
@@ -135,7 +153,7 @@ function Playing({ state, item, run }: Props) {
                 </Button>
               }
             />
-          </form>
+          </form>}
         </>
       )}
       {online && (

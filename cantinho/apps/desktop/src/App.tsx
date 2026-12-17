@@ -7,6 +7,7 @@ import type { CampaignId, CampaignItem } from "./core/types";
 import { Home } from "./home/Home";
 import { Welcome } from "./home/Welcome";
 import { Joining } from "./table/Joining";
+import { kindOfCode } from "./table/status";
 import { Table } from "./table/Table";
 import { Dialog } from "./ui/Dialog";
 import { ErrorBanner } from "./ui/ErrorBanner";
@@ -40,13 +41,16 @@ export function App() {
   const open = (target: CampaignItem) => {
     setSelected(target.campaign);
     const connected = state.net?.campaign === target.campaign;
-    if (!target.is_gm && target.has_code && !connected) guarded(() => void run(() => core.reconnect(target.campaign)));
+    if (target.is_gm || connected || !(target.has_code || target.online)) return;
+    const again = target.online ? core.reconnectOnline : core.reconnect;
+    guarded(() => void run(() => again(target.campaign)));
   };
 
   const join = async (code: string) => {
     setSelected(null);
     // só espera depois de a conexão antiga ter sido trocada
-    if (await run(() => core.join(code))) setJoining(true);
+    const enter = kindOfCode(code) === "internet" ? core.joinOnline : core.join;
+    if (await run(() => enter(code.replace(/[\s-]/g, "").toUpperCase()))) setJoining(true);
   };
 
   return (

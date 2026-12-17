@@ -209,6 +209,7 @@ impl App {
             data.codes.remove(&campaign);
             data.ports.remove(&campaign);
             data.online.remove(&campaign);
+            data.invites.remove(&campaign);
         })
     }
 

@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use cantinho_cloud::{Accounts, CloudError, MemberDevice, Tables};
+use cantinho_cloud::{Accounts, CloudError, Joined, MemberDevice, Tables};
 use cantinho_core::{
     command::Command,
     error::ErrorCode,
@@ -186,13 +186,27 @@ impl App {
         Ok(())
     }
 
-    /// Um código de convite novo; o anterior deixa de valer.
-    pub fn invite(&self, net: &Arc<dyn Internet>, campaign: Id) -> Result<String, Error> {
-        Ok(net.tables()?.new_invite(&campaign.to_string())?)
+    /// O código de convite em vigor. Com `fresh`, ou se não há um, gera outro e o anterior cai.
+    pub fn invite(
+        &mut self,
+        net: &Arc<dyn Internet>,
+        campaign: Id,
+        fresh: bool,
+    ) -> Result<String, Error> {
+        match self.config.invites.get(&campaign) {
+            Some(code) if !fresh => Ok(code.clone()),
+            _ => {
+                let code = net.tables()?.new_invite(&campaign.to_string())?;
+                self.config.change(|data| {
+                    data.invites.insert(campaign, code.clone());
+                })?;
+                Ok(code)
+            }
+        }
     }
 
-    /// Tira alguém que entrou pela internet, da mesa e do servidor.
-    pub fn remove_online(
+    /// Tira alguém da mesa. Se entrou pela internet, sai também do servidor.
+    pub fn remove_member(
         &mut self,
         net: &Arc<dyn Internet>,
         campaign: Id,
@@ -204,10 +218,11 @@ impl App {
             .seated()
             .iter()
             .find(|(_, &key)| key == player)
-            .map(|(account, _)| account.clone())
-            .ok_or(ErrorCode::NotFound)?;
-        net.tables()?
-            .remove_member(&campaign.to_string(), &account, block)?;
+            .map(|(account, _)| account.clone());
+        if let Some(account) = account {
+            net.tables()?
+                .remove_member(&campaign.to_string(), &account, block)?;
+        }
         let result = self
             .host()
             .execute(campaign, Command::RemoveMember { player });
@@ -281,8 +296,12 @@ impl App {
 
     /// Atualiza a lista de mesas da internet em que esta conta joga.
     pub fn refresh_tables(&mut self, net: &Arc<dyn Internet>) -> Result<(), Error> {
-        let mine = net.tables()?.mine()?;
-        self.tables = mine.iter().filter_map(|t| Id::parse(&t.campaign)).collect();
+        self.set_tables(&net.tables()?.mine()?);
         Ok(())
+    }
+
+    /// Como [`App::refresh_tables`], para quem já fez a consulta sem prender o `App`.
+    pub fn set_tables(&mut self, mine: &[Joined]) {
+        self.tables = mine.iter().filter_map(|t| Id::parse(&t.campaign)).collect();
     }
 }

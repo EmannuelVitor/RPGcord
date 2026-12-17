@@ -3,6 +3,7 @@
 
 mod account;
 mod cloud;
+mod online;
 
 use std::{
     fs,
@@ -268,7 +269,14 @@ fn main() {
             cloud::send_to_cloud,
             cloud::download,
             cloud::resolve,
-            cloud::delete_everywhere
+            cloud::delete_everywhere,
+            online::open_online,
+            online::invite,
+            online::join_online,
+            online::reconnect_online,
+            online::remove_member,
+            online::blocked,
+            online::unblock
         ])
         .run(tauri::generate_context!())
         .expect("janela do Cantinho");

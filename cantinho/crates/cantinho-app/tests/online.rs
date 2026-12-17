@@ -307,7 +307,7 @@ fn scene() -> Scene {
     let campaign = gm.create_campaign("Mina", "").unwrap();
     let net = account(&world, "gm");
     gm.open_online(&net, campaign).unwrap();
-    let code = gm.invite(&net, campaign).unwrap();
+    let code = gm.invite(&net, campaign, false).unwrap();
     Scene {
         world,
         gm,
@@ -376,7 +376,7 @@ fn blocked_while_connected_is_cut() {
     until("visão da Ana", || members(&mut ana, campaign) == 2);
     let player = state(&mut ana, None).me;
     let net = account(&s.world, "gm");
-    s.gm.remove_online(&net, campaign, player, true).unwrap();
+    s.gm.remove_member(&net, campaign, player, true).unwrap();
     until("Ana fora", || status(&mut ana) == Some(Status::Rejected));
     assert_eq!(members(&mut s.gm, campaign), 1);
     assert_eq!(

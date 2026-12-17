@@ -29,6 +29,10 @@ export const core = {
   exportBackup: (campaign: CampaignId) => invoke("export_backup", { campaign }),
   pickBackup: () => invoke<Restore>("pick_backup"),
   confirmRestore: () => invoke("confirm_restore"),
+  sendToCloud: (campaign: CampaignId) => invoke("send_to_cloud", { campaign }),
+  download: (campaign: CampaignId) => invoke("download", { campaign }),
+  resolve: (campaign: CampaignId, keep: "mine" | "cloud") => invoke("resolve", { campaign, keep }),
+  deleteEverywhere: (campaign: CampaignId) => invoke("delete_everywhere", { campaign }),
 };
 
 /** O que mudar na cena; as listas se calculam a partir da cena como ela está agora. */

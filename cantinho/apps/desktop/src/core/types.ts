@@ -1,3 +1,4 @@
+import type { CloudState } from "../home/cloud";
 // O que o Rust manda para a tela. Espelha `cantinho-app`; as regras ficam lá.
 
 export type PlayerId = string;
@@ -10,6 +11,8 @@ export type CampaignItem = {
   is_gm: boolean;
   damaged: boolean;
   has_code: boolean;
+  /** `null` sem conta, e nas mesas em que sou jogador. */
+  cloud: CloudState | null;
 };
 
 export type Id = string;

@@ -3,10 +3,12 @@
 
 mod accounts;
 mod api;
+mod campaigns;
 mod pkce;
 mod store;
 
 pub use accounts::{AccountState, Accounts};
+pub use campaigns::{digest, Head, Put, Remote, Stored};
 pub use store::{FileSecrets, SecretStore};
 
 use serde::{Deserialize, Serialize};
@@ -35,4 +37,6 @@ pub enum CloudError {
     Cancelled,
     Storage,
     NotConfigured,
+    /// A nuvem respondeu que não aceita: grande demais, acima do limite ou estragado.
+    Refused,
 }

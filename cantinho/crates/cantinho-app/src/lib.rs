@@ -5,6 +5,7 @@ mod config;
 mod error;
 mod net;
 mod state;
+mod sync;
 
 use std::{
     path::PathBuf,
@@ -15,7 +16,7 @@ use cantinho_core::{
     authority::Backup, command::Command, error::ErrorCode, id::Id, map::ImageRef, note::Note, text,
     view,
 };
-use cantinho_host::{Host, OsEntropy, SystemClock};
+use cantinho_host::{Host, OsEntropy, Summary, SystemClock};
 use cantinho_lan::{identity::Identity, Notify, Shared};
 use cantinho_store::{FileStore, Storage};
 use serde_json::Value;
@@ -24,6 +25,7 @@ use config::Config;
 pub use error::Error;
 use net::Net;
 pub use state::{catalog, AppState, CampaignItem, Catalog, NetState, PresetItem};
+pub use sync::{Cloud, CloudState, Keep};
 
 type Store = Box<dyn Storage>;
 type Device = Shared<Store, SystemClock, OsEntropy>;
@@ -34,6 +36,7 @@ pub struct App {
     me: Arc<Identity>,
     host: Device,
     config: Config,
+    cloud: Cloud,
     notify: Notify,
     /// A conexão aberta; uma por vez.
     net: Option<Net>,
@@ -47,13 +50,21 @@ impl App {
         let store: Store =
             Box::new(FileStore::open(dir.join("dados")).map_err(|_| ErrorCode::Storage)?);
         let host = Host::open(me.id(), store, SystemClock, OsEntropy)?;
+        let host = Arc::new(Mutex::new(host));
+        let cloud = Cloud::open(&dir, host.clone())?;
         Ok(App {
             me,
-            host: Arc::new(Mutex::new(host)),
+            host,
             config,
+            cloud,
             notify,
             net: None,
         })
+    }
+
+    /// As campanhas na conta. Pode ser usado em outra thread, sem prender o `App`.
+    pub fn cloud(&self) -> Cloud {
+        self.cloud.clone()
     }
 
     fn host(&self) -> MutexGuard<'_, Host<Store, SystemClock, OsEntropy>> {
@@ -70,14 +81,33 @@ impl App {
         let mut host = self.host();
         // a tela sempre pede o estado inteiro; os eventos não são usados
         host.take_events();
-        let campaigns = host
-            .campaigns()
+        let summaries = host.campaigns();
+        // a nuvem trava o host por conta própria
+        drop(host);
+        let mut campaigns: Vec<CampaignItem> = summaries
             .into_iter()
             .map(|summary| CampaignItem {
                 has_code: self.config.codes.contains_key(&summary.campaign),
+                cloud: summary
+                    .is_gm
+                    .then(|| self.cloud.state_of(summary.campaign))
+                    .flatten(),
                 summary,
             })
             .collect();
+        let remote = self.cloud.remote_only().into_iter();
+        campaigns.extend(remote.map(|(campaign, name)| CampaignItem {
+            summary: Summary {
+                campaign,
+                name: Some(name),
+                gm: None,
+                is_gm: true,
+                damaged: false,
+            },
+            has_code: false,
+            cloud: Some(CloudState::RemoteOnly),
+        }));
+        let host = self.host();
         let mut snapshot = selected.and_then(|campaign| host.snapshot(campaign));
         if let Some(snapshot) = &mut snapshot {
             if let Some(seen) = &mut snapshot.view {

@@ -9,12 +9,16 @@ use cantinho_host::{Snapshot, Summary};
 use cantinho_lan::{Status, Waiting};
 use serde::Serialize;
 
+use crate::CloudState;
+
 #[derive(Serialize)]
 pub struct CampaignItem {
     #[serde(flatten)]
     pub summary: Summary,
     /// Dá para reconectar sem digitar o código.
     pub has_code: bool,
+    /// `None` sem conta, e nas mesas em que sou jogador.
+    pub cloud: Option<CloudState>,
 }
 
 /// O que não muda: os dados que existem e os modelos de ficha prontos.

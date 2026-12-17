@@ -172,6 +172,7 @@ dependencies = [
 name = "cantinho-app"
 version = "0.1.0"
 dependencies = [
+ "cantinho-cloud",
  "cantinho-core",
  "cantinho-host",
  "cantinho-lan",

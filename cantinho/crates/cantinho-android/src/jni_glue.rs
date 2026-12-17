@@ -158,6 +158,20 @@ pub extern "system" fn Java_app_cantinho_Core_account(
     write(&env, crate::account(&action, &arg))
 }
 
+#[no_mangle]
+pub extern "system" fn Java_app_cantinho_Core_cloud(
+    mut env: JNIEnv,
+    _: JClass,
+    action: JString,
+    campaign: JString,
+    arg: JString,
+) -> jstring {
+    let action = read(&mut env, &action);
+    let campaign = read(&mut env, &campaign);
+    let arg = read(&mut env, &arg);
+    write(&env, crate::cloud(&action, &campaign, &arg))
+}
+
 /// As chamadas que recebem um texto só.
 macro_rules! one_text {
     ($($java:ident => $act:path),* $(,)?) => {$(

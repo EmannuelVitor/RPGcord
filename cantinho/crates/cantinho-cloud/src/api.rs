@@ -10,6 +10,8 @@ pub struct Tokens {
     pub access: String,
     pub refresh: String,
     pub profile: Profile,
+    /// Por quantos segundos `access` vale.
+    pub expires_in: u64,
 }
 
 pub trait Http: Send + Sync {
@@ -19,6 +21,18 @@ pub trait Http: Send + Sync {
         bearer: Option<&str>,
         body: Value,
     ) -> Result<(u16, Value), CloudError>;
+
+    /// Pedido cru, para o que não é JSON de ida e volta.
+    fn send(
+        &self,
+        _method: &str,
+        _path: &str,
+        _bearer: Option<&str>,
+        _headers: &[(&str, &str)],
+        _body: &[u8],
+    ) -> Result<(u16, Vec<u8>), CloudError> {
+        Err(CloudError::Offline)
+    }
 }
 
 pub fn exchange(h: &dyn Http, code: &str, verifier: &str) -> Result<Tokens, CloudError> {
@@ -75,6 +89,7 @@ fn tokens((status, body): (u16, Value)) -> Result<Tokens, CloudError> {
     Ok(Tokens {
         access,
         refresh,
+        expires_in: body["expires_in"].as_u64().unwrap_or(3600),
         profile: Profile {
             id,
             // vêm do provedor sem limite, e o cofre do Windows tem um
@@ -98,6 +113,7 @@ impl Supabase {
         let config = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(15)))
             .http_status_as_error(false)
+            .allow_non_standard_methods(true)
             .build();
         Supabase {
             base,
@@ -114,20 +130,43 @@ impl Http for Supabase {
         bearer: Option<&str>,
         body: Value,
     ) -> Result<(u16, Value), CloudError> {
-        let mut request = self
-            .agent
-            .post(format!("{}{path}", self.base))
-            .header("apikey", self.key)
-            .header("content-type", "application/json");
+        let headers = [("content-type", "application/json")];
+        let (status, bytes) =
+            self.send("POST", path, bearer, &headers, body.to_string().as_bytes())?;
+        Ok((
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        ))
+    }
+
+    fn send(
+        &self,
+        method: &str,
+        path: &str,
+        bearer: Option<&str>,
+        headers: &[(&str, &str)],
+        body: &[u8],
+    ) -> Result<(u16, Vec<u8>), CloudError> {
+        let mut request = ureq::http::Request::builder()
+            .method(method)
+            .uri(format!("{}{path}", self.base))
+            .header("apikey", self.key);
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
         if let Some(token) = bearer {
             request = request.header("authorization", format!("Bearer {token}"));
         }
-        let mut response = request
-            .send(body.to_string())
-            .map_err(|_| CloudError::Offline)?;
+        let request = request.body(body).map_err(|_| CloudError::Refused)?;
+        let mut response = self.agent.run(request).map_err(|_| CloudError::Offline)?;
         let status = response.status().as_u16();
-        let text = response.body_mut().read_to_string().unwrap_or_default();
-        Ok((status, serde_json::from_str(&text).unwrap_or(Value::Null)))
+        let bytes = response
+            .body_mut()
+            .with_config()
+            .limit(16 * 1024 * 1024)
+            .read_to_vec()
+            .map_err(|_| CloudError::Offline)?;
+        Ok((status, bytes))
     }
 }
 

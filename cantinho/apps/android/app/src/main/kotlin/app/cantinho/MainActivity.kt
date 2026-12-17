@@ -27,6 +27,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val model: CantinhoViewModel by viewModels()
@@ -52,6 +57,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // numa recriação ou vindo dos Recentes, o intent traz de novo um retorno já usado
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) receive(intent)
+        // com o app na frente, confere a nuvem
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    model.sync()
+                    delay(15_000)
+                }
+            }
+        }
         setContent {
             CantinhoTheme {
                 val home by model.home.collectAsState()
@@ -133,6 +147,7 @@ class MainActivity : ComponentActivity() {
                                 onDelete = { id -> model.ask { Core.delete(id) } },
                                 onRestore = model::restore,
                                 export = model::export,
+                                onCloud = model::cloud,
                                 account = accountActions(signed, account),
                             )
                         }

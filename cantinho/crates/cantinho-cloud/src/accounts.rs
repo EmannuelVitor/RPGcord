@@ -10,12 +10,18 @@ use serde_json::json;
 
 use crate::{
     api::{self, Http, Supabase},
-    pkce, CloudError, Profile, Provider, SecretStore,
+    campaigns, pkce, CloudError, Profile, Provider, Remote, SecretStore,
 };
 
 const SESSION: &str = "sessao";
 const PENDING: &str = "login";
 const PATIENCE_SECS: u64 = 300;
+
+#[derive(Clone)]
+pub(crate) struct Access {
+    pub user: String,
+    pub token: String,
+}
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
@@ -50,6 +56,8 @@ pub struct Accounts {
     now: Box<dyn Fn() -> u64 + Send + Sync>,
     /// Uma mudança de sessão por vez: o refresh token do Supabase é de uso único.
     turn: Mutex<()>,
+    /// O access token da sessão atual e até quando vale. Só em memória.
+    access: Mutex<Option<(Access, u64)>>,
 }
 
 impl Accounts {
@@ -74,7 +82,30 @@ impl Accounts {
             secrets,
             now: Box::new(now),
             turn: Mutex::new(()),
+            access: Mutex::default(),
         }
+    }
+
+    /// A nuvem das campanhas, presa à conta logada agora.
+    pub fn remote(&self) -> Result<Box<dyn Remote>, CloudError> {
+        let server = self.server()?;
+        let _turn = self.turn();
+        let fresh = self
+            .cached()
+            .clone()
+            .filter(|(_, until)| (self.now)() + 60 < *until);
+        let access = match fresh {
+            Some((access, _)) => access,
+            None => {
+                self.renew(server)?;
+                let cached = self.cached().clone();
+                cached.ok_or(CloudError::Rejected)?.0
+            }
+        };
+        Ok(Box::new(campaigns::Supabase {
+            http: server.http.clone(),
+            access,
+        }))
     }
 
     pub fn state(&self) -> AccountState {
@@ -144,6 +175,10 @@ impl Accounts {
     pub fn resume(&self) -> Result<(), CloudError> {
         let server = self.server()?;
         let _turn = self.turn();
+        self.renew(server)
+    }
+
+    fn renew(&self, server: &Server) -> Result<(), CloudError> {
         let Some(session) = self.read::<Session>(SESSION)? else {
             return Ok(());
         };
@@ -155,7 +190,7 @@ impl Accounts {
         match refreshed {
             Ok(tokens) => self.keep(tokens),
             Err(CloudError::Rejected) => {
-                self.secrets.set(SESSION, None)?;
+                self.forget()?;
                 Err(CloudError::Rejected)
             }
             Err(other) => Err(other),
@@ -167,7 +202,7 @@ impl Accounts {
         let server = self.server()?;
         let _turn = self.turn();
         let session = self.read::<Session>(SESSION).ok().flatten();
-        self.secrets.set(SESSION, None)?;
+        self.forget()?;
         if let Some(Ok(tokens)) = session.map(|s| api::refresh(&*server.http, &s.refresh)) {
             let _ = server.http.post(
                 "/auth/v1/logout?scope=local",
@@ -190,7 +225,16 @@ impl Accounts {
                 .http
                 .post("/functions/v1/delete-account", Some(&access), json!({}))?;
         api::check(status)?;
+        self.forget()
+    }
+
+    fn forget(&self) -> Result<(), CloudError> {
+        *self.cached() = None;
         self.secrets.set(SESSION, None)
+    }
+
+    fn cached(&self) -> MutexGuard<'_, Option<(Access, u64)>> {
+        self.access.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn server(&self) -> Result<&Server, CloudError> {
@@ -207,6 +251,11 @@ impl Accounts {
     }
 
     fn keep(&self, tokens: api::Tokens) -> Result<(), CloudError> {
+        let access = Access {
+            user: tokens.profile.id.clone(),
+            token: tokens.access,
+        };
+        *self.cached() = Some((access, (self.now)() + tokens.expires_in));
         self.write(
             SESSION,
             &Session {
@@ -296,6 +345,7 @@ mod tests {
                 secrets: Box::new(self.store.clone()),
                 now: Box::new(move || clock.load(Ordering::SeqCst)),
                 turn: Mutex::new(()),
+                access: Mutex::default(),
             }
         }
         /// O retorno que o navegador traria para o login em andamento.
@@ -426,6 +476,17 @@ mod tests {
         *rig.http.0.lock().unwrap() = 503;
         assert_eq!(a.delete_account(), Err(CloudError::Offline));
         assert!(is_in(&a));
+    }
+
+    #[test]
+    fn access_is_reused_until_near_expiry() {
+        let rig = Rig::new();
+        let a = rig.signed_in();
+        *rig.http.0.lock().unwrap() = 503;
+        rig.clock.store(3000, Ordering::SeqCst);
+        assert!(a.remote().is_ok());
+        rig.clock.store(3550, Ordering::SeqCst);
+        assert_eq!(a.remote().err(), Some(CloudError::Offline));
     }
 
     #[test]

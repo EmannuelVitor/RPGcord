@@ -305,6 +305,58 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
         Ok(campaign)
     }
 
+    /// Traz para `campaign` a cópia guardada na conta, feita por qualquer aparelho dela.
+    pub fn adopt_backup(&mut self, campaign: Id, bytes: &[u8]) -> Result<(), ErrorCode> {
+        let backup = Backup::read_as(bytes, self.me)?;
+        if backup.campaign() != campaign {
+            return Err(ErrorCode::Invalid);
+        }
+        let current = match self.campaigns.get(&campaign) {
+            Some(Slot::Gm(authority)) => Some(authority),
+            None => None,
+            Some(_) => return Err(ErrorCode::Invalid),
+        };
+        let mut env = Env {
+            now_ms: self.clock.now_ms(),
+            entropy: &mut self.entropy,
+        };
+        let transition = Authority::adopt(backup, current, &mut env);
+        self.commit_gm(campaign, transition, true)
+    }
+
+    /// Guarda uma cópia como outra campanha, "(cópia)".
+    pub fn copy_backup(&mut self, bytes: &[u8]) -> Result<Id, ErrorCode> {
+        let backup = Backup::read_as(bytes, self.me)?;
+        let name = format!(
+            "{} (cópia)",
+            backup.name().chars().take(72).collect::<String>()
+        );
+        let campaign = self.new_id();
+        let mut env = Env {
+            now_ms: self.clock.now_ms(),
+            entropy: &mut self.entropy,
+        };
+        let transition = Authority::adopt(backup.as_copy(campaign, &name), None, &mut env);
+        self.commit_gm(campaign, transition, true)?;
+        Ok(campaign)
+    }
+
+    /// Todas as imagens de uma campanha minha, inclusive as que ninguém vê ainda.
+    pub fn images_of(&self, campaign: Id) -> BTreeSet<String> {
+        match self.campaigns.get(&campaign) {
+            Some(Slot::Gm(authority)) => authority.images(),
+            _ => BTreeSet::new(),
+        }
+    }
+
+    /// Guarda uma imagem que veio de fora, se o conteúdo confere com o nome.
+    pub fn put_image(&mut self, hash: &str, bytes: &[u8]) -> Result<(), ErrorCode> {
+        if bytes.len() > MAX_IMAGE_BYTES || hash_of(bytes) != hash {
+            return Err(ErrorCode::Invalid);
+        }
+        self.keep_image(hash, bytes)
+    }
+
     /// Guarda uma imagem já reduzida pela interface: WebP, até 4096 px e 3 MB.
     pub fn add_image(
         &mut self,

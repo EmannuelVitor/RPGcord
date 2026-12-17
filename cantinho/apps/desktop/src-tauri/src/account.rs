@@ -50,6 +50,10 @@ pub struct Account {
 }
 
 impl Account {
+    pub fn accounts(&self) -> Arc<Accounts> {
+        self.accounts.clone()
+    }
+
     pub fn open(window: AppHandle) -> Account {
         let accounts = Arc::new(Accounts::open(Box::new(Vault)));
         let resumed = accounts.clone();

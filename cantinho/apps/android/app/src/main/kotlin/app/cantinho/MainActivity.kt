@@ -136,8 +136,8 @@ class MainActivity : ComponentActivity() {
                                 current,
                                 onOpen = { target ->
                                     model.select(target.id)
-                                    if (!target.gm && target.hasCode && current.net?.campaign != target.id) {
-                                        guard { model.ask { Core.reconnect(target.id) } }
+                                    if (!target.gm && (target.hasCode || target.internet) && current.net?.campaign != target.id) {
+                                        guard { model.ask { reconnect(target) } }
                                     }
                                 },
                                 onName = model::setName,

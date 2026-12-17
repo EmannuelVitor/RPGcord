@@ -191,7 +191,9 @@ class CantinhoViewModel(app: Application) : AndroidViewModel(app) {
         run({ ok ->
             _joining.value = ok
             changes.changed()
-        }) { unwrap(Core.join(code)) }
+        }) {
+            unwrap(if (kindOfCode(code) == CodeKind.INTERNET) Core.cloud("join_online", "", code.filter(Char::isLetterOrDigit).uppercase()) else Core.join(code))
+        }
     }
 
     fun cancelJoining() {

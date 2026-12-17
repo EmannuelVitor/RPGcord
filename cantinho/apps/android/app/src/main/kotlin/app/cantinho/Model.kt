@@ -12,6 +12,8 @@ data class Campaign(
     val hasCode: Boolean = false,
     /** `null` sem conta, e nas mesas em que sou jogador. */
     val cloud: CloudState? = null,
+    /** Uma mesa em que entrei pela internet. */
+    val internet: Boolean = false,
 )
 
 /** O que a tela mostra, lido do `AppState` do núcleo. `pending`: da campanha aberta, o que ainda não foi ao mestre. */
@@ -33,6 +35,7 @@ fun parseHome(state: Any): Home {
                 damaged = item.optBoolean("damaged"),
                 hasCode = item.optBoolean("has_code"),
                 cloud = cloudOf(item.text("cloud")),
+                internet = item.optBoolean("online"),
             )
         },
         net = parseNet(json.optJSONObject("net")),

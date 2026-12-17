@@ -2,7 +2,6 @@ package app.cantinho
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import org.json.JSONObject
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -16,9 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -37,13 +38,17 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 
-// A rede local e quem está na mesa, como apps/desktop/src/table (NetworkSection, TablePanel e Joining).
+// A conexão e quem está na mesa, como apps/desktop/src/table (NetworkSection, TablePanel e Joining).
 
 /** Pede algo ao núcleo; a resposta é o JSON de sempre. */
 typealias Ask = (() -> String) -> Unit
 
 /** Roda a ação, perguntando antes se ela for fechar a conexão aberta. */
 typealias Guard = (() -> Unit) -> Unit
+
+/** Volta a uma mesa de jogador pelo caminho por onde entrei. */
+fun reconnect(item: Campaign): String =
+    if (item.internet) Core.cloud("reconnect_online", item.id, "") else Core.reconnect(item.id)
 
 /** A pergunta antes de agir (ui/Dialog.tsx no PC); `danger` quando a ação apaga ou desfaz algo. */
 @Composable
@@ -84,8 +89,8 @@ fun Joining(net: Net?, onCancel: () -> Unit) {
     val player = net as? Net.Player
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
         BrandMark(72.dp)
-        Text(statusText(player?.status ?: "connecting"), style = MaterialTheme.typography.headlineSmall)
-        if (player != null) {
+        Text(statusText(player?.status ?: "connecting", player?.internet == true), style = MaterialTheme.typography.headlineSmall)
+        if (player != null && !player.internet) {
             Text("Seu número de conferência. O mestre vê o mesmo antes de aceitar.")
             BigNumber(player.number)
         }
@@ -97,7 +102,7 @@ fun Joining(net: Net?, onCancel: () -> Unit) {
 @Composable
 fun TableScreen(home: Home, item: Campaign, board: Board?, busy: Boolean, ask: Ask, guard: Guard) {
     Column(Modifier.fillMaxSize().scrollWithBar(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Rede local", style = MaterialTheme.typography.titleMedium)
+        Text("Conexão", style = MaterialTheme.typography.titleMedium)
         if (item.gm) Hosting(home.net, item, busy, ask) else Playing(home, item, ask, guard)
         if (board != null) {
             Members(netOf(home.net, item) as? Net.Master, item, board.members, ask)
@@ -123,7 +128,8 @@ private fun Hosting(open: Net?, item: Campaign, busy: Boolean, ask: Ask) {
     if (net == null) {
         Text("A mesa está fechada: ninguém entra nem recebe mudanças.")
         if (open != null) Warning("Abrir aqui fecha a outra conexão.")
-        MainButton({ ask { Core.openNetwork(item.id) } }) { Labeled(Lucide.Wifi, "Abrir na rede") }
+        MainButton({ ask { Core.cloud("open_online", item.id, "") } }) { Labeled(Lucide.Wifi, "Abrir pela internet") }
+        QuietButton({ ask { Core.openNetwork(item.id) } }) { Labeled(Lucide.Wifi, "Abrir na rede local") }
         if (busy) {
             Warning("Dá para usar outra porta, mas o código muda e os jogadores precisam do novo.")
             QuietButton({
@@ -133,6 +139,13 @@ private fun Hosting(open: Net?, item: Campaign, busy: Boolean, ask: Ask) {
                 }
             }) { Text("Abrir com outra porta") }
         }
+        return
+    }
+    if (net.internet) {
+        Text("Aberta pela internet", style = MaterialTheme.typography.titleSmall, color = Ok)
+        Text("Mantenha o Cantinho aberto na tela enquanto durar a sessão.", style = MaterialTheme.typography.bodySmall)
+        Invite(item.id, net.connected.size, ask)
+        QuietButton({ ask(Core::disconnect) }) { Labeled(Lucide.WifiOff, "Fechar a mesa") }
         return
     }
     if (net.localOnly) Warning("Sem rede local neste aparelho: só ele mesmo consegue entrar com este código.")
@@ -176,7 +189,7 @@ private fun Playing(home: Home, item: Campaign, ask: Ask, guard: Guard) {
     val tone = if (net?.online != null) Ok else Warn
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(Modifier.size(8.dp), shape = CircleShape, color = tone) {}
-        Text(statusText(net?.status.orEmpty()), style = MaterialTheme.typography.titleSmall, color = tone)
+        Text(statusText(net?.status.orEmpty(), net?.internet == true), style = MaterialTheme.typography.titleSmall, color = tone)
     }
     if (net?.status == "waiting") BigNumber(net.number)
     if (net?.online != null) {
@@ -184,7 +197,10 @@ private fun Playing(home: Home, item: Campaign, ask: Ask, guard: Guard) {
         return
     }
     if (home.pending > 0) Warning("O que você fez está na fila e vai quando a conexão voltar (${home.pending}).")
-    if (item.hasCode) MainButton({ connect { Core.reconnect(item.id) } }) { Labeled(Lucide.RefreshCw, "Reconectar") }
+    if (item.hasCode || item.internet) {
+        MainButton({ connect { reconnect(item) } }) { Labeled(Lucide.RefreshCw, if (net?.status == "elsewhere") "Jogar aqui" else "Reconectar") }
+    }
+    if (item.internet) return
     // o botão fica dentro do campo do código que ele usa
     CodeField(code, "Código novo, se o endereço do mestre mudou", {
         TextButton({ connect { Core.join(code) } }, enabled = code.isNotBlank()) { Labeled(Lucide.Plug, "Conectar") }
@@ -195,6 +211,7 @@ private fun Playing(home: Home, item: Campaign, ask: Ask, guard: Guard) {
 @Composable
 private fun Members(net: Net.Master?, item: Campaign, members: List<Member>, ask: Ask) {
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
+    var block by rememberSaveable { mutableStateOf(false) }
     Text("Participantes", style = MaterialTheme.typography.titleMedium)
     members.forEach { member ->
         val about = listOfNotNull(
@@ -225,14 +242,22 @@ private fun Members(net: Net.Master?, item: Campaign, members: List<Member>, ask
                 if (about.isNotEmpty()) Text(about.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (item.gm && !member.gm) {
-                IconAction(Lucide.UserMinus, "Remover ${member.name}", danger = true) { removing = member.id }
+                IconAction(Lucide.UserMinus, "Remover ${member.name}", danger = true) {
+                    block = false
+                    removing = member.id
+                }
             }
         }
     }
     members.find { it.id == removing }?.let { member ->
-        val command = JSONObject().put("type", "remove_member").put("player", member.id).toString()
-        Confirm("Remover ${member.name}?", "Remover", { ask { Core.execute(item.id, command) } }, { removing = null }, danger = true) {
-            Text("A pessoa perde o acesso à mesa. Para voltar, precisa pedir para entrar de novo.")
+        Confirm("Remover ${member.name}?", "Remover", { ask { Core.cloud(if (block) "block" else "remove", item.id, member.id) } }, { removing = null }, danger = true) {
+            Column {
+                Text("A pessoa perde o acesso à mesa. Para voltar, precisa entrar de novo.")
+                Row(Modifier.toggleable(block) { block = it }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(block, null)
+                    Text("Remover e bloquear (só vale para quem entrou pela internet)", Modifier.padding(start = 8.dp))
+                }
+            }
         }
     }
 }

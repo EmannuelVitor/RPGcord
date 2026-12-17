@@ -305,6 +305,21 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
         Ok(campaign)
     }
 
+    /// Um participante de uma campanha minha passa a jogar por outro aparelho. Não é um comando:
+    /// só quem hospeda decide, nada disso chega pela rede.
+    pub fn move_member(
+        &mut self,
+        campaign: Id,
+        from: PlayerId,
+        to: PlayerId,
+    ) -> Result<(), ErrorCode> {
+        let transition = match self.campaigns.get(&campaign).ok_or(ErrorCode::NotFound)? {
+            Slot::Gm(authority) => authority.move_member(from, to)?,
+            _ => return Err(ErrorCode::Forbidden),
+        };
+        self.commit_gm(campaign, transition, false)
+    }
+
     /// Traz para `campaign` a cópia guardada na conta, feita por qualquer aparelho dela.
     pub fn adopt_backup(&mut self, campaign: Id, bytes: &[u8]) -> Result<(), ErrorCode> {
         let backup = Backup::read_as(bytes, self.me)?;

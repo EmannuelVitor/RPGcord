@@ -12,6 +12,8 @@ pub mod initiative;
 pub mod map;
 #[cfg(test)]
 mod map_tests;
+#[cfg(test)]
+mod move_member_tests;
 pub mod note;
 #[cfg(test)]
 mod phase2_tests;

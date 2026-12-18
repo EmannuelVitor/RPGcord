@@ -51,7 +51,7 @@ pub(crate) struct Supabase {
 }
 
 impl Supabase {
-    fn call(&self, function: &str, arguments: Value) -> Result<Value, CloudError> {
+    pub(crate) fn call(&self, function: &str, arguments: Value) -> Result<Value, CloudError> {
         let path = format!("/rest/v1/rpc/{function}");
         let (status, body) = self.http.post(&path, Some(&self.access.token), arguments)?;
         match status {
@@ -62,7 +62,11 @@ impl Supabase {
         }
     }
 
-    fn read<T: DeserializeOwned>(&self, function: &str, arguments: Value) -> Result<T, CloudError> {
+    pub(crate) fn read<T: DeserializeOwned>(
+        &self,
+        function: &str,
+        arguments: Value,
+    ) -> Result<T, CloudError> {
         serde_json::from_value(self.call(function, arguments)?).map_err(|_| CloudError::Offline)
     }
 }

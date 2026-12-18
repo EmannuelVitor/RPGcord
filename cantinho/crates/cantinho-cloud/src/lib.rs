@@ -1,6 +1,7 @@
 //! A conta do Cantinho: login pelo Supabase Auth e a sessão guardada neste aparelho.
 #![forbid(unsafe_code)]
 
+mod access;
 mod accounts;
 mod api;
 mod campaigns;
@@ -9,6 +10,7 @@ mod realtime;
 mod store;
 mod tables;
 
+pub use access::{Grant, Person};
 pub use accounts::{AccountState, Accounts};
 pub use campaigns::{digest, Head, Put, Remote, Stored};
 pub use store::{FileSecrets, SecretStore};

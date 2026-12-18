@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import type { AccountApi, Profile } from "./api";
+import { Invites } from "./Invites";
 import { SignIn } from "./SignIn";
 
 export function AccountMenu({ api }: { api: AccountApi }) {
@@ -41,6 +42,7 @@ export function AccountMenu({ api }: { api: AccountApi }) {
       {open && !deleting && (
         <Dialog title={account.profile.name} confirm="Fechar" onCancel={close} onConfirm={close}>
           <div className="flex flex-col gap-2">
+            <Invites access={account.access} />
             <Button
               onClick={() => {
                 close();

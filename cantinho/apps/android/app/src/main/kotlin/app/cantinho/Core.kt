@@ -13,7 +13,7 @@ object Core {
         System.loadLibrary("cantinho_android")
     }
 
-    /** Os pedidos da conta: open, state, begin, finish, cancel, resume, sign_out, delete. Os de rede demoram. */
+    /** Os pedidos da conta: open, state, begin, finish, cancel, resume, sign_out, delete, redeem, new_invite, people, allow, deny. Os de rede demoram. */
     @JvmStatic external fun account(action: String, arg: String): String
     /** A conta: sync, send, download, resolve, delete; e a mesa pela internet: open_online, invite, join_online, reconnect_online, remove, block, blocked, unblock. Demoram: usam a rede. */
     @JvmStatic external fun cloud(action: String, campaign: String, arg: String): String

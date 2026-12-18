@@ -22,7 +22,6 @@ export function App() {
   const { state, error, run, clearError } = useApp(selected);
 
   const accountApi = useAccount(run);
-  const [skipped, setSkipped] = useState(false);
 
   // um link de convite só preenche o código; entrar é a pessoa que decide
   useEffect(() => {
@@ -49,7 +48,7 @@ export function App() {
 
   if (!state || !accountApi.account) return <p className="p-6">{error ? message(error) : "Abrindo..."}</p>;
 
-  const step = welcomeStep(accountApi.account, state.name, skipped);
+  const step = welcomeStep(accountApi.account, state.name);
   const item = state.campaigns.find((c) => c.campaign === selected);
 
   // trocar de mesa fecha a conexão aberta; antes, pergunta
@@ -73,7 +72,7 @@ export function App() {
   return (
     <>
       {step !== "done" ? (
-        <Welcome run={run} step={step} api={accountApi} onSkip={() => setSkipped(true)} />
+        <Welcome run={run} step={step} api={accountApi} />
       ) : joining ? (
         <Joining
           net={state.net}

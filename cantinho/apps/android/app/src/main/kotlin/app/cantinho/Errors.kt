@@ -17,7 +17,7 @@ private val messages = mapOf(
     "image_full" to "A imagem ficou grande demais, mesmo reduzida.",
     "offline" to "Sem conexão com o servidor. Tente de novo daqui a pouco.",
     "login_rejected" to "Entre com a sua conta (ou tente o login de novo).",
-    "bad_invite" to "Esse código de convite não vale. Peça um novo ao mestre.",
+    "bad_invite" to "Esse código de convite não vale. Peça um novo a quem convidou.",
     "blocked" to "O mestre bloqueou a sua entrada nesta mesa.",
     "table_full" to "Esta mesa já está cheia.",
     "too_many_tries" to "Foram muitas tentativas. Espere uma hora e tente de novo.",

@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -17,9 +19,9 @@ private fun Providers(signIn: (String) -> Unit) {
     QuietButton({ signIn("discord") }) { Text("Entrar com Discord") }
 }
 
-/** As boas-vindas antes do nome: entrar, esperar o navegador ou seguir sem conta. */
+/** A entrada: o app é só para convidados, então primeiro a conta. */
 @Composable
-fun SignInStep(state: AccountState, signIn: (String) -> Unit, cancel: () -> Unit, skip: () -> Unit) {
+fun SignInStep(state: AccountState, signIn: (String) -> Unit, cancel: () -> Unit) {
     Column(
         Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
@@ -31,8 +33,8 @@ fun SignInStep(state: AccountState, signIn: (String) -> Unit, cancel: () -> Unit
             Text("Termine o login no navegador.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             QuietButton(cancel) { Text("Cancelar") }
         } else {
+            Text("O Cantinho é só para convidados. Entre para continuar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Providers(signIn)
-            QuietButton(skip) { Text("Usar sem conta") }
         }
     }
 }
@@ -42,7 +44,8 @@ fun accountActions(state: AccountState, model: AccountViewModel): List<Action> =
     AccountState.Unavailable -> emptyList()
     AccountState.SignedOut -> listOf(Action("Entrar na conta", Lucide.LogIn) { model.choosing = true })
     AccountState.Waiting -> listOf(Action("Cancelar login", Lucide.LogIn) { model.cancel() })
-    is AccountState.SignedIn -> listOf(
+    is AccountState.SignedIn -> listOfNotNull(
+        Action("Convites", Lucide.Users) { model.inviting = true }.takeIf { state.access.canInvite },
         Action("Sair da conta", Lucide.LogOut) { model.signOut() },
         Action("Excluir conta", Lucide.Trash, danger = true) { model.deleting = true },
     )
@@ -58,6 +61,12 @@ fun AccountDialogs(model: AccountViewModel) {
                     model.signIn(it)
                 }
             }
+        }
+    }
+    if (model.inviting) {
+        val signed = model.state.collectAsState().value as? AccountState.SignedIn
+        Confirm("Convites", "Fechar", { model.inviting = false }, { model.inviting = false }) {
+            AppInvites(signed?.access?.admin == true)
         }
     }
     if (model.deleting) {

@@ -27,6 +27,10 @@ fn run(action: &str, campaign: &str, arg: &str) -> Result<Value, Error> {
         })?;
         return Ok(Value::Null);
     }
+    if action == "sync" {
+        // o acesso pode ter mudado; sem internet vale o que já se sabia
+        let _ = accounts.check_access();
+    }
     let remote = accounts.remote()?;
     if action == "sync" {
         cloud.sync(&*remote)?;

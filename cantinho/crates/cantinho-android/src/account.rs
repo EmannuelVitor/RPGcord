@@ -35,10 +35,27 @@ fn run(action: &str, arg: &str) -> Result<Value, CloudError> {
             let provider = serde_json::from_value(json!(arg)).map_err(|_| CloudError::Rejected)?;
             return accounts.begin(provider, REDIRECT).map(Value::String);
         }
-        "finish" => accounts.finish(arg)?,
+        "finish" => {
+            accounts.finish(arg)?;
+            accounts.check_access()?;
+        }
         "cancel" => accounts.cancel(),
-        "resume" => accounts.resume()?,
-        "sign_out" => accounts.sign_out()?,
+        "resume" => {
+            accounts.resume()?;
+            accounts.check_access()?;
+        }
+        // sem conta o app fecha: a mesa aberta também
+        "sign_out" => {
+            crate::disconnect();
+            accounts.sign_out()?;
+        }
+        "redeem" => accounts.redeem(arg)?,
+        "new_invite" => return accounts.new_app_invite().map(Value::String),
+        "people" => {
+            let people = accounts.people()?;
+            return serde_json::to_value(people).map_err(|_| CloudError::Storage);
+        }
+        "allow" | "deny" => accounts.set_can_invite(arg, action == "allow")?,
         "delete" => accounts.delete_account()?,
         _ => return Err(CloudError::Rejected),
     }

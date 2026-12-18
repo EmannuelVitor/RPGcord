@@ -22,7 +22,7 @@ pub fn keep_in_sync(window: AppHandle) {
         let mut wait = 0;
         loop {
             let now = match accounts.state() {
-                AccountState::SignedIn { profile } => Some(profile.id),
+                AccountState::SignedIn { profile, .. } => Some(profile.id),
                 _ => None,
             };
             if now != user {
@@ -37,6 +37,9 @@ pub fn keep_in_sync(window: AppHandle) {
             }
             if user.is_some() && wait == 0 {
                 wait = EVERY_SECS;
+                // o acesso pode ter mudado; sem internet vale o que já se sabia
+                let _ = accounts.check_access();
+                let _ = window.emit("account-changed", ());
                 // sem internet ou com um problema numa campanha, a próxima volta tenta de novo
                 if let Ok(remote) = accounts.remote() {
                     if let Err(error) = cloud.sync(&*remote) {

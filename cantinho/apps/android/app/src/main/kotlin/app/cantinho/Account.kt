@@ -19,13 +19,28 @@ sealed interface AccountState {
     data object Unavailable : AccountState
     data object SignedOut : AccountState
     data object Waiting : AccountState
-    data class SignedIn(val name: String) : AccountState
+    data class SignedIn(val name: String, val access: Grant = Grant()) : AccountState
+}
+
+data class Grant(val allowed: Boolean = false, val canInvite: Boolean = false, val admin: Boolean = false)
+
+enum class Step { CHOOSE, INVITE, NAME, DONE }
+
+/** O que a entrada mostra, como step.ts no PC. */
+fun entryStep(account: AccountState, name: String?) = when {
+    account == AccountState.SignedOut || account == AccountState.Waiting -> Step.CHOOSE
+    account is AccountState.SignedIn && !account.access.allowed -> Step.INVITE
+    name == null -> Step.NAME
+    else -> Step.DONE
 }
 
 fun parseAccount(json: JSONObject): AccountState = when (json.getString("state")) {
     "signed_out" -> AccountState.SignedOut
     "waiting" -> AccountState.Waiting
-    "signed_in" -> AccountState.SignedIn(json.getJSONObject("profile").getString("name"))
+    "signed_in" -> AccountState.SignedIn(
+        json.getJSONObject("profile").getString("name"),
+        json.optJSONObject("access").let { Grant(it?.optBoolean("allowed") == true, it?.optBoolean("can_invite") == true, it?.optBoolean("admin") == true) },
+    )
     else -> AccountState.Unavailable
 }
 
@@ -39,6 +54,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     /** A janela aberta pelo menu; aqui para sobreviver ao giro. */
     var choosing by mutableStateOf(false)
     var deleting by mutableStateOf(false)
+    var inviting by mutableStateOf(false)
 
     init {
         Core.account("open", app.filesDir.path)
@@ -83,6 +99,7 @@ class AccountViewModel(private val app: Application) : AndroidViewModel(app) {
     fun finish(url: String) = run("finish", url)
     fun cancel() = run("cancel")
     fun signOut() = run("sign_out")
+    fun redeem(code: String) = run("redeem", code)
     fun delete() = run("delete")
 
     fun clearError() {

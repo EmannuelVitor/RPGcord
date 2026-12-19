@@ -3,6 +3,8 @@
 
 pub mod authority;
 pub mod bestiary;
+#[cfg(test)]
+mod chat_tests;
 pub mod command;
 pub mod dice;
 pub mod env;

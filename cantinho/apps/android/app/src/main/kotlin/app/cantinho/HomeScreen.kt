@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,6 +55,8 @@ fun ColumnScope.Campaigns(
     onOpen: (Campaign) -> Unit,
     onName: (String) -> Unit,
     onCreate: (name: String, description: String) -> Unit,
+    invited: String?,
+    onInvited: () -> Unit,
     onJoin: (String) -> Unit,
     onLeave: (String) -> Unit,
     onDelete: (String) -> Unit,
@@ -65,6 +68,14 @@ fun ColumnScope.Campaigns(
     var naming by rememberSaveable { mutableStateOf(false) }
     var creating by rememberSaveable { mutableStateOf(false) }
     var joining by rememberSaveable { mutableStateOf(false) }
+    var code by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(invited) {
+        if (invited != null) {
+            code = invited
+            joining = true
+            onInvited()
+        }
+    }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     var everywhere by rememberSaveable { mutableStateOf(false) }
     val saveCopy = rememberExport("cantinho-copia.json", Core::backup, export)
@@ -141,7 +152,10 @@ fun ColumnScope.Campaigns(
     }
     ButtonRow {
         MainButton({ creating = true }) { Labeled(Lucide.Plus, "Nova campanha") }
-        QuietButton({ joining = true }) { Labeled(Lucide.LogIn, "Entrar com código") }
+        QuietButton({
+            code = ""
+            joining = true
+        }) { Labeled(Lucide.LogIn, "Entrar com código") }
     }
     if (naming) {
         var name by rememberSaveable { mutableStateOf(home.name.orEmpty()) }
@@ -154,7 +168,6 @@ fun ColumnScope.Campaigns(
     }
     if (creating) CampaignDialog("Nova campanha", "Criar", onConfirm = onCreate, onDismiss = { creating = false })
     if (joining) {
-        var code by rememberSaveable { mutableStateOf("") }
         Confirm("Entrar com código", "Entrar", { onJoin(code) }, { joining = false }, enabled = code.isNotBlank()) {
             CodeField(code, "Código que o mestre passou") { code = it }
         }

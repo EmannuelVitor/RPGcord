@@ -11,6 +11,7 @@ export type CampaignItem = {
   is_gm: boolean;
   damaged: boolean;
   has_code: boolean;
+  online: boolean;
   /** `null` sem conta, e nas mesas em que sou jogador. */
   cloud: CloudState | null;
 };
@@ -208,14 +209,14 @@ export type Snapshot = {
 };
 
 export type Status =
-  | { state: "connecting" | "waiting" | "offline" | "rejected" | "wrong_master" }
+  | { state: "connecting" | "waiting" | "offline" | "rejected" | "wrong_master" | "elsewhere" }
   | { state: "online"; campaign: CampaignId };
 
 export type Waiting = { id: PlayerId; name: string; number: string };
 
 export type NetState =
-  | { role: "master"; campaign: CampaignId; code: string; local_only: boolean; waiting: Waiting[]; connected: PlayerId[] }
-  | { role: "player"; campaign: CampaignId | null; status: Status; number: string };
+  | { role: "master"; online: boolean; campaign: CampaignId; code: string; local_only: boolean; waiting: Waiting[]; connected: PlayerId[] }
+  | { role: "player"; campaign: CampaignId | null; status: Status; online: boolean; number: string };
 
 export type AppState = {
   me: PlayerId;
@@ -224,3 +225,5 @@ export type AppState = {
   snapshot: Snapshot | null;
   net: NetState | null;
 };
+
+export type Blocked = { account: string; name: string };

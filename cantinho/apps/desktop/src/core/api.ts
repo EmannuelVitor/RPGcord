@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AppState, CampaignId, Catalog, Command, FieldValue, Id, ImageRef, Initiative, PlayerId, Scene, Snapshot, Token, View, Creature, Note, Npc } from "./types";
+import type { AppState, Blocked, CampaignId, Catalog, Command, FieldValue, Id, ImageRef, Initiative, PlayerId, Scene, Snapshot, Token, View, Creature, Note, Npc } from "./types";
 
 export type Restore = "restored" | "exists" | "cancelled";
 
@@ -33,6 +33,13 @@ export const core = {
   download: (campaign: CampaignId) => invoke("download", { campaign }),
   resolve: (campaign: CampaignId, keep: "mine" | "cloud") => invoke("resolve", { campaign, keep }),
   deleteEverywhere: (campaign: CampaignId) => invoke("delete_everywhere", { campaign }),
+  openOnline: (campaign: CampaignId) => invoke("open_online", { campaign }),
+  invite: (campaign: CampaignId, fresh: boolean) => invoke<string>("invite", { campaign, fresh }),
+  joinOnline: (code: string) => invoke("join_online", { code }),
+  reconnectOnline: (campaign: CampaignId) => invoke("reconnect_online", { campaign }),
+  removeMember: (campaign: CampaignId, player: PlayerId, block: boolean) => invoke("remove_member", { campaign, player, block }),
+  blocked: (campaign: CampaignId) => invoke<Blocked[]>("blocked", { campaign }),
+  unblock: (campaign: CampaignId, id: string) => invoke("unblock", { campaign, id }),
 };
 
 /** O que mudar na cena; as listas se calculam a partir da cena como ela está agora. */

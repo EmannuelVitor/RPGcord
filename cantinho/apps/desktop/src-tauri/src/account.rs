@@ -10,9 +10,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use cantinho_cloud::{AccountState, Accounts, CloudError, Provider, SecretStore};
+use cantinho_cloud::{AccountState, Accounts, CloudError, Person, Provider, SecretStore};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
+
+use crate::{with, Shared};
 
 /// O Gerenciador de Credenciais do Windows.
 struct Vault;
@@ -40,7 +42,17 @@ impl SecretStore for Vault {
 }
 
 fn entry(key: &str) -> Result<keyring::Entry, CloudError> {
-    keyring::Entry::new("app.yoru.cantinho", key).map_err(|_| CloudError::Storage)
+    keyring::Entry::new(&service(), key).map_err(|_| CloudError::Storage)
+}
+
+fn service() -> String {
+    const NAME: &str = "app.yoru.cantinho";
+    // só ao desenvolver: a janela com pasta própria também tem a sua conta
+    #[cfg(debug_assertions)]
+    if let Some(dir) = std::env::var_os("CANTINHO_DADOS") {
+        return format!("{NAME}:{}", dir.to_string_lossy());
+    }
+    NAME.to_owned()
 }
 
 pub struct Account {
@@ -58,9 +70,9 @@ impl Account {
         let accounts = Arc::new(Accounts::open(Box::new(Vault)));
         let resumed = accounts.clone();
         std::thread::spawn(move || {
-            if resumed.resume() == Err(CloudError::Rejected) {
-                changed(&window);
-            }
+            let _ = resumed.resume();
+            let _ = resumed.check_access();
+            changed(&window);
         });
         Account {
             accounts,
@@ -155,7 +167,7 @@ pub fn sign_in(
             if result == Err(CloudError::Rejected) && accounts.state() == AccountState::Waiting {
                 continue;
             }
-            if let Err(error) = result {
+            if let Err(error) = result.and_then(|()| accounts.check_access()) {
                 let _ = window.emit("account-error", error);
             }
             if let Some(main) = window.get_webview_window("main") {
@@ -174,9 +186,38 @@ pub fn cancel_sign_in(account: State<Account>) {
     account.accounts.cancel();
 }
 
+/// Sem conta o app fecha: a mesa aberta também.
 #[tauri::command(async)]
-pub fn sign_out(account: State<Account>) -> Result<(), CloudError> {
+pub fn sign_out(app: State<Shared>, account: State<Account>) -> Result<(), CloudError> {
+    let _ = with(&app, |app| {
+        app.disconnect();
+        Ok(())
+    });
     account.accounts.sign_out()
+}
+
+#[tauri::command(async)]
+pub fn redeem_invite(account: State<Account>, code: String) -> Result<(), CloudError> {
+    account.accounts.redeem(&code)
+}
+
+#[tauri::command(async)]
+pub fn new_app_invite(account: State<Account>) -> Result<String, CloudError> {
+    account.accounts.new_app_invite()
+}
+
+#[tauri::command(async)]
+pub fn people(account: State<Account>) -> Result<Vec<Person>, CloudError> {
+    account.accounts.people()
+}
+
+#[tauri::command(async)]
+pub fn set_can_invite(
+    account: State<Account>,
+    account_id: String,
+    allow: bool,
+) -> Result<(), CloudError> {
+    account.accounts.set_can_invite(&account_id, allow)
 }
 
 #[tauri::command(async)]

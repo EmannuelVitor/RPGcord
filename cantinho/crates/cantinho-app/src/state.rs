@@ -17,6 +17,8 @@ pub struct CampaignItem {
     pub summary: Summary,
     /// Dá para reconectar sem digitar o código.
     pub has_code: bool,
+    /// É uma mesa da internet em que jogo.
+    pub online: bool,
     /// `None` sem conta, e nas mesas em que sou jogador.
     pub cloud: Option<CloudState>,
 }
@@ -64,7 +66,9 @@ pub struct AppState {
 pub enum NetState {
     Master {
         campaign: Id,
+        /// Vazio pela internet: lá se entra por convite.
         code: String,
+        online: bool,
         /// Só este PC alcança: não há rede local.
         local_only: bool,
         waiting: Vec<Waiting>,
@@ -74,6 +78,7 @@ pub enum NetState {
         /// A mesa que se está procurando; desconhecida até a primeira aceitação.
         campaign: Option<Id>,
         status: Status,
+        online: bool,
         /// O número que o mestre confere.
         number: String,
     },

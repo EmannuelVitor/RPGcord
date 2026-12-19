@@ -9,9 +9,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::{
+    access::Grant,
     api::{self, Http, Supabase},
-    campaigns, pkce, CloudError, Profile, Provider, Remote, SecretStore,
+    campaigns, pkce,
+    realtime::{
+        meet::{self, Rendezvous},
+        socket::{self, Bus, Socket, Timing},
+    },
+    tables, CloudError, Profile, Provider, Remote, SecretStore, Tables,
 };
+use cantinho_lan::conn::{Accept, Dial};
 
 const SESSION: &str = "sessao";
 const PENDING: &str = "login";
@@ -23,19 +30,58 @@ pub(crate) struct Access {
     pub token: String,
 }
 
+/// A conta logada, como o Realtime a vê.
+struct Online(Arc<Accounts>);
+
+impl Rendezvous for Online {
+    fn account(&self) -> Result<String, CloudError> {
+        Ok(self.0.access()?.1.user)
+    }
+
+    fn connect(&self) -> Result<Arc<dyn Bus>, CloudError> {
+        let server = self.0.server()?;
+        let host = server.base.replacen("http", "ws", 1);
+        let url = format!(
+            "{host}/realtime/v1/websocket?apikey={}&vsn=1.0.0",
+            server.key
+        );
+        let accounts = self.0.clone();
+        let token = move || Ok(accounts.access()?.1.token);
+        let socket = Socket::start(socket::open(&url)?, Box::new(token), Timing::default());
+        Ok(Arc::new(socket))
+    }
+
+    fn announce(&self, topic: &str, payload: serde_json::Value) -> Result<(), CloudError> {
+        let (http, access) = self.0.access()?;
+        let body = json!({ "messages": [
+            { "topic": topic, "event": "m", "payload": payload, "private": true }
+        ]});
+        let (status, _) = http.post("/realtime/v1/api/broadcast", Some(&access.token), body)?;
+        api::check(status)
+    }
+
+    fn devices(&self, campaign: &str) -> Result<Vec<(String, String)>, CloudError> {
+        let devices = self.0.tables()?.member_devices(campaign)?;
+        Ok(devices.into_iter().map(|d| (d.account, d.key)).collect())
+    }
+}
+
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum AccountState {
     Unavailable,
     SignedOut,
     Waiting,
-    SignedIn { profile: Profile },
+    SignedIn { profile: Profile, access: Grant },
 }
 
 #[derive(Serialize, Deserialize)]
 struct Session {
     refresh: String,
     profile: Profile,
+    /// O que o servidor disse que esta conta pode, da última vez que respondeu.
+    #[serde(default)]
+    access: Grant,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -48,6 +94,7 @@ struct Pending {
 struct Server {
     http: Arc<dyn Http>,
     base: String,
+    key: String,
 }
 
 pub struct Accounts {
@@ -69,6 +116,7 @@ impl Accounts {
             (Some(base), Some(key)) if !base.is_empty() && !key.is_empty() => Some(Server {
                 http: Arc::new(Supabase::new(base, key)),
                 base: base.trim_end_matches('/').into(),
+                key: key.into(),
             }),
             _ => None,
         };
@@ -88,6 +136,28 @@ impl Accounts {
 
     /// A nuvem das campanhas, presa à conta logada agora.
     pub fn remote(&self) -> Result<Box<dyn Remote>, CloudError> {
+        let (http, access) = self.access()?;
+        Ok(Box::new(campaigns::Supabase { http, access }))
+    }
+
+    /// As mesas pela internet, presas à conta logada agora.
+    pub fn tables(&self) -> Result<Box<dyn Tables>, CloudError> {
+        let (http, access) = self.access()?;
+        Ok(Box::new(tables::Supabase { http, access }))
+    }
+
+    /// Por onde o mestre de `campaign` recebe os jogadores pela internet.
+    pub fn acceptor(self: &Arc<Self>, campaign: &str) -> Box<dyn Accept> {
+        meet::acceptor(Arc::new(Online(self.clone())), campaign)
+    }
+
+    /// Por onde o aparelho de chave `key` chega ao mestre de `campaign` pela internet.
+    pub fn dialer(self: &Arc<Self>, campaign: &str, key: &str) -> Arc<dyn Dial> {
+        meet::dialer(Arc::new(Online(self.clone())), campaign, key)
+    }
+
+    /// Um access token com pelo menos um minuto de vida.
+    pub(crate) fn access(&self) -> Result<(Arc<dyn Http>, Access), CloudError> {
         let server = self.server()?;
         let _turn = self.turn();
         let fresh = self
@@ -102,10 +172,7 @@ impl Accounts {
                 cached.ok_or(CloudError::Rejected)?.0
             }
         };
-        Ok(Box::new(campaigns::Supabase {
-            http: server.http.clone(),
-            access,
-        }))
+        Ok((server.http.clone(), access))
     }
 
     pub fn state(&self) -> AccountState {
@@ -115,6 +182,7 @@ impl Accounts {
         if let Ok(Some(session)) = self.read::<Session>(SESSION) {
             return AccountState::SignedIn {
                 profile: session.profile,
+                access: session.access,
             };
         }
         match self.pending() {
@@ -256,13 +324,27 @@ impl Accounts {
             token: tokens.access,
         };
         *self.cached() = Some((access, (self.now)() + tokens.expires_in));
+        // renovar a sessão da mesma conta mantém o que ela pode
+        let known = self.read::<Session>(SESSION).ok().flatten();
+        let access = known
+            .filter(|session| session.profile.id == tokens.profile.id)
+            .map(|session| session.access)
+            .unwrap_or_default();
         self.write(
             SESSION,
             &Session {
                 refresh: tokens.refresh,
                 profile: tokens.profile,
+                access,
             },
         )
+    }
+
+    pub(crate) fn keep_grant(&self, access: Grant) -> Result<(), CloudError> {
+        let _turn = self.turn();
+        let mut session = self.read::<Session>(SESSION)?.ok_or(CloudError::Rejected)?;
+        session.access = access;
+        self.write(SESSION, &session)
     }
 
     fn read<T: for<'de> Deserialize<'de>>(&self, key: &str) -> Result<Option<T>, CloudError> {
@@ -306,13 +388,16 @@ mod tests {
     }
 
     /// O segundo campo: quantos dos próximos pedidos perdem a resposta.
-    struct Fake(Mutex<u16>, Mutex<u32>);
+    struct Fake(Mutex<u16>, Mutex<u32>, Mutex<Value>);
     impl Http for Fake {
-        fn post(&self, _: &str, _: Option<&str>, _: Value) -> Result<(u16, Value), CloudError> {
+        fn post(&self, path: &str, _: Option<&str>, _: Value) -> Result<(u16, Value), CloudError> {
             let mut lost = self.1.lock().unwrap();
             if *lost > 0 {
                 *lost -= 1;
                 return Err(CloudError::Offline);
+            }
+            if path.starts_with("/rest/v1/rpc/") {
+                return Ok((200, self.2.lock().unwrap().clone()));
             }
             Ok((
                 *self.0.lock().unwrap(),
@@ -331,7 +416,7 @@ mod tests {
         fn new() -> Rig {
             Rig {
                 store: Memory::default(),
-                http: Arc::new(Fake(Mutex::new(200), Mutex::new(0))),
+                http: Arc::new(Fake(Mutex::new(200), Mutex::new(0), Mutex::default())),
                 clock: Arc::default(),
             }
         }
@@ -341,6 +426,7 @@ mod tests {
                 server: Some(Server {
                     http: self.http.clone(),
                     base: "https://x".into(),
+                    key: "k".into(),
                 }),
                 secrets: Box::new(self.store.clone()),
                 now: Box::new(move || clock.load(Ordering::SeqCst)),
@@ -364,6 +450,51 @@ mod tests {
 
     fn is_in(a: &Accounts) -> bool {
         matches!(a.state(), AccountState::SignedIn { .. })
+    }
+
+    fn grant(a: &Accounts) -> Grant {
+        match a.state() {
+            AccountState::SignedIn { access, .. } => access,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn access_is_closed_until_the_server_opens_it() {
+        let rig = Rig::new();
+        let a = rig.signed_in();
+        assert_eq!(grant(&a), Grant::default());
+        *rig.http.2.lock().unwrap() = json!({"allowed": true, "can_invite": true, "admin": false});
+        a.check_access().unwrap();
+        assert!(grant(&a).allowed && grant(&a).can_invite);
+    }
+
+    #[test]
+    fn a_granted_account_stays_open_offline_and_closes_on_sign_out() {
+        let rig = Rig::new();
+        let a = rig.signed_in();
+        *rig.http.2.lock().unwrap() = json!({"allowed": true, "can_invite": false, "admin": false});
+        a.check_access().unwrap();
+        // renovar a sessão e reabrir o app não perde o acesso
+        a.resume().unwrap();
+        *rig.http.1.lock().unwrap() = 100;
+        assert!(grant(&rig.open()).allowed);
+        rig.open().sign_out().unwrap();
+        *rig.http.1.lock().unwrap() = 0;
+        assert!(!grant(&rig.signed_in()).allowed);
+    }
+
+    #[test]
+    fn a_wrong_or_repeated_invite_says_so() {
+        let rig = Rig::new();
+        let a = rig.signed_in();
+        for (answer, expected) in [
+            ("invalid", CloudError::BadInvite),
+            ("slow", CloudError::TooManyTries),
+        ] {
+            *rig.http.2.lock().unwrap() = json!({ "error": answer });
+            assert_eq!(a.redeem("X"), Err(expected));
+        }
     }
 
     #[test]

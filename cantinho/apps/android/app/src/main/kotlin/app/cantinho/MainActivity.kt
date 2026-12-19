@@ -49,7 +49,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun receive(intent: Intent) {
-        intent.data?.takeIf { it.scheme == "app.cantinho" }?.let { account.finish(it.toString()) }
+        intent.data?.takeIf { it.scheme == "app.cantinho" }?.let {
+            if (it.host == "entrar") model.invitedBy(it.toString()) else account.finish(it.toString())
+        }
         intent.data = null
     }
 
@@ -62,6 +64,8 @@ class MainActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
                     model.sync()
+                    // o sync pergunta ao servidor o que a conta pode
+                    account.refresh()
                     delay(15_000)
                 }
             }
@@ -73,7 +77,6 @@ class MainActivity : ComponentActivity() {
                 val accountError by account.error.collectAsState()
                 val error = coreError ?: accountError
                 val signed by account.state.collectAsState()
-                var skipped by rememberSaveable { mutableStateOf(false) }
                 val opened by model.opened.collectAsState()
                 val joining by model.joining.collectAsState()
                 val replacing by model.replacing.collectAsState()
@@ -105,11 +108,9 @@ class MainActivity : ComponentActivity() {
                         val item = current?.campaigns?.find { it.id == map?.campaign }
                         when {
                             current == null -> Text("Abrindo a mesa...")
-                            current.name == null -> when {
-                                signed is AccountState.Waiting || (signed is AccountState.SignedOut && !skipped) ->
-                                    SignInStep(signed, account::signIn, account::cancel) { skipped = true }
-                                else -> NameStep((signed as? AccountState.SignedIn)?.name.orEmpty(), model::setName)
-                            }
+                            entryStep(signed, current.name) == Step.CHOOSE -> SignInStep(signed, account::signIn, account::cancel)
+                            entryStep(signed, current.name) == Step.INVITE -> InviteStep(account::redeem, account::signOut)
+                            current.name == null -> NameStep((signed as? AccountState.SignedIn)?.name.orEmpty(), model::setName)
                             joining -> Joining(current.net, model::cancelJoining)
                             map != null && item != null -> MapScreen(
                                 map.board,
@@ -136,12 +137,14 @@ class MainActivity : ComponentActivity() {
                                 current,
                                 onOpen = { target ->
                                     model.select(target.id)
-                                    if (!target.gm && target.hasCode && current.net?.campaign != target.id) {
-                                        guard { model.ask { Core.reconnect(target.id) } }
+                                    if (!target.gm && (target.hasCode || target.internet) && current.net?.campaign != target.id) {
+                                        guard { model.ask { reconnect(target) } }
                                     }
                                 },
                                 onName = model::setName,
                                 onCreate = model::createCampaign,
+                                invited = model.invited,
+                                onInvited = { model.invited = null },
                                 onJoin = { code -> guard { model.join(code) } },
                                 onLeave = model::leave,
                                 onDelete = { id -> model.ask { Core.delete(id) } },

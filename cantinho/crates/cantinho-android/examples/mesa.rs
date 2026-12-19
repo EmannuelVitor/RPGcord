@@ -100,6 +100,7 @@ fn player(mut app: App, code: &str) {
             campaign,
             status,
             number,
+            ..
         }) = state.net
         else {
             println!("sem conexão");

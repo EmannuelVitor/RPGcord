@@ -4,6 +4,7 @@
 mod config;
 mod error;
 mod net;
+mod online;
 mod state;
 mod sync;
 
@@ -24,6 +25,7 @@ use serde_json::Value;
 use config::Config;
 pub use error::Error;
 use net::Net;
+pub use online::Internet;
 pub use state::{catalog, AppState, CampaignItem, Catalog, NetState, PresetItem};
 pub use sync::{Cloud, CloudState, Keep};
 
@@ -33,6 +35,9 @@ type Device = Shared<Store, SystemClock, OsEntropy>;
 const NAME_CHARS: usize = 80;
 
 pub struct App {
+    dir: PathBuf,
+    /// As mesas da internet em que a conta joga, da última consulta.
+    tables: Vec<Id>,
     me: Arc<Identity>,
     host: Device,
     config: Config,
@@ -53,6 +58,8 @@ impl App {
         let host = Arc::new(Mutex::new(host));
         let cloud = Cloud::open(&dir, host.clone())?;
         Ok(App {
+            dir,
+            tables: Vec::new(),
             me,
             host,
             config,
@@ -88,6 +95,7 @@ impl App {
             .into_iter()
             .map(|summary| CampaignItem {
                 has_code: self.config.codes.contains_key(&summary.campaign),
+                online: self.config.online.contains_key(&summary.campaign),
                 cloud: summary
                     .is_gm
                     .then(|| self.cloud.state_of(summary.campaign))
@@ -95,6 +103,25 @@ impl App {
                 summary,
             })
             .collect();
+        // mesas da conta que este aparelho ainda não abriu
+        let unseen: Vec<CampaignItem> = self
+            .tables
+            .iter()
+            .filter(|id| !campaigns.iter().any(|c| c.summary.campaign == **id))
+            .map(|&campaign| CampaignItem {
+                summary: Summary {
+                    campaign,
+                    name: None,
+                    gm: None,
+                    is_gm: false,
+                    damaged: false,
+                },
+                has_code: false,
+                online: true,
+                cloud: None,
+            })
+            .collect();
+        campaigns.extend(unseen);
         let remote = self.cloud.remote_only().into_iter();
         campaigns.extend(remote.map(|(campaign, name)| CampaignItem {
             summary: Summary {
@@ -105,6 +132,7 @@ impl App {
                 damaged: false,
             },
             has_code: false,
+            online: false,
             cloud: Some(CloudState::RemoteOnly),
         }));
         let host = self.host();
@@ -180,6 +208,8 @@ impl App {
         self.config.change(|data| {
             data.codes.remove(&campaign);
             data.ports.remove(&campaign);
+            data.online.remove(&campaign);
+            data.invites.remove(&campaign);
         })
     }
 

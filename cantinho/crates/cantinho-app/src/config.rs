@@ -21,6 +21,10 @@ pub struct Data {
     pub codes: BTreeMap<Id, String>,
     /// A porta de cada mesa aberta, para o código continuar valendo.
     pub ports: BTreeMap<Id, u16>,
+    /// A chave do mestre de cada mesa da internet em que se entrou.
+    pub online: BTreeMap<Id, String>,
+    /// O convite em vigor de cada mesa minha; o servidor só guarda o hash.
+    pub invites: BTreeMap<Id, String>,
 }
 
 pub struct Config {

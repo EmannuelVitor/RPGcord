@@ -23,15 +23,22 @@ use crate::{App, Error, NetState, Store};
 /// Quanto esperar o mestre confirmar a saída.
 const FAREWELL: Duration = Duration::from_secs(3);
 
+/// Por onde a mesa está ligada.
+pub(crate) enum How<L> {
+    /// Rede local, com o que só ela tem: o endereço anunciado ou o código digitado.
+    Lan(L),
+    Internet,
+}
+
 pub(crate) enum Net {
     Master {
         master: Master<Store, SystemClock, OsEntropy>,
         campaign: Id,
-        advertise: Ipv4Addr,
+        how: How<Ipv4Addr>,
     },
     Player {
         player: Player<Store, SystemClock, OsEntropy>,
-        code: String,
+        how: How<String>,
         target: Option<Id>,
     },
 }
@@ -52,17 +59,22 @@ impl Net {
             Net::Master {
                 master,
                 campaign,
-                advertise,
+                how,
             } => NetState::Master {
                 campaign: *campaign,
-                code: master.code(*advertise),
-                local_only: advertise.is_loopback(),
+                code: match how {
+                    How::Lan(advertise) => master.code(*advertise),
+                    How::Internet => String::new(),
+                },
+                online: matches!(how, How::Internet),
+                local_only: matches!(how, How::Lan(ip) if ip.is_loopback()),
                 waiting: master.waiting(),
                 connected: master.connected(),
             },
-            Net::Player { player, .. } => NetState::Player {
+            Net::Player { player, how, .. } => NetState::Player {
                 campaign: self.campaign(),
                 status: player.status(),
+                online: matches!(how, How::Internet),
                 number: short_number(me.id()),
             },
         }
@@ -99,7 +111,7 @@ impl App {
         self.net = Some(Net::Master {
             master,
             campaign,
-            advertise,
+            how: How::Lan(advertise),
         });
         Ok(())
     }
@@ -135,7 +147,7 @@ impl App {
         )?;
         self.net = Some(Net::Player {
             player,
-            code,
+            how: How::Lan(code),
             target,
         });
         Ok(())
@@ -180,7 +192,7 @@ impl App {
     pub(crate) fn remember_code(&mut self) -> Result<(), Error> {
         let Some(Net::Player {
             player,
-            code,
+            how: How::Lan(code),
             target,
         }) = &mut self.net
         else {

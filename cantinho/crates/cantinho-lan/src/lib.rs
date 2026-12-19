@@ -5,6 +5,7 @@ pub mod channel;
 #[cfg(test)]
 mod channel_tests;
 pub mod code;
+pub mod conn;
 pub mod frame;
 pub mod identity;
 mod link;
@@ -20,7 +21,7 @@ use std::{
 use cantinho_host::Host;
 use serde::Serialize;
 
-pub use master::{Master, Waiting};
+pub use master::{Door, Entry, Master, Waiting};
 pub use player::{Player, Status};
 
 /// O `Host` que a rede e a tela dividem.

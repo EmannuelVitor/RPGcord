@@ -65,4 +65,33 @@ class NetTest {
         assertEquals("Arquivo ilegível", title(unnamed.copy(damaged = true), null))
         assertEquals("Mesa", title(mine, null))
     }
+
+    @Test
+    fun readsATableOverTheInternet() {
+        val net = home("""{"role":"player","campaign":"c2","online":true,"status":{"state":"offline"},"number":"1"}""").net
+        assertEquals(Net.Player("c2", "offline", "1", internet = true), net)
+        assertEquals("O mestre não está online", networkNote(net, "c2"))
+        assertEquals("pela internet", networkNote(Net.Player("c2", "online", "1", internet = true), "c2"))
+        val list = parseHome(JSONObject("""{"campaigns":[{"campaign":"c2","online":true}],"net":null}""")).campaigns
+        assertEquals("Mesa pela internet", title(list.single(), null))
+    }
+
+    @Test
+    fun saysWhenTheTableIsOpenElsewhere() {
+        assertEquals("Aberta em outro aparelho", statusText("elsewhere", internet = true))
+    }
+
+    @Test
+    fun tellsAnInviteFromALocalCode() {
+        assertEquals(CodeKind.INTERNET, kindOfCode(" abcd-1234-efgh "))
+        assertEquals(CodeKind.LAN, kindOfCode("ABCDE-FGH12-34567-89ABC-DEFGH0"))
+        assertNull(kindOfCode("oi"))
+    }
+
+    @Test
+    fun takesTheCodeOnlyFromAnInviteLink() {
+        assertEquals("ABCD1234EFGH", inviteFromLink("app.cantinho://entrar#abcd1234efgh"))
+        listOf("app.cantinho://auth#ABCD1234EFGH", "app.cantinho://entrar#ABCD1234EFG", "app.cantinho://entrar#ABCD1234EFGH&x=1", "https://exemplo/#ABCD1234EFGH")
+            .forEach { assertNull(it, inviteFromLink(it)) }
+    }
 }

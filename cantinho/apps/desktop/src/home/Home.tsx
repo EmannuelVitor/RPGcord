@@ -1,5 +1,5 @@
 import { CloudDownload, CloudUpload, Crown, Dices, DoorOpen, Download, FileWarning, Info, LogIn, LogOut, Pencil, Plus, Trash2, Upload, Users } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AccountMenu } from "../account/AccountMenu";
 import type { AccountApi } from "../account/api";
 import { core, type Run } from "../core/api";
@@ -15,12 +15,12 @@ type Asking =
   | { kind: "new" | "join" | "name" | "restore" }
   | { kind: "remove" | "conflict"; item: CampaignItem };
 
-type Props = { account: AccountApi; state: AppState; run: Run; onOpen: (item: CampaignItem) => void; onJoin: (code: string) => void };
+type Props = { account: AccountApi; invited?: string; onInvited: () => void; state: AppState; run: Run; onOpen: (item: CampaignItem) => void; onJoin: (code: string) => void };
 
 const title = (item: CampaignItem, net: AppState["net"]) =>
-  item.name ?? (item.damaged ? "Arquivo ilegível" : isRemoved(net, item.campaign) ? "Mesa de que você foi removido" : "Mesa ainda não recebida");
+  item.name ?? (item.damaged ? "Arquivo ilegível" : isRemoved(net, item.campaign) ? "Mesa de que você foi removido" : item.online ? "Mesa pela internet" : "Mesa ainda não recebida");
 
-export function Home({ account, state, run, onOpen, onJoin }: Props) {
+export function Home({ account, invited, onInvited, state, run, onOpen, onJoin }: Props) {
   const [asking, setAsking] = useState<Asking>();
   const [text, setText] = useState("");
   const [description, setDescription] = useState("");
@@ -31,6 +31,12 @@ export function Home({ account, state, run, onOpen, onJoin }: Props) {
     setAsking(next);
   };
   const close = () => setAsking(undefined);
+
+  useEffect(() => {
+    if (!invited) return;
+    ask({ kind: "join" }, invited);
+    onInvited();
+  }, [invited, onInvited]);
   const done = async (action: () => Promise<unknown>) => {
     if (await run(action)) close();
   };

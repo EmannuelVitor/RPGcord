@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Convite do Cantinho do RPG da Yoru</title>
+<style>
+  body { background: #15110e; color: #f3eadc; font: 16px/1.5 system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0; }
+  main { max-width: 22rem; padding: 24px; text-align: center; }
+  output { display: block; margin: 16px 0; font: 600 28px ui-monospace, monospace; letter-spacing: .1em; color: #e8a33d; }
+  a, button { display: inline-block; margin: 4px; padding: 10px 16px; border-radius: 10px; border: 1px solid #e8a33d; background: none; color: inherit; font: inherit; text-decoration: none; cursor: pointer; }
+  a { background: #e8a33d; color: #15110e; }
+  [hidden] { display: none; }
+</style>
+<main>
+  <h1>Convite para uma mesa</h1>
+  <div id="invite" hidden>
+    <p>Se o Cantinho não abrir, copie o código e use <strong>Entrar com código</strong>.</p>
+    <output id="code"></output>
+    <a id="open">Abrir no Cantinho</a>
+    <button id="copy" type="button">Copiar</button>
+  </div>
+  <p id="bad">Este link de convite está incompleto. Peça outro ao mestre.</p>
+</main>
+<script>
+  const code = location.hash.slice(1).toUpperCase();
+  const $ = (id) => document.getElementById(id);
+  if (/^[0-9A-HJKMNP-TV-Z]{12}$/.test(code)) {
+    $("bad").hidden = true;
+    $("invite").hidden = false;
+    $("code").textContent = code;
+    $("open").href = "app.cantinho://entrar#" + code;
+    $("copy").onclick = () => navigator.clipboard.writeText(code).then(() => ($("copy").textContent = "Copiado"));
+    location.href = $("open").href;
+  }
+</script>
+</html>

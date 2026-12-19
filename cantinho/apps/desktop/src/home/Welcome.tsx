@@ -8,9 +8,10 @@ import { BrandMark } from "../ui/BrandMark";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 
-type Props = { run: Run; step: Step; api: AccountApi; onSkip: () => void };
+type Props = { run: Run; step: Step; api: AccountApi };
 
-export function Welcome({ run, step, api, onSkip }: Props) {
+export function Welcome({ run, step, api }: Props) {
+  const [invite, setInvite] = useState("");
   // null até a pessoa digitar: assim o nome da conta aparece mesmo se chegar depois
   const [typed, setTyped] = useState<string | null>(null);
   const name = typed ?? (api.account?.state === "signed_in" ? api.account.profile.name : "");
@@ -21,6 +22,7 @@ export function Welcome({ run, step, api, onSkip }: Props) {
         onSubmit={(event) => {
           event.preventDefault();
           if (step === "name") void run(() => core.setName(name));
+          if (step === "invite") void api.redeem(invite.replace(/[\s-]/g, "").toUpperCase());
         }}
       >
         <div className="flex flex-col items-center gap-2 text-center">
@@ -29,8 +31,17 @@ export function Welcome({ run, step, api, onSkip }: Props) {
         </div>
         {step === "choose" && (
           <>
+            <p className="text-center text-ink-dim">O Cantinho é só para convidados. Entre para continuar.</p>
             <SignIn api={api} />
-            <Button onClick={onSkip}>Usar sem conta</Button>
+          </>
+        )}
+        {step === "invite" && (
+          <>
+            <Field label="Código de convite" className="font-mono" value={invite} autoFocus onChange={(e) => setInvite(e.target.value)} />
+            <Button type="submit" tone="primary" disabled={!invite.trim()}>
+              Liberar acesso
+            </Button>
+            <Button onClick={() => void api.signOut()}>Sair da conta</Button>
           </>
         )}
         {step === "waiting" && (

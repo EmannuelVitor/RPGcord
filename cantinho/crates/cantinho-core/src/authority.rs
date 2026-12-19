@@ -106,6 +106,43 @@ fn cleaned(mut state: State) -> Result<State, ErrorCode> {
     Ok(state)
 }
 
+fn rekey_set(players: &mut BTreeSet<PlayerId>, old: PlayerId, new: PlayerId) {
+    if players.remove(&old) {
+        players.insert(new);
+    }
+}
+
+/// Tudo o que era de `old` no estado passa a ser de `new`.
+fn rekey_player(state: &mut State, old: PlayerId, new: PlayerId) {
+    let swap = |p: PlayerId| if p == old { new } else { p };
+    let set = |s: &mut BTreeSet<PlayerId>| rekey_set(s, old, new);
+    if let Some(member) = state.members.remove(&old) {
+        state.members.insert(new, member);
+    }
+    for character in state.characters.values_mut() {
+        character.owner = swap(character.owner);
+        set(&mut character.controllers);
+    }
+    for token in state.tokens.values_mut() {
+        token.locked_by = token.locked_by.map(swap);
+    }
+    for roll in &mut state.rolls {
+        roll.player = swap(roll.player);
+    }
+    set(&mut state.scene.excluded);
+    state.notes = std::mem::take(&mut state.notes)
+        .into_iter()
+        .map(|(author, mut note)| {
+            set(&mut note.with);
+            (swap(author), note)
+        })
+        .collect();
+    state.note_seq = std::mem::take(&mut state.note_seq)
+        .into_iter()
+        .map(|(author, seq)| (swap(author), seq))
+        .collect();
+}
+
 type Memory = VecDeque<(Id, Option<ErrorCode>)>;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -161,36 +198,9 @@ impl Backup {
     }
 
     fn rekey(&mut self, old: PlayerId, new: PlayerId) {
-        let swap = |p: PlayerId| if p == old { new } else { p };
-        let set = |s: &mut BTreeSet<PlayerId>| *s = s.iter().copied().map(swap).collect();
-        let state = &mut self.state;
-        state.gm = new;
-        if let Some(member) = state.members.remove(&old) {
-            state.members.insert(new, member);
-        }
-        for character in state.characters.values_mut() {
-            character.owner = swap(character.owner);
-            set(&mut character.controllers);
-        }
-        for token in state.tokens.values_mut() {
-            token.locked_by = token.locked_by.map(swap);
-        }
-        for roll in &mut state.rolls {
-            roll.player = swap(roll.player);
-        }
-        set(&mut state.scene.excluded);
-        state.notes = std::mem::take(&mut state.notes)
-            .into_iter()
-            .map(|(author, mut note)| {
-                set(&mut note.with);
-                (swap(author), note)
-            })
-            .collect();
-        state.note_seq = std::mem::take(&mut state.note_seq)
-            .into_iter()
-            .map(|(author, seq)| (swap(author), seq))
-            .collect();
-        set(&mut self.note.with);
+        self.state.gm = new;
+        rekey_player(&mut self.state, old, new);
+        rekey_set(&mut self.note.with, old, new);
     }
 
     fn checked(self) -> Result<Backup, ErrorCode> {
@@ -500,6 +510,38 @@ impl Authority {
                 transition
             }
         }
+    }
+
+    /// O participante `from` passa a jogar pelo aparelho `to`, com tudo o que era dele. O aparelho
+    /// antigo não recebe nada: para ele a mesa não acabou, só está aberta em outro lugar.
+    pub fn move_member(
+        &self,
+        from: PlayerId,
+        to: PlayerId,
+    ) -> Result<Transition<Authority>, ErrorCode> {
+        let members = &self.state.members;
+        if !members.contains_key(&from) {
+            return Err(ErrorCode::NotFound);
+        }
+        if from == self.state.gm || members.contains_key(&to) {
+            return Err(ErrorCode::Invalid);
+        }
+        let mut next = self.clone();
+        rekey_player(&mut next.state, from, to);
+        rekey_set(&mut next.note.with, from, to);
+        next.done.remove(&from);
+        next.state.revision += 1;
+        let gm = next.state.gm;
+        let others = next.state.members.keys().filter(|&&p| p != gm);
+        let outbound = others.map(|&p| next.message(p, next.full(p))).collect();
+        let events = vec![Event::Changed {
+            campaign: next.state.id,
+        }];
+        Ok(Transition {
+            next,
+            outbound,
+            events,
+        })
     }
 
     /// Adota o estado novo e avisa cada jogador do que mudou para ele.

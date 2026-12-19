@@ -1,7 +1,6 @@
 //! O lado do jogador: acha o mestre do código, espera a aceitação e reconecta sozinho.
 
 use std::{
-    net::{SocketAddr, TcpStream},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
@@ -19,10 +18,11 @@ use cantinho_store::Storage;
 use serde::Serialize;
 
 use crate::{
-    channel::connect,
+    channel::{connect_with, hello},
     code::Code,
+    conn::Dial,
     frame::{Frame, MAX_FRAME},
-    identity::Identity,
+    identity::{fingerprint, Identity},
     is_local,
     link::Link,
     lock, silent, Entropy, LanError, Limits, Notify, Shared, WAITING_FRAME,
@@ -39,6 +39,8 @@ pub enum Status {
     Offline,
     /// Recusado ou removido; não tenta de novo.
     Rejected,
+    /// Passei a jogar esta mesa por outro aparelho; não tenta de novo.
+    Elsewhere,
     /// Quem respondeu não é o mestre do código.
     WrongMaster,
 }
@@ -56,7 +58,9 @@ struct Inner<S: Storage, C: Clock, E: Entropy> {
     host: Shared<S, C, E>,
     me: Arc<Identity>,
     name: String,
-    code: Code,
+    dial: Arc<dyn Dial>,
+    is_master: Box<dyn Fn(PlayerId) -> bool + Send + Sync>,
+    proof: Vec<u8>,
     limits: Limits,
     /// A conexão atual e quem é o mestre nela.
     link: Mutex<Option<(PlayerId, Link)>>,
@@ -96,11 +100,60 @@ where
         if !is_local(*code.addr.ip()) {
             return Err(LanError::Invalid);
         }
+        let is_master = move |id| fingerprint(id) == code.master;
+        let dial = Arc::new(code.addr);
+        let is_master = Box::new(is_master);
+        Ok(Self::start(
+            host,
+            me,
+            name,
+            dial,
+            is_master,
+            Vec::new(),
+            limits,
+            notify,
+        ))
+    }
+
+    /// Entra por uma conexão qualquer, com o mestre já conhecido.
+    #[allow(clippy::too_many_arguments)]
+    pub fn join_on(
+        host: Shared<S, C, E>,
+        me: Arc<Identity>,
+        name: &str,
+        dial: Arc<dyn Dial>,
+        master: PlayerId,
+        proof: Vec<u8>,
+        limits: Limits,
+        notify: Notify,
+    ) -> Result<Self, LanError> {
+        if proof.len() > crate::channel::MAX_PROOF {
+            return Err(LanError::Invalid);
+        }
+        let is_master = Box::new(move |id| id == master);
+        Ok(Self::start(
+            host, me, name, dial, is_master, proof, limits, notify,
+        ))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn start(
+        host: Shared<S, C, E>,
+        me: Arc<Identity>,
+        name: &str,
+        dial: Arc<dyn Dial>,
+        is_master: Box<dyn Fn(PlayerId) -> bool + Send + Sync>,
+        proof: Vec<u8>,
+        limits: Limits,
+        notify: Notify,
+    ) -> Self {
         let inner = Arc::new(Inner {
             host,
             me,
             name: name.to_string(),
-            code,
+            dial,
+            is_master,
+            proof,
             limits,
             link: Mutex::new(None),
             status: Mutex::new(Status::Connecting),
@@ -109,7 +162,7 @@ where
         });
         let shared = inner.clone();
         thread::spawn(move || shared.run());
-        Ok(Player { inner })
+        Player { inner }
     }
 
     pub fn status(&self) -> Status {
@@ -177,16 +230,10 @@ impl<S: Storage, C: Clock, E: Entropy> Inner<S, C, E> {
     }
 
     fn session(&self) -> Result<End, LanError> {
-        let address = SocketAddr::V4(self.code.addr);
-        let stream = TcpStream::connect_timeout(&address, self.limits.handshake)
-            .map_err(|_| LanError::Io)?;
-        let (sender, mut receiver, master) = connect(
-            stream,
-            &self.me,
-            &self.name,
-            self.code.master,
-            self.limits.handshake,
-        )?;
+        let conn = self.dial.dial(self.limits.handshake)?;
+        let introduce = |key: &[u8]| hello(&self.me, &self.name, &self.proof, key);
+        let (sender, mut receiver, master) =
+            connect_with(conn, &self.is_master, introduce, self.limits.handshake)?;
         if self.stopped() {
             return Ok(End::Retry { was_online: false });
         }
@@ -209,6 +256,7 @@ impl<S: Storage, C: Clock, E: Entropy> Inner<S, C, E> {
                 Frame::Ping => {}
                 Frame::Waiting => self.set(Status::Waiting),
                 Frame::Rejected => return Ok(End::Final(Status::Rejected)),
+                Frame::Elsewhere => return Ok(End::Final(Status::Elsewhere)),
                 Frame::Welcome { campaign: welcome } => {
                     let mut host = lock(&self.host);
                     if self.stopped() {

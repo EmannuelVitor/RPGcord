@@ -1,7 +1,7 @@
 //! A ponta de saída de uma conexão: uma thread escreve, e quem manda nunca espera a rede.
 
 use std::{
-    net::{Shutdown, TcpStream},
+    net::Shutdown,
     sync::{
         atomic::{AtomicUsize, Ordering},
         mpsc::{sync_channel, RecvTimeoutError, SyncSender},
@@ -10,14 +10,14 @@ use std::{
     thread,
 };
 
-use crate::{channel::Sender, frame::Frame, LanError, Limits};
+use crate::{channel::Sender, conn::Conn, frame::Frame, LanError, Limits};
 
 /// Quadros que cabem na fila antes de desistir de um par lento.
 const QUEUE: usize = 1024;
 
 pub(crate) struct Link {
     frames: SyncSender<Frame>,
-    socket: TcpStream,
+    socket: Box<dyn Conn>,
     /// Bytes que ainda não saíram.
     pub queued: Arc<AtomicUsize>,
     /// Distingue esta conexão de outra da mesma pessoa.
@@ -29,7 +29,7 @@ impl Link {
     pub fn start(mut sender: Sender, serial: u64, limits: &Limits) -> Result<Link, LanError> {
         let socket = sender.socket()?;
         socket
-            .set_write_timeout(Some(limits.silence))
+            .write_timeout(Some(limits.silence))
             .map_err(|_| LanError::Io)?;
         let closing = sender.socket()?;
         let (frames, queue) = sync_channel::<Frame>(QUEUE);
@@ -44,7 +44,7 @@ impl Link {
                     Err(RecvTimeoutError::Disconnected) => break,
                 };
                 if sender.send(&frame).is_err() {
-                    let _ = closing.shutdown(Shutdown::Both);
+                    closing.shutdown(Shutdown::Both);
                     drop(queue);
                     pending.store(0, Ordering::SeqCst);
                     return;
@@ -52,7 +52,7 @@ impl Link {
                 pending.fetch_sub(size(&frame), Ordering::SeqCst);
             }
             // fechar só a escrita deixa o outro lado ler o que foi enviado
-            let _ = closing.shutdown(Shutdown::Write);
+            closing.shutdown(Shutdown::Write);
         });
         Ok(Link {
             frames,
@@ -73,7 +73,7 @@ impl Link {
 
     /// Encerra já, sem esperar a fila.
     pub fn cut(&self) {
-        let _ = self.socket.shutdown(Shutdown::Both);
+        self.socket.shutdown(Shutdown::Both);
     }
 }
 

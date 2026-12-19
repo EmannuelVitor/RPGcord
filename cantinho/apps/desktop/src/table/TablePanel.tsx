@@ -24,6 +24,7 @@ function Members({ state, item, run, view }: Props & { view: View }) {
   const [asking, setAsking] = useState<Asking>();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [block, setBlock] = useState(false);
   const net = netOf(state.net, item);
   const connected = net?.role === "master" ? net.connected : undefined;
   const close = () => setAsking(undefined);
@@ -46,7 +47,7 @@ function Members({ state, item, run, view }: Props & { view: View }) {
             <span className="min-w-0 flex-1 truncate">{member.name}</span>
             <span className="text-ink-faint">{[id === view.gm && "mestre", id === view.you && "você"].filter(Boolean).join(", ")}</span>
             {item.is_gm && id !== view.gm && (
-              <IconButton label={`Remover ${member.name}`} danger onClick={() => setAsking({ kind: "remove", id, name: member.name })}>
+              <IconButton label={`Remover ${member.name}`} danger onClick={() => { setBlock(false); setAsking({ kind: "remove", id, name: member.name }); }}>
                 <UserMinus size={16} />
               </IconButton>
             )}
@@ -71,8 +72,12 @@ function Members({ state, item, run, view }: Props & { view: View }) {
         </Dialog>
       )}
       {asking?.kind === "remove" && (
-        <Dialog title={`Remover ${asking.name}?`} confirm="Remover" tone="danger" onCancel={close} onConfirm={() => void done(() => core.execute(item.campaign, { type: "remove_member", player: asking.id }))}>
-          <p>A pessoa perde o acesso à mesa. Para voltar, precisa pedir para entrar de novo.</p>
+        <Dialog title={`Remover ${asking.name}?`} confirm="Remover" tone="danger" onCancel={close} onConfirm={() => void done(() => core.removeMember(item.campaign, asking.id, block))}>
+          <p>A pessoa perde o acesso à mesa. Para voltar, precisa entrar de novo.</p>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={block} onChange={(e) => setBlock(e.target.checked)} className="accent-(--color-accent)" />
+            Remover e bloquear (só vale para quem entrou pela internet)
+          </label>
         </Dialog>
       )}
     </section>

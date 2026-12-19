@@ -11,3 +11,7 @@ export function heading(view: View, { from, from_name, to }: Message) {
   if (from === view.you) return `Você sussurrou para ${view.members[to]?.name ?? "quem saiu"}`;
   return `${from_name} sussurrou para você`;
 }
+
+export function showEnd(element: Element | null) {
+  void element?.scrollIntoView({ block: "end" });
+}

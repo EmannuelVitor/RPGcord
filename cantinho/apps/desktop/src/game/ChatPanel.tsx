@@ -7,7 +7,7 @@ import { Button, IconButton } from "../ui/Button";
 import { Empty } from "../ui/Empty";
 import { inputStyle } from "../ui/Field";
 import { Select } from "../ui/Select";
-import { heading } from "./chat";
+import { heading, showEnd } from "./chat";
 
 type Props = { view: View; pending: Snapshot["pending"]; run: Run };
 
@@ -27,7 +27,7 @@ export function ChatPanel({ view, pending, run }: Props) {
   // quem saiu da mesa deixa de ser destino
   const target = view.members[to] ? to : "";
 
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [last]);
+  useEffect(() => showEnd(end.current), [last]);
 
   const attach = async (file?: File) => {
     if (file) await run(async () => setImage(await upload(file)));

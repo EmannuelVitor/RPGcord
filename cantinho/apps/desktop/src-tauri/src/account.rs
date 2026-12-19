@@ -42,7 +42,17 @@ impl SecretStore for Vault {
 }
 
 fn entry(key: &str) -> Result<keyring::Entry, CloudError> {
-    keyring::Entry::new("app.yoru.cantinho", key).map_err(|_| CloudError::Storage)
+    keyring::Entry::new(&service(), key).map_err(|_| CloudError::Storage)
+}
+
+fn service() -> String {
+    const NAME: &str = "app.yoru.cantinho";
+    // só ao desenvolver: a janela com pasta própria também tem a sua conta
+    #[cfg(debug_assertions)]
+    if let Some(dir) = std::env::var_os("CANTINHO_DADOS") {
+        return format!("{NAME}:{}", dir.to_string_lossy());
+    }
+    NAME.to_owned()
 }
 
 pub struct Account {

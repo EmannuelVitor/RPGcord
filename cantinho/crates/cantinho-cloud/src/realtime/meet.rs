@@ -2,6 +2,7 @@
 //! e espera o mestre responder ali.
 
 use std::{
+    collections::HashSet,
     sync::{
         mpsc::{Receiver, RecvTimeoutError},
         Arc,
@@ -25,6 +26,8 @@ pub trait Rendezvous: Send + Sync {
     fn connect(&self) -> Result<Arc<dyn Bus>, CloudError>;
     /// Deixa uma mensagem num tópico sem entrar nele.
     fn announce(&self, topic: &str, payload: Value) -> Result<(), CloudError>;
+    /// Os pares (conta, aparelho) de quem é membro. Só o dono da mesa.
+    fn devices(&self, campaign: &str) -> Result<Vec<(String, String)>, CloudError>;
 }
 
 fn lobby(campaign: &str) -> String {
@@ -90,6 +93,8 @@ pub fn acceptor(at: Arc<dyn Rendezvous>, campaign: &str) -> Box<dyn Accept> {
         campaign: campaign.into(),
         open: None,
         retry: Instant::now(),
+        known: HashSet::new(),
+        asked: None,
     })
 }
 
@@ -101,10 +106,24 @@ struct Acceptor {
     campaign: String,
     open: Option<(Arc<dyn Bus>, Receiver<Value>)>,
     retry: Instant,
+    /// Os aparelhos de membros já vistos, e quando se perguntou por eles.
+    known: HashSet<(String, String)>,
+    asked: Option<Instant>,
 }
 
 impl Acceptor {
-    fn answer(&self, bus: &Arc<dyn Bus>, call: &Value) -> Option<Box<dyn Conn>> {
+    /// Qualquer membro escreve no saguão: só um aparelho registrado de um membro abre canal.
+    fn is_member(&mut self, account: &str, key: &str) -> bool {
+        let pair = (account.to_owned(), key.to_owned());
+        if !self.known.contains(&pair) && self.asked.is_none_or(|at| at.elapsed() >= RETRY) {
+            self.asked = Some(Instant::now());
+            if let Ok(devices) = self.at.devices(&self.campaign) {
+                self.known = devices.into_iter().collect();
+            }
+        }
+        self.known.contains(&pair)
+    }
+    fn answer(&mut self, bus: &Arc<dyn Bus>, call: &Value) -> Option<Box<dyn Conn>> {
         // o aviso é escrito por outra pessoa, e vira parte de um endereço
         let part = |name: &str, ok: fn(char) -> bool| {
             let text = call[name].as_str()?;
@@ -115,6 +134,9 @@ impl Acceptor {
         let session = part("session", |c| {
             c.is_ascii_alphanumeric() || matches!(c, '-' | '_')
         })?;
+        if !self.is_member(account, key) {
+            return None;
+        }
         let topic = pair(&self.campaign, account, key);
         let messages = bus.join(&topic).ok()?;
         bus.send(&topic, json!({ "s": session, "ready": true }))
@@ -138,7 +160,10 @@ impl Accept for Acceptor {
         }
         let (bus, calls) = self.open.as_ref()?;
         match calls.recv_timeout(wait) {
-            Ok(call) => self.answer(&bus.clone(), &call),
+            Ok(call) => {
+                let bus = bus.clone();
+                self.answer(&bus, &call)
+            }
             Err(RecvTimeoutError::Timeout) => None,
             Err(RecvTimeoutError::Disconnected) => {
                 self.open = None;

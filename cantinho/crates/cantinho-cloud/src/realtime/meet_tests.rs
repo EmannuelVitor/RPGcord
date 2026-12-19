@@ -78,6 +78,10 @@ impl Rendezvous for As {
         self.0.publish(0, topic, payload);
         Ok(())
     }
+
+    fn devices(&self, _: &str) -> Result<Vec<(String, String)>, CloudError> {
+        Ok(vec![(ACCOUNT.into(), "cd".into())])
+    }
 }
 
 const ACCOUNT: &str = "00000000-0000-0000-0000-000000000002";
@@ -123,6 +127,18 @@ fn a_dial_becomes_a_conn_on_both_sides() {
 fn nobody_home_is_an_error() {
     let dial = dialer(Arc::new(As(Hub::default(), ACCOUNT)), "ab", "cd");
     assert!(dial.dial(Duration::from_millis(300)).is_err());
+}
+
+#[test]
+fn an_announcement_of_a_device_that_is_not_a_member_is_ignored() {
+    let hub = Hub::default();
+    let conns = serve(acceptor(Arc::new(As(hub.clone(), "mestre")), "ab"));
+    hub.publish(
+        0,
+        "mesa:ab",
+        json!({ "account": ACCOUNT, "key": "ee", "session": "ef" }),
+    );
+    assert!(conns.recv_timeout(Duration::from_millis(400)).is_err());
 }
 
 #[test]

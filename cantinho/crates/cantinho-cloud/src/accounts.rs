@@ -59,6 +59,11 @@ impl Rendezvous for Online {
         let (status, _) = http.post("/realtime/v1/api/broadcast", Some(&access.token), body)?;
         api::check(status)
     }
+
+    fn devices(&self, campaign: &str) -> Result<Vec<(String, String)>, CloudError> {
+        let devices = self.0.tables()?.member_devices(campaign)?;
+        Ok(devices.into_iter().map(|d| (d.account, d.key)).collect())
+    }
 }
 
 #[derive(Debug, PartialEq, Serialize)]

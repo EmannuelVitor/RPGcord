@@ -15,7 +15,8 @@ use crate::CloudError;
 
 /// Canais de mensagens por tópico, sobre uma conexão só.
 pub trait Bus: Send + Sync {
-    /// Passa a receber o que chega em `topic`. Entrar de novo encerra o recebedor anterior.
+    /// Passa a receber o que chega em `topic`. Entrar de novo não tira de quem já recebia:
+    /// um aviso falso no saguão não pode derrubar a conexão de outra pessoa.
     fn join(&self, topic: &str) -> Result<Receiver<Value>, CloudError>;
     fn send(&self, topic: &str, payload: Value) -> Result<(), CloudError>;
 }
@@ -116,7 +117,7 @@ impl Socket {
                 timing,
                 topics: HashMap::new(),
                 joining: HashMap::new(),
-                outbox: VecDeque::new(),
+                outbox: Vec::new(),
                 budget: BURST,
                 reference: 0,
                 current: String::new(),
@@ -152,9 +153,10 @@ struct Pump {
     wire: Box<dyn Wire>,
     token: Token,
     timing: Timing,
-    topics: HashMap<String, Sender<Value>>,
+    topics: HashMap<String, Vec<Sender<Value>>>,
     joining: HashMap<String, (String, Sender<Result<(), CloudError>>)>,
-    outbox: VecDeque<(String, Value)>,
+    /// Uma fila por tópico, atendidas em rodízio: um jogador não atrasa os outros.
+    outbox: Vec<(String, VecDeque<Value>)>,
     budget: f64,
     reference: u64,
     /// O token com que os canais estão autorizados.
@@ -178,7 +180,7 @@ impl Pump {
         while open || !self.outbox.is_empty() {
             loop {
                 match queue.try_recv() {
-                    Ok(Ask::Send(topic, payload)) => self.outbox.push_back((topic, payload)),
+                    Ok(Ask::Send(topic, payload)) => self.queue(topic, payload),
                     Ok(Ask::Join(topic, messages, answer)) => {
                         if self.join(topic, messages, answer).is_err() {
                             return;
@@ -194,7 +196,7 @@ impl Pump {
             self.budget = (self.budget + tick.elapsed().as_secs_f64() * PER_SECOND).min(BURST);
             tick = Instant::now();
             while self.budget >= 1.0 {
-                let Some((topic, payload)) = self.outbox.pop_front() else {
+                let Some((topic, payload)) = self.next() else {
                     break;
                 };
                 self.budget -= 1.0;
@@ -232,6 +234,26 @@ impl Pump {
         }
     }
 
+    fn queue(&mut self, topic: String, payload: Value) {
+        match self.outbox.iter_mut().find(|(name, _)| *name == topic) {
+            Some((_, waiting)) => waiting.push_back(payload),
+            None => self.outbox.push((topic, VecDeque::from([payload]))),
+        }
+    }
+
+    /// A próxima mensagem, do tópico da vez; ele vai para o fim do rodízio.
+    fn next(&mut self) -> Option<(String, Value)> {
+        if self.outbox.is_empty() {
+            return None;
+        }
+        let (topic, mut waiting) = self.outbox.remove(0);
+        let payload = waiting.pop_front()?;
+        if !waiting.is_empty() {
+            self.outbox.push((topic.clone(), waiting));
+        }
+        Some((topic, payload))
+    }
+
     fn join(
         &mut self,
         topic: String,
@@ -239,18 +261,20 @@ impl Pump {
         answer: Sender<Result<(), CloudError>>,
     ) -> Result<(), CloudError> {
         let full = format!("realtime:{topic}");
-        if self.topics.insert(full.clone(), messages).is_some() {
+        if let Some(receivers) = self.topics.get_mut(&full) {
+            receivers.push(messages);
             let _ = answer.send(Ok(()));
             return Ok(());
         }
         match (self.token)() {
-            Ok(token) => self.current = token,
+            // os canais já abertos recebem o token novo junto, senão venceriam no antigo
+            Ok(token) => self.adopt(token)?,
             Err(error) => {
-                self.topics.remove(&full);
                 let _ = answer.send(Err(error));
                 return Ok(());
             }
         }
+        self.topics.insert(full.clone(), vec![messages]);
         let payload = json!({
             "config": { "broadcast": { "self": false, "ack": false }, "private": true },
             "access_token": self.current,
@@ -265,7 +289,11 @@ impl Pump {
         let Ok(token) = (self.token)() else {
             return Ok(());
         };
-        if token == self.current || self.topics.is_empty() {
+        self.adopt(token)
+    }
+
+    fn adopt(&mut self, token: String) -> Result<(), CloudError> {
+        if token == self.current {
             return Ok(());
         }
         self.current = token;
@@ -284,8 +312,10 @@ impl Pump {
         let topic = message["topic"].as_str().unwrap_or_default().to_owned();
         match message["event"].as_str() {
             Some("broadcast") => {
-                if let Some(receiver) = self.topics.get(&topic) {
-                    let _ = receiver.send(message["payload"]["payload"].take());
+                if let Some(receivers) = self.topics.get_mut(&topic) {
+                    let payload = message["payload"]["payload"].take();
+                    // quem soltou o recebedor sai da lista
+                    receivers.retain(|receiver| receiver.send(payload.clone()).is_ok());
                 }
             }
             Some("phx_reply") => {
@@ -352,6 +382,10 @@ mod tests {
     }
 
     fn rig(answer: Option<&'static str>) -> Rig {
+        rig_checking(answer, Duration::from_millis(50))
+    }
+
+    fn rig_checking(answer: Option<&'static str>, token_check: Duration) -> Rig {
         let (reply, replies) = mpsc::channel();
         let seen = Arc::new(Mutex::new(Vec::new()));
         let token = Arc::new(Mutex::new("t1".to_string()));
@@ -364,7 +398,7 @@ mod tests {
         let current = token.clone();
         let timing = Timing {
             heartbeat: Duration::from_millis(100),
-            token_check: Duration::from_millis(50),
+            token_check,
             silence: Duration::from_millis(600),
             join: Duration::from_millis(400),
         };
@@ -427,6 +461,58 @@ mod tests {
                     && m["payload"]["access_token"] == "t2"
             })
         });
+    }
+
+    fn broadcast_to(topic: &str) -> String {
+        json!({ "topic": format!("realtime:{topic}"), "event": "broadcast",
+            "payload": { "payload": { "a": 1 } } })
+        .to_string()
+    }
+
+    #[test]
+    fn joining_again_keeps_the_earlier_receiver() {
+        let r = rig(Some("ok"));
+        let first = r.socket.join("mesa:c").unwrap();
+        let second = r.socket.join("mesa:c").unwrap();
+        r.server.send(broadcast_to("mesa:c")).unwrap();
+        for receiver in [first, second] {
+            assert!(receiver.recv_timeout(Duration::from_secs(2)).is_ok());
+        }
+    }
+
+    #[test]
+    fn a_join_with_a_new_token_renews_the_other_channels() {
+        let r = rig_checking(Some("ok"), Duration::from_secs(60));
+        let _first = r.socket.join("mesa:c").unwrap();
+        *r.token.lock().unwrap() = "t2".into();
+        let _second = r.socket.join("mesa:d").unwrap();
+        assert!(r
+            .seen
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|m| { m["event"] == "access_token" && m["topic"] == "realtime:mesa:c" }));
+    }
+
+    #[test]
+    fn a_busy_channel_does_not_hold_the_others_back() {
+        let r = rig(Some("ok"));
+        let _busy = r.socket.join("mesa:a").unwrap();
+        let _quiet = r.socket.join("mesa:b").unwrap();
+        for n in 0..40 {
+            r.socket.send("mesa:a", json!({ "n": n })).unwrap();
+        }
+        r.socket.send("mesa:b", json!({})).unwrap();
+        let position = || {
+            let seen = r.seen.lock().unwrap();
+            let mut sent = seen.iter().filter(|m| m["event"] == "broadcast");
+            sent.position(|m| m["topic"] == "realtime:mesa:b")
+        };
+        eventually("a mensagem do outro canal", || {
+            let _ = r.server.send("{}".into());
+            position().is_some()
+        });
+        assert!(position().unwrap() < 15, "{:?}", position());
     }
 
     #[test]

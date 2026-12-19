@@ -1,7 +1,7 @@
 import { ArrowLeft, BookOpen, CloudOff, Dices, Library, Map as MapIcon, MessageCircle, NotebookPen, ScrollText, Swords, UserRound, Users, X } from "lucide-react";
 import { type PointerEvent, type ReactNode, useEffect, useState } from "react";
 import type { Run } from "../core/api";
-import { unread } from "../game/chat";
+import { latest, tabs, unread } from "../game/chat";
 import { ChatPanel } from "../game/ChatPanel";
 import { DicePanel } from "../game/DicePanel";
 import { InitiativePanel } from "../game/InitiativePanel";
@@ -53,13 +53,18 @@ export function Table({ state, item, run, onBack }: Props) {
   const scene = view && isGm(view) ? sceneOf(view) : undefined;
   const net = netOf(state.net, item);
   const requests = net?.role === "master" ? net.waiting.length : 0;
-  // a última mensagem vista; o que já estava lá ao abrir a mesa conta como visto
-  const [seen, setSeen] = useState<string>();
-  const last = view ? (view.chat.at(-1)?.id ?? "") : undefined;
+  // a conversa aberta, e a última mensagem vista de cada uma
+  const [chosen, setTalk] = useState("");
+  const talk = view?.members[chosen] ? chosen : "";
+  const [seen, setSeen] = useState<Record<string, string>>();
+  const last = view?.chat.at(-1)?.id;
   useEffect(() => {
-    if (last !== undefined && (seen === undefined || panel === "chat")) setSeen(last);
-  }, [last, seen, panel]);
-  const news = view && seen !== undefined && panel !== "chat" ? unread(view, seen) : 0;
+    if (!view) return;
+    const newest = latest(view);
+    // o que já estava lá ao abrir a mesa conta como visto
+    setSeen((now) => (!now ? newest : panel === "chat" && newest[talk] ? { ...now, [talk]: newest[talk] } : now));
+  }, [!view, last, panel, talk]);
+  const news = view && seen && panel !== "chat" ? tabs(view).reduce((sum, [who]) => sum + unread(view, seen, who), 0) : 0;
 
   /** Trocar de painel larga o pincel e a luz em edição. */
   const show = (next?: PanelName) => {
@@ -132,7 +137,7 @@ export function Table({ state, item, run, onBack }: Props) {
             {panel === "cena" && view && scene ? (
               <ScenePanel view={view} scene={scene} run={run} tool={tool} onTool={setTool} onEditLight={setEditing} />
             ) : panel === "chat" && view ? (
-              <ChatPanel view={view} pending={pending} run={run} />
+              <ChatPanel view={view} pending={pending} run={run} talk={talk} onTalk={setTalk} seen={seen ?? {}} />
             ) : panel === "ficha" && view ? (
               <SheetPanel view={view} pending={pending} run={run} />
             ) : panel === "dados" && view ? (

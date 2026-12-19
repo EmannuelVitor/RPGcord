@@ -1,6 +1,8 @@
-import { ArrowLeft, BookOpen, CloudOff, Dices, Library, Map as MapIcon, NotebookPen, ScrollText, Swords, UserRound, Users, X } from "lucide-react";
+import { ArrowLeft, BookOpen, CloudOff, Dices, Library, Map as MapIcon, MessageCircle, NotebookPen, ScrollText, Swords, UserRound, Users, X } from "lucide-react";
 import { type PointerEvent, type ReactNode, useEffect, useState } from "react";
 import type { Run } from "../core/api";
+import { unread } from "../game/chat";
+import { ChatPanel } from "../game/ChatPanel";
 import { DicePanel } from "../game/DicePanel";
 import { InitiativePanel } from "../game/InitiativePanel";
 import { SheetPanel } from "../game/SheetPanel";
@@ -21,6 +23,7 @@ type Props = { state: AppState; item: CampaignItem; run: Run; onBack: () => void
 
 const PANELS = {
   mesa: ["Mesa", Users],
+  chat: ["Chat", MessageCircle],
   cena: ["Cena", MapIcon],
   ficha: ["Ficha", ScrollText],
   dados: ["Dados", Dices],
@@ -33,7 +36,7 @@ const PANELS = {
 
 type PanelName = keyof typeof PANELS;
 
-const ALL = ["ficha", "dados", "iniciativa", "diario", "notas"] as const;
+const ALL = ["chat", "ficha", "dados", "iniciativa", "diario", "notas"] as const;
 
 const GM_ONLY = ["npcs", "preparar"] as const;
 
@@ -50,6 +53,13 @@ export function Table({ state, item, run, onBack }: Props) {
   const scene = view && isGm(view) ? sceneOf(view) : undefined;
   const net = netOf(state.net, item);
   const requests = net?.role === "master" ? net.waiting.length : 0;
+  // a última mensagem vista; o que já estava lá ao abrir a mesa conta como visto
+  const [seen, setSeen] = useState<string>();
+  const last = view ? (view.chat.at(-1)?.id ?? "") : undefined;
+  useEffect(() => {
+    if (last !== undefined && (seen === undefined || panel === "chat")) setSeen(last);
+  }, [last, seen, panel]);
+  const news = view && seen !== undefined && panel !== "chat" ? unread(view, seen) : 0;
 
   /** Trocar de painel larga o pincel e a luz em edição. */
   const show = (next?: PanelName) => {
@@ -86,7 +96,7 @@ export function Table({ state, item, run, onBack }: Props) {
         <span aria-hidden className="my-1 h-px w-10 bg-line" />
         {tab("mesa", { badge: requests })}
         {scene && tab("cena")}
-        {[...ALL, ...(secrets ? GM_ONLY : [])].map((key) => tab(key, { disabled: !view }))}
+        {[...ALL, ...(secrets ? GM_ONLY : [])].map((key) => tab(key, { disabled: !view, badge: key === "chat" ? news : 0 }))}
       </nav>
       <main className="flex min-w-0 flex-1 flex-col">
         <header className="flex min-h-16 flex-col justify-center border-b border-line px-5 py-2">
@@ -121,6 +131,8 @@ export function Table({ state, item, run, onBack }: Props) {
           <div className="panel flex-1 overflow-y-auto p-4">
             {panel === "cena" && view && scene ? (
               <ScenePanel view={view} scene={scene} run={run} tool={tool} onTool={setTool} onEditLight={setEditing} />
+            ) : panel === "chat" && view ? (
+              <ChatPanel view={view} pending={pending} run={run} />
             ) : panel === "ficha" && view ? (
               <SheetPanel view={view} pending={pending} run={run} />
             ) : panel === "dados" && view ? (

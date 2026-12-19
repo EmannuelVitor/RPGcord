@@ -87,6 +87,8 @@ export type Roll = {
   created_at: number;
 };
 
+export type Message = { id: Id; from: PlayerId; from_name: string; to: PlayerId | null; text: string; image: ImageRef | null; created_at: number };
+
 export type Initiative = {
   entries: { id: Id; token: Id | null; name: string; value: number }[];
   active: Id | null;
@@ -163,6 +165,7 @@ export type Command =
   | { type: "apply_preset"; preset: string }
   | { type: "roll"; spec: RollSpec }
   | { type: "delete_roll"; id: Id }
+  | { type: "say"; text: string; to: PlayerId | null; image: ImageRef | null }
   | { type: "set_initiative"; initiative: Initiative }
   | { type: "advance_initiative"; forward: boolean }
   | { type: "roll_initiative" }
@@ -188,6 +191,8 @@ export type View = {
   members: Record<PlayerId, { name: string; character: Id | null }>;
   template: Template;
   rolls: Roll[];
+  /** As mensagens que posso ler. */
+  chat: Message[];
   initiative: Initiative;
   characters: Record<Id, Character>;
   scene: "away" | { here: Scene };

@@ -6,7 +6,8 @@ import type { ImageRef, Message, Snapshot, View } from "../core/types";
 import { Button, IconButton } from "../ui/Button";
 import { Empty } from "../ui/Empty";
 import { inputStyle } from "../ui/Field";
-import { conversation, showEnd, tabs, unread } from "./chat";
+import { color, conversation, sameSpeaker, showEnd, tabs, unread } from "./chat";
+import { rollerName } from "./rolls";
 
 type Props = {
   view: View;
@@ -55,16 +56,17 @@ export function ChatPanel({ view, pending, run, talk, onTalk, seen }: Props) {
           const news = who === talk ? 0 : unread(view, seen, who);
           return (
             <Button key={who} role="tab" aria-selected={who === talk} tone={who === talk ? "soft" : "quiet"} className="shrink-0" onClick={() => onTalk(who)}>
+              {who && <span aria-hidden className="size-2 rounded-full" style={{ background: color(view, who) }} />}
               {name}
               {news > 0 && <span className="rounded-full bg-accent px-1.5 text-micro font-semibold text-bg-deep">{news}</span>}
             </Button>
           );
         })}
       </div>
-      <section className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto" aria-live="polite">
+      <section className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto" aria-live="polite">
         {!messages.length && <Empty>Nenhuma mensagem ainda.</Empty>}
-        {messages.map((message) => (
-          <Bubble key={message.id} view={view} message={message} onOpen={setOpen} />
+        {messages.map((message, i) => (
+          <Bubble key={message.id} view={view} message={message} joined={sameSpeaker(messages[i - 1], message)} onOpen={setOpen} />
         ))}
         <div ref={end} />
       </section>
@@ -87,24 +89,45 @@ export function ChatPanel({ view, pending, run, talk, onTalk, seen }: Props) {
   );
 }
 
-function Bubble({ view, message, onOpen }: { view: View; message: Message; onOpen: (hash: string) => void }) {
+/** As minhas à direita; as dos outros à esquerda, com a inicial e o nome na cor de cada um. */
+function Bubble({ view, message, joined, onOpen }: { view: View; message: Message; joined: boolean; onOpen: (hash: string) => void }) {
   const url = useImage(message.image?.hash);
   const mine = message.from === view.you;
+  const tint = color(view, message.from);
+  const name = rollerName(view, message.from, message.from_name);
   return (
-    <article className={`rounded-card px-3 py-2 ${mine ? "bg-selected" : "bg-surface-elevated"} ${message.to ? "border border-accent-deep" : ""}`}>
-      <p className="flex justify-between gap-2 text-meta text-ink-faint">
-        <span className="truncate font-medium text-ink-dim">{mine ? "Você" : message.from_name}</span>
-        <time>{HOUR.format(message.created_at)}</time>
-      </p>
-      {message.text && <p className="whitespace-pre-wrap break-words">{message.text}</p>}
-      {message.image &&
-        (url ? (
-          <button type="button" className="mt-1 cursor-zoom-in" onClick={() => onOpen(message.image!.hash)}>
-            <img src={url} alt={`Imagem de ${message.from_name}`} className="max-h-60 rounded-control" />
-          </button>
-        ) : (
-          <p className="text-ink-faint">Recebendo imagem…</p>
-        ))}
+    <article className={`flex gap-2 ${mine ? "flex-row-reverse" : ""} ${joined ? "" : "mt-2"}`}>
+      {!mine && (
+        <span aria-hidden className={`flex size-8 shrink-0 items-center justify-center rounded-full font-semibold text-bg-deep ${joined ? "invisible h-0" : ""}`} style={{ background: tint }}>
+          {name.slice(0, 1).toUpperCase()}
+        </span>
+      )}
+      <div className={`flex min-w-0 max-w-[85%] flex-col ${mine ? "items-end" : "items-start"}`}>
+        {!joined && (
+          <p className="flex items-baseline gap-2">
+            <span className="font-semibold" style={{ color: tint }}>
+              {mine ? "Você" : name}
+              {view.gm === message.from && !mine && " · Mestre"}
+            </span>
+            <time className="text-meta text-ink-faint">{HOUR.format(message.created_at)}</time>
+          </p>
+        )}
+        <div
+          title={HOUR.format(message.created_at)}
+          className={`rounded-card px-3 py-2 text-base leading-relaxed text-ink ${mine ? "border-r-4" : "border-l-4"}`}
+          style={{ borderColor: tint, background: `color-mix(in srgb, ${tint} 14%, transparent)` }}
+        >
+          {message.text && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.text}</p>}
+          {message.image &&
+            (url ? (
+              <button type="button" className="mt-1 cursor-zoom-in" onClick={() => onOpen(message.image!.hash)}>
+                <img src={url} alt={`Imagem de ${message.from_name}`} className="max-h-60 rounded-control" />
+              </button>
+            ) : (
+              <p className="text-ink-faint">Recebendo imagem…</p>
+            ))}
+        </div>
+      </div>
     </article>
   );
 }

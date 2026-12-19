@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { View } from "../core/types";
-import { conversation, latest, showEnd, tabs, unread } from "./chat";
+import { color, COLORS, conversation, latest, MASTER_COLOR, sameSpeaker, showEnd, tabs, unread } from "./chat";
 
 const message = (id: string, from: string, to: string | null = null) => ({ id, from, from_name: from.toUpperCase(), to, text: "oi", image: null, created_at: 0 });
 const members = { bia: { name: "Bia" }, eu: { name: "Eu" }, zeca: { name: "Zeca" } };
@@ -26,6 +26,22 @@ describe("o chat", () => {
     expect(unread(view, latest(view), "bia")).toBe(0);
     // a última vista já saiu da lista
     expect(unread(view, { "": "0" }, "")).toBe(2);
+  });
+
+  it("dá uma cor a cada pessoa, igual em todos os PCs, e a do mestre é só dele", () => {
+    expect(color(view, "zeca")).toBe(MASTER_COLOR);
+    expect([color(view, "bia"), color(view, "eu")]).toEqual(COLORS.slice(0, 2));
+    expect(color({ ...view, you: "bia" }, "eu")).toBe(color(view, "eu"));
+    expect(COLORS).not.toContain(color(view, "saiu"));
+    expect(new Set([...COLORS, MASTER_COLOR]).size).toBe(16);
+  });
+
+  it("junta as mensagens seguidas de uma mesma pessoa", () => {
+    expect(sameSpeaker(undefined, message("1", "bia"))).toBe(false);
+    expect(sameSpeaker(message("1", "bia"), message("2", "bia"))).toBe(true);
+    expect(sameSpeaker(message("1", "zeca"), message("2", "bia"))).toBe(false);
+    // depois de uma pausa, o nome volta
+    expect(sameSpeaker(message("1", "bia"), { ...message("2", "bia"), created_at: 6 * 60_000 })).toBe(false);
   });
 
   it("rola até o fim sem devolver nada, ou o React tomaria por limpeza do efeito", () => {

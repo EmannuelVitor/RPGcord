@@ -22,6 +22,26 @@ export function unread(view: View, seen: Record<string, string>, who: string) {
   return messages.slice(last + 1).filter((m) => m.from !== view.you).length;
 }
 
+export const MASTER_COLOR = "#f5b85c";
+
+/** Uma para cada jogador de uma mesa cheia, todas legíveis no fundo escuro. */
+export const COLORS = [
+  "#6fd3ff", "#ff8fa3", "#8ee68a", "#c9a6ff", "#ff9f5a", "#4fe0c8", "#f48ce0", "#e6e265",
+  "#8fb0ff", "#ff7a7a", "#b7e36b", "#67c7a0", "#d7a58a", "#a9c4d6", "#e2b8ff",
+];
+
+/** A cor vem da ordem dos membros, que é a mesma em todos os PCs. */
+export function color(view: View, player: string) {
+  if (player === view.gm) return MASTER_COLOR;
+  const players = Object.keys(view.members).filter((id) => id !== view.gm).sort();
+  return COLORS[players.indexOf(player)] ?? "#9a93ad";
+}
+
+const PAUSE_MS = 5 * 60_000;
+
+export const sameSpeaker = (before: Message | undefined, message: Message) =>
+  before?.from === message.from && message.created_at - before.created_at < PAUSE_MS;
+
 export function showEnd(element: Element | null) {
   void element?.scrollIntoView({ block: "end" });
 }

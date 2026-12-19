@@ -12,14 +12,15 @@ use crate::{
     error::ErrorCode,
     id::{Id, PlayerId},
     initiative::{Entry, Initiative},
+    map::ImageRef,
     map::Scene,
     note::{Note, MAX_NOTE_SEQ},
     pieces::{self, Asset, Token, TokenKind, MAX_ASSETS},
     presets::template_from_preset,
     sheet::{clean_value, fitted_fields, json_len, normalize_template, Template, MAX_SHEET_BYTES},
     state::{
-        campaign_texts, required_name, Character, Member, Roll, State, MAX_CHARACTERS, MAX_MEMBERS,
-        MAX_ROLLS,
+        campaign_texts, required_name, Character, Member, Message, Roll, State, MAX_CHARACTERS,
+        MAX_CHAT, MAX_CHAT_CHARS, MAX_MEMBERS, MAX_ROLLS,
     },
     text::clean_text,
 };
@@ -68,6 +69,11 @@ pub enum Command {
     },
     DeleteRoll {
         id: Id,
+    },
+    Say {
+        text: String,
+        to: Option<PlayerId>,
+        image: Option<ImageRef>,
     },
     /// A cena inteira: névoa, luzes, limites e quem está fora.
     SetScene {
@@ -332,6 +338,26 @@ pub fn apply(
             });
             while next.rolls.len() > MAX_ROLLS {
                 next.rolls.pop_front();
+            }
+        }
+        Command::Say { text, to, image } => {
+            let text = clean_text(text, MAX_CHAT_CHARS);
+            let image = ImageRef::checked(image);
+            let nobody = to.is_some_and(|to| to == author || !next.members.contains_key(&to));
+            if nobody || (text.trim().is_empty() && image.is_none()) {
+                return Err(ErrorCode::Invalid);
+            }
+            next.chat.push_back(Message {
+                id: Id::random(env.entropy),
+                from: author,
+                from_name: author_name,
+                to: *to,
+                text: text.trim().into(),
+                image,
+                created_at: env.now_ms,
+            });
+            while next.chat.len() > MAX_CHAT {
+                next.chat.pop_front();
             }
         }
         Command::DeleteRoll { id } => {

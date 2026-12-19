@@ -10,7 +10,7 @@ use crate::{
     error::ErrorCode,
     id::{Id, PlayerId},
     initiative::Initiative,
-    map::Scene,
+    map::{ImageRef, Scene},
     note::Note,
     pieces::{Asset, Token},
     presets::default_template,
@@ -21,6 +21,8 @@ use crate::{
 pub const MAX_MEMBERS: usize = 16;
 pub const MAX_CHARACTERS: usize = 100;
 pub const MAX_ROLLS: usize = 200;
+pub const MAX_CHAT: usize = 200;
+pub const MAX_CHAT_CHARS: usize = 1000;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Member {
@@ -66,6 +68,24 @@ pub struct Roll {
     pub created_at: u64,
 }
 
+/// Uma mensagem do chat; com `to`, um sussurro que só os dois leem.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Message {
+    pub id: Id,
+    pub from: PlayerId,
+    pub from_name: String,
+    pub to: Option<PlayerId>,
+    pub text: String,
+    pub image: Option<ImageRef>,
+    pub created_at: u64,
+}
+
+impl Message {
+    pub fn read_by(&self, who: PlayerId) -> bool {
+        self.to.is_none_or(|to| to == who || self.from == who)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct State {
     pub id: Id,
@@ -77,6 +97,8 @@ pub struct State {
     pub template: Template,
     pub characters: BTreeMap<Id, Character>,
     pub rolls: VecDeque<Roll>,
+    #[serde(default)]
+    pub chat: VecDeque<Message>,
     #[serde(default)]
     pub journal: String,
     #[serde(default)]
@@ -137,6 +159,7 @@ impl State {
             template: default_template(),
             characters: BTreeMap::new(),
             rolls: VecDeque::new(),
+            chat: VecDeque::new(),
             journal: String::new(),
             initiative: Initiative::default(),
             scene: Scene::default(),

@@ -230,3 +230,39 @@ fn the_same_image_is_handed_out_once_until_the_player_reconnects() {
     t.gm.receive(who(2), &want).unwrap();
     assert_eq!(t.gm.take_outbox().len(), 1);
 }
+
+#[test]
+fn a_picture_a_player_says_reaches_the_master() {
+    let mut t = Table::new();
+    let image = t.ana.add_image(&webp(9, 50), 8, 8).unwrap();
+    let say = Command::Say {
+        text: String::new(),
+        to: None,
+        image: Some(image.clone()),
+    };
+    t.ana.execute(t.campaign, say).unwrap();
+    t.pump();
+    assert_eq!(t.gm.image(&image.hash), Some(webp(9, 50)));
+}
+
+#[test]
+fn a_player_cannot_push_a_picture_that_is_too_big_or_forged() {
+    let mut t = Table::new();
+    let image = t.gm.add_image(&webp(10, 50), 8, 8).unwrap();
+    let forged = t.message(Body::Image {
+        hash: image.hash.clone(),
+        data: webp(11, 50),
+    });
+    assert_eq!(t.gm.receive(who(2), &forged), Err(ErrorCode::Protocol));
+    let huge = webp(12, MAX_IMAGE_BYTES + 1);
+    let big = t.message(Body::Image {
+        hash: "0".repeat(64),
+        data: huge,
+    });
+    assert_eq!(t.gm.receive(who(2), &big), Err(ErrorCode::Protocol));
+    let stranger = t.message(Body::Image {
+        hash: image.hash.clone(),
+        data: webp(10, 50),
+    });
+    assert_eq!(t.gm.receive(who(9), &stranger), Err(ErrorCode::Forbidden));
+}

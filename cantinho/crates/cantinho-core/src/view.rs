@@ -12,7 +12,7 @@ use crate::{
     note::{OwnNote, Sharing},
     pieces::{visible_assets, visible_tokens, Asset, Token, TokenKind},
     sheet::{default_value, shown_fields, Template},
-    state::{Character, Member, Roll, State},
+    state::{Character, Member, Message, Roll, State},
 };
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -27,6 +27,9 @@ pub struct View {
     pub template: Template,
     pub characters: BTreeMap<Id, Character>,
     pub rolls: Vec<Roll>,
+    /// As mensagens que posso ler.
+    #[serde(default)]
+    pub chat: Vec<Message>,
     #[serde(default)]
     pub journal: String,
     #[serde(default)]
@@ -60,10 +63,12 @@ impl View {
             .assets
             .values()
             .filter_map(|asset| asset.image.as_ref());
+        let chat = self.chat.iter().filter_map(|m| m.image.as_ref());
         scene
             .into_iter()
             .chain(tokens)
             .chain(assets)
+            .chain(chat)
             .map(|image| image.hash.as_str())
             .collect()
     }
@@ -120,6 +125,10 @@ pub struct Delta {
     pub rolls_added: Vec<Roll>,
     pub rolls_removed: Vec<Id>,
     #[serde(default)]
+    pub chat_added: Vec<Message>,
+    #[serde(default)]
+    pub chat_removed: Vec<Id>,
+    #[serde(default)]
     pub journal: Option<String>,
     #[serde(default)]
     pub initiative: Option<Initiative>,
@@ -161,6 +170,12 @@ pub fn view_for(state: &State, who: PlayerId) -> Option<View> {
         template: state.template.clone(),
         characters,
         rolls: state.rolls.iter().cloned().collect(),
+        chat: state
+            .chat
+            .iter()
+            .filter(|m| m.read_by(who))
+            .cloned()
+            .collect(),
         journal: state.journal.clone(),
         mine: OwnNote {
             seq: state.note_seq.get(&who).copied().unwrap_or(0),
@@ -246,7 +261,16 @@ pub fn diff(old: &View, new: &View) -> Delta {
         .then(|| (new.name.clone(), new.description.clone()));
     let old_rolls: BTreeSet<Id> = old.rolls.iter().map(|r| r.id).collect();
     let new_rolls: BTreeSet<Id> = new.rolls.iter().map(|r| r.id).collect();
+    let old_chat: BTreeSet<Id> = old.chat.iter().map(|m| m.id).collect();
+    let new_chat: BTreeSet<Id> = new.chat.iter().map(|m| m.id).collect();
     Delta {
+        chat_added: new
+            .chat
+            .iter()
+            .filter(|m| !old_chat.contains(&m.id))
+            .cloned()
+            .collect(),
+        chat_removed: old_chat.difference(&new_chat).copied().collect(),
         base: old.revision,
         revision: new.revision,
         meta,
@@ -305,6 +329,8 @@ pub fn patch(view: &View, delta: &Delta) -> Option<View> {
     delta.characters.apply(&mut next.characters);
     next.rolls.retain(|r| !delta.rolls_removed.contains(&r.id));
     next.rolls.extend(delta.rolls_added.iter().cloned());
+    next.chat.retain(|m| !delta.chat_removed.contains(&m.id));
+    next.chat.extend(delta.chat_added.iter().cloned());
     Some(next)
 }
 

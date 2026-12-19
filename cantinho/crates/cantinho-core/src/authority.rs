@@ -10,13 +10,17 @@ use crate::{
     env::Env,
     error::ErrorCode,
     id::{Id, PlayerId},
+    map::ImageRef,
     note::{Note, MAX_NOTE_SEQ},
     pieces::{Token, TokenKind, MAX_ASSETS, MAX_TOKENS},
     protocol::{
         decode, encode, load, save, Body, Envelope, Event, Outbound, Transition, MAX_MESSAGE_BYTES,
     },
     sheet::{normalize_template, Template},
-    state::{campaign_texts, required_name, State, MAX_CHARACTERS, MAX_MEMBERS, MAX_ROLLS},
+    state::{
+        campaign_texts, required_name, State, MAX_CHARACTERS, MAX_CHAT, MAX_CHAT_CHARS,
+        MAX_MEMBERS, MAX_ROLLS,
+    },
     text::{clean_line, clean_text},
     view::{diff, view_for},
 };
@@ -88,6 +92,11 @@ fn cleaned(mut state: State) -> Result<State, ErrorCode> {
         roll.player_name = clean_line(&roll.player_name, 80);
         roll.outcome.results.truncate(20);
     }
+    for message in &mut state.chat {
+        message.from_name = clean_line(&message.from_name, 80);
+        message.text = clean_text(&message.text, MAX_CHAT_CHARS);
+        message.image = ImageRef::checked(&message.image);
+    }
     let (gm, members) = (state.gm, &state.members);
     state.notes.retain(|author, note| {
         *note = note.cleaned();
@@ -128,6 +137,10 @@ fn rekey_player(state: &mut State, old: PlayerId, new: PlayerId) {
     }
     for roll in &mut state.rolls {
         roll.player = swap(roll.player);
+    }
+    for message in &mut state.chat {
+        message.from = swap(message.from);
+        message.to = message.to.map(swap);
     }
     set(&mut state.scene.excluded);
     state.notes = std::mem::take(&mut state.notes)
@@ -214,6 +227,7 @@ impl Backup {
             && state.members.len() <= MAX_MEMBERS
             && state.characters.len() <= MAX_CHARACTERS
             && state.rolls.len() <= MAX_ROLLS
+            && state.chat.len() <= MAX_CHAT
             && state.creatures.len() <= MAX_CREATURES
             && state.npcs.len() <= MAX_NPCS
             && state.tokens.len() <= MAX_TOKENS
@@ -259,6 +273,7 @@ impl Authority {
         });
         let assets = state.assets.values().filter_map(|a| a.image.as_ref());
         let creatures = state.creatures.values().filter_map(|c| c.image.as_ref());
+        let chat = state.chat.iter().filter_map(|m| m.image.as_ref());
         state
             .scene
             .image
@@ -266,6 +281,7 @@ impl Authority {
             .chain(tokens)
             .chain(assets)
             .chain(creatures)
+            .chain(chat)
             .map(|image| image.hash.clone())
             .collect()
     }
@@ -309,6 +325,9 @@ impl Authority {
     pub fn backup(&self) -> Vec<u8> {
         let mut state = self.state.clone();
         state.notes.retain(|author, _| *author == state.gm);
+        // sussurros entre jogadores não vão para o arquivo nem para a nuvem
+        let gm = state.gm;
+        state.chat.retain(|message| message.read_by(gm));
         save(
             BACKUP,
             &Backup {

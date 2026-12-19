@@ -440,8 +440,16 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
         hash: &str,
         data: &[u8],
     ) -> Result<(), ErrorCode> {
-        let Some(Slot::Player(replica)) = self.campaigns.get(&campaign) else {
-            return Err(ErrorCode::Protocol);
+        let replica = match self.campaigns.get(&campaign) {
+            Some(Slot::Player(replica)) => replica,
+            // a imagem que um membro vai dizer no chat chega antes da mensagem
+            Some(Slot::Gm(authority)) => {
+                if view_for(authority.state(), from).is_none() {
+                    return Err(ErrorCode::Forbidden);
+                }
+                return self.put_image(hash, data).map_err(|_| ErrorCode::Protocol);
+            }
+            _ => return Err(ErrorCode::Protocol),
         };
         if from != replica.gm() {
             return Err(ErrorCode::Forbidden);
@@ -536,10 +544,14 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
         self.wanted.retain(|(campaign, _)| {
             !matches!(campaigns.get(campaign), Some(Slot::Player(r)) if r.gm() == peer)
         });
-        for slot in self.campaigns.values() {
+        let mut waiting = Vec::new();
+        for (campaign, slot) in &self.campaigns {
             if let Slot::Player(replica) = slot {
-                self.outbox.extend(replica.connected(peer).outbound);
+                waiting.push((*campaign, replica.connected(peer).outbound));
             }
+        }
+        for (campaign, outbound) in waiting {
+            self.queue_to_gm(campaign, outbound);
         }
         Ok(())
     }
@@ -591,6 +603,25 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
         Ok(())
     }
 
+    /// Como jogador: a imagem de uma mensagem do chat segue na frente do comando.
+    fn queue_to_gm(&mut self, campaign: Id, outbound: Vec<Outbound>) {
+        for message in outbound {
+            let image = match decode(&message.bytes).map(|envelope| envelope.body) {
+                Ok(Body::Command {
+                    command: Command::Say { image, .. },
+                    ..
+                }) => image,
+                _ => None,
+            };
+            if let Some(hash) = image.map(|image| image.hash) {
+                if let Some(data) = self.image(&hash) {
+                    self.send(campaign, message.to, Body::Image { hash, data });
+                }
+            }
+            self.outbox.push(message);
+        }
+    }
+
     fn commit_player(
         &mut self,
         campaign: Id,
@@ -602,7 +633,7 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
         }
         let before = self.images_in_view(campaign);
         self.campaigns.insert(campaign, Slot::Player(t.next));
-        self.outbox.extend(t.outbound);
+        self.queue_to_gm(campaign, t.outbound);
         self.events.extend(t.events);
         self.request_images(campaign, &before);
         Ok(())

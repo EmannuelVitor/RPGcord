@@ -1,10 +1,11 @@
-import { Eye, Plus, ScrollText, Trash2, Users } from "lucide-react";
+import { Eye, ImagePlus, Plus, ScrollText, Trash2, Users } from "lucide-react";
 import { useState } from "react";
 import { core, editSheet, newId, type Run } from "../core/api";
 import type { Category, Command, Id, Snapshot, View } from "../core/types";
 import { isGm } from "../map/pieces";
 import { Button } from "../ui/Button";
 import { Check } from "../ui/Check";
+import { upload, useImage } from "../core/image";
 import { Commit } from "../ui/Commit";
 import { Dialog } from "../ui/Dialog";
 import { Select } from "../ui/Select";
@@ -30,6 +31,7 @@ export function SheetPanel({ view, pending, run }: Props) {
   const canCreate = gm || !characters.some((c) => c.owner === view.you);
   const doomed = deleting ? view.characters[deleting] : undefined;
   const send = (command: Command) => run(() => core.execute(view.campaign, command));
+  const portrait = useImage(character?.image?.hash);
 
   const create = async () => {
     setBusy(true);
@@ -71,11 +73,25 @@ export function SheetPanel({ view, pending, run }: Props) {
                 </svg>
                 <span className="mb-1 font-display text-lg font-semibold text-ink">{Array.from(character.name)[0]?.toUpperCase() || "?"}</span>
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="eyebrow flex items-center gap-1.5 text-accent"><ScrollText size={13} /> Modelo</p>
                 <p className="truncate font-display text-base font-semibold" title={view.template.name}>{view.template.name}</p>
               </div>
+              {!readOnly && character.image && (
+                <Button tone="ghost" onClick={() => void send({ type: "set_portrait", id: character.id, image: null })}>Tirar imagem</Button>
+              )}
             </div>
+            {portrait && <img src={portrait} alt={`Imagem de ${character.name}`} className="max-h-56 rounded-card object-contain" />}
+            {!readOnly && (
+              <label className="flex cursor-pointer items-center gap-1.5 text-body-sm text-accent">
+                <ImagePlus size={15} /> {character.image ? "Trocar imagem" : "Imagem da personagem"}
+                <input type="file" accept="image/*" className="sr-only" onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) void run(async () => core.execute(view.campaign, { type: "set_portrait", id: character.id, image: await upload(file) }));
+                }} />
+              </label>
+            )}
             <Commit label="Nome do personagem" value={character.name} maxLength={100} onCommit={(name) => send({ type: "update_character", id: character.id, name, fields: {} })} />
             {readOnly && <p className="flex items-center gap-1.5 text-body-sm text-ink-dim"><Eye size={15} /> Somente leitura</p>}
           </section>

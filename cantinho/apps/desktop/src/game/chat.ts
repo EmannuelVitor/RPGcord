@@ -53,6 +53,23 @@ export function takenColors(view: View) {
   return taken;
 }
 
+/** O nome que se está escrevendo depois de um @, no fim do texto. */
+export const mentionQuery = (text: string) => text.match(/(?:^|\s)@([^\s@]*)$/u)?.[1];
+
+export const insertMention = (text: string, name: string) => text.replace(/@[^\s@]*$/u, `@${name.trim()} `);
+
+/** O texto em pedaços, marcando os que citam alguém da mesa. */
+export function mentions(text: string, names: string[]) {
+  // o nome mais comprido primeiro, para "Ana Clara" não virar "Ana"
+  const found = names.map((n) => n.trim()).filter(Boolean).sort((a, b) => b.length - a.length);
+  if (!found.length) return [{ text, mention: false }];
+  const escaped = found.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return text
+    .split(new RegExp(`(@(?:${escaped.join("|")}))`, "giu"))
+    .map((part, i) => ({ text: part, mention: i % 2 === 1 }))
+    .filter((part) => part.text);
+}
+
 const PAUSE_MS = 5 * 60_000;
 
 export const sameSpeaker = (before: Message | undefined, message: Message) =>

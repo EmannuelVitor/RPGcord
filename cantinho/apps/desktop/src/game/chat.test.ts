@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { View } from "../core/types";
-import { CHAT_COLORS, color, conversation, GM_CHAT_COLOR, latest, sameSpeaker, showEnd, tabs, takenColors, unread } from "./chat";
+import { CHAT_COLORS, color, conversation, GM_CHAT_COLOR, latest, sameSpeaker, showEnd, tabs, takenColors, unread, insertMention, mentionQuery, mentions } from "./chat";
 
 const message = (id: string, from: string, to: string | null = null) => ({ id, from, from_name: from.toUpperCase(), to, text: "oi", image: null, created_at: 0 });
 const members = { bia: { name: "Bia" }, eu: { name: "Eu" }, zeca: { name: "Zeca" } };
@@ -59,5 +59,17 @@ describe("o chat", () => {
     // no WebView2 atual, scrollIntoView devolve uma promessa
     const element = { scrollIntoView: () => Promise.resolve() } as unknown as Element;
     expect(showEnd(element)).toBeUndefined();
+  });
+});
+
+describe("menções", () => {
+  it("completa o nome depois do @", () => {
+    expect(mentionQuery("oi @an")).toBe("an");
+    expect(mentionQuery("email@casa")).toBeUndefined();
+    expect(insertMention("oi @an", "Ana Clara")).toBe("oi @Ana Clara ");
+  });
+  it("marca o nome mais comprido e não interpreta símbolos", () => {
+    expect(mentions("vai @Ana Clara", ["Ana", "Ana Clara"])).toEqual([{ text: "vai ", mention: false }, { text: "@Ana Clara", mention: true }]);
+    expect(mentions("@a.b e @axb", ["a.b"]).filter((p) => p.mention).map((p) => p.text)).toEqual(["@a.b"]);
   });
 });

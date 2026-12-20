@@ -15,6 +15,7 @@ fn say(text: &str, to: Option<u8>) -> Command {
         text: text.into(),
         to: to.map(who),
         image: None,
+        spoiler: false,
     }
 }
 
@@ -130,6 +131,7 @@ fn a_picture_needs_no_text_and_is_needed_only_by_who_reads_it() {
         text: String::new(),
         to: Some(who(B)),
         image: Some(picture()),
+        spoiler: false,
     };
     let s = run(&table(), A, command).unwrap();
     let images = |by| view_for(&s, who(by)).unwrap().images().len();
@@ -167,4 +169,26 @@ fn a_backup_does_not_carry_whispers_between_players() {
     };
     let restored = Authority::restore(Backup::read(&backup, who(GM)).unwrap(), None, &mut env);
     assert_eq!(read(restored.next.state(), GM), ["mesa", "para o mestre"]);
+}
+
+#[test]
+fn a_portrait_is_set_only_by_who_plays_the_sheet_and_reaches_who_sees_it() {
+    let s = table();
+    let id = *s
+        .characters
+        .iter()
+        .find(|(_, c)| c.owner == who(A))
+        .unwrap()
+        .0;
+    let set = Command::SetPortrait {
+        id,
+        image: Some(picture()),
+    };
+    assert_eq!(run(&s, B, set.clone()), Err(ErrorCode::Forbidden));
+    let s = run(&s, A, set).unwrap();
+    assert!(view_for(&s, who(A))
+        .unwrap()
+        .images()
+        .contains(picture().hash.as_str()));
+    assert!(Authority::new(s).images().contains(&picture().hash));
 }

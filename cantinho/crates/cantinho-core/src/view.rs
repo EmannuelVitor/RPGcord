@@ -64,8 +64,10 @@ impl View {
             .values()
             .filter_map(|asset| asset.image.as_ref());
         let chat = self.chat.iter().filter_map(|m| m.image.as_ref());
+        let portraits = self.characters.values().filter_map(|c| c.image.as_ref());
         scene
             .into_iter()
+            .chain(portraits)
             .chain(tokens)
             .chain(assets)
             .chain(chat)

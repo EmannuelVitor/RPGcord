@@ -42,6 +42,8 @@ pub struct Character {
     pub controllers: BTreeSet<PlayerId>,
     pub name: String,
     pub fields: BTreeMap<String, FieldValue>,
+    #[serde(default)]
+    pub image: Option<ImageRef>,
 }
 
 impl Character {
@@ -53,6 +55,7 @@ impl Character {
             controllers: BTreeSet::from([owner]),
             name: String::new(),
             fields: BTreeMap::new(),
+            image: None,
         };
         character.rename(name);
         character
@@ -82,6 +85,8 @@ pub struct Message {
     pub to: Option<PlayerId>,
     pub text: String,
     pub image: Option<ImageRef>,
+    #[serde(default)]
+    pub spoiler: bool,
     pub created_at: u64,
 }
 

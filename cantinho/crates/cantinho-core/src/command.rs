@@ -60,6 +60,10 @@ pub enum Command {
     DeleteCharacter {
         id: Id,
     },
+    SetPortrait {
+        id: Id,
+        image: Option<ImageRef>,
+    },
     LinkCharacter {
         player: PlayerId,
         character: Option<Id>,
@@ -77,6 +81,8 @@ pub enum Command {
         text: String,
         to: Option<PlayerId>,
         image: Option<ImageRef>,
+        #[serde(default)]
+        spoiler: bool,
     },
     /// A cena inteira: névoa, luzes, limites e quem está fora.
     SetScene {
@@ -301,6 +307,11 @@ pub fn apply(
             }
             write_fields(character, &next.template, fields)?;
         }
+        Command::SetPortrait { id, image } => {
+            let character = next.characters.get_mut(id).ok_or(ErrorCode::NotFound)?;
+            allow(is_gm || character.controllers.contains(&author))?;
+            character.image = ImageRef::checked(image);
+        }
         Command::DeleteCharacter { id } => {
             let character = next.characters.get(id).ok_or(ErrorCode::NotFound)?;
             allow(is_gm || character.owner == author)?;
@@ -358,7 +369,12 @@ pub fn apply(
             let member = next.members.get_mut(&author).ok_or(ErrorCode::NotMember)?;
             member.chat_color = Some(*color);
         }
-        Command::Say { text, to, image } => {
+        Command::Say {
+            text,
+            to,
+            image,
+            spoiler,
+        } => {
             let text = clean_text(text, MAX_CHAT_CHARS);
             let image = ImageRef::checked(image);
             let nobody = to.is_some_and(|to| to == author || !next.members.contains_key(&to));
@@ -372,6 +388,7 @@ pub fn apply(
                 to: *to,
                 text: text.trim().into(),
                 image,
+                spoiler: *spoiler,
                 created_at: env.now_ms,
             });
             while next.chat.len() > MAX_CHAT {

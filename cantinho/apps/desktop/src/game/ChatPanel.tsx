@@ -1,11 +1,11 @@
-import { Crown, ImagePlus, LockKeyhole, Maximize2, Send, Users, X } from "lucide-react";
+import { Crown, EyeOff, ImagePlus, LockKeyhole, Maximize2, Send, Users, X } from "lucide-react";
 import { type FormEvent, Fragment, useEffect, useRef, useState } from "react";
 import { core, type Run } from "../core/api";
 import { upload, useImage } from "../core/image";
 import type { ImageRef, Message, Snapshot, View } from "../core/types";
 import { Button, IconButton } from "../ui/Button";
 import { Empty } from "../ui/Empty";
-import { color, conversation, sameSpeaker, showEnd, tabs, unread } from "./chat";
+import { color, conversation, insertMention, mentionQuery, mentions, sameSpeaker, showEnd, tabs, unread } from "./chat";
 import { ChatColor } from "./ChatColor";
 import { rollerName } from "./rolls";
 
@@ -20,12 +20,12 @@ type Props = {
 
 const HOUR = new Intl.DateTimeFormat("pt-BR", { timeStyle: "short" });
 const DAY = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", year: "numeric" });
-type Draft = { text?: string; image?: ImageRef };
+type Draft = { text?: string; image?: ImageRef; spoiler?: boolean };
 
 export function ChatPanel({ view, pending, run, talk, onTalk, seen }: Props) {
   // Um sussurro em edição não acompanha a troca de aba para a mesa.
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
-  const { text = "", image } = drafts[talk] ?? {};
+  const { text = "", image, spoiler = false } = drafts[talk] ?? {};
   const edit = (patch: Draft) => setDrafts((all) => ({ ...all, [talk]: { ...all[talk], ...patch } }));
   const [open, setOpen] = useState<string>();
   const [sending, setSending] = useState(false);
@@ -37,6 +37,12 @@ export function ChatPanel({ view, pending, run, talk, onTalk, seen }: Props) {
   const choices = tabs(view);
   const messages = conversation(view, talk);
   const last = messages.at(-1)?.id;
+
+  const query = mentionQuery(text)?.toLocaleLowerCase("pt-BR");
+  const suggestions = query === undefined ? [] : Object.entries(view.members)
+    .filter(([id, m]) => id !== view.you && m.name.toLocaleLowerCase("pt-BR").startsWith(query))
+    .slice(0, 5);
+  const field = useRef<HTMLInputElement>(null);
 
   useEffect(() => showEnd(end.current), [talk, last]);
 
@@ -52,8 +58,8 @@ export function ChatPanel({ view, pending, run, talk, onTalk, seen }: Props) {
     event.preventDefault();
     if (sending || attaching || (!text.trim() && !image)) return;
     setSending(true);
-    if (await run(() => core.execute(view.campaign, { type: "say", text, to: talk || null, image: image ?? null }))) {
-      edit({ text: "", image: undefined });
+    if (await run(() => core.execute(view.campaign, { type: "say", text, to: talk || null, image: image ?? null, spoiler }))) {
+      edit({ text: "", image: undefined, spoiler: false });
     }
     setSending(false);
   };
@@ -116,12 +122,25 @@ export function ChatPanel({ view, pending, run, talk, onTalk, seen }: Props) {
           </p>
         )}
         {image && <Picture image={image} onRemove={() => edit({ image: undefined })} />}
+        {suggestions.length > 0 && (
+          <div role="group" aria-label="Mencionar" className="flex flex-wrap gap-1">
+            {suggestions.map(([id, m]) => (
+              <Button key={id} tone="soft" className="text-body-sm" onClick={() => { edit({ text: insertMention(text, m.name) }); field.current?.focus(); }}>
+                @{m.name}
+              </Button>
+            ))}
+          </div>
+        )}
         <div className="@container flex items-center gap-1">
           <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => void attach(e.target.files?.[0])} />
           <IconButton label="Anexar imagem" className="size-9" disabled={sending || attaching} onClick={() => picker.current?.click()}>
             <ImagePlus size={18} />
           </IconButton>
+          <IconButton label="Marcar como spoiler" aria-pressed={spoiler} className={`size-9 ${spoiler ? "bg-selected text-accent" : ""}`} disabled={sending} onClick={() => edit({ spoiler: !spoiler })}>
+            <EyeOff size={18} />
+          </IconButton>
           <input
+            ref={field}
             aria-label="Mensagem"
             aria-describedby={talk ? "destino-sussurro" : undefined}
             placeholder={talk ? "Sussurro" : "Mensagem para a mesa"}
@@ -147,6 +166,9 @@ function Bubble({ view, message, joined, onOpen }: { view: View; message: Messag
   const mine = message.from === view.you;
   const tint = color(view, message.from);
   const name = rollerName(view, message.from, message.from_name);
+  const [revealed, setRevealed] = useState(false);
+  const hidden = !!message.spoiler && !revealed;
+  const names = Object.values(view.members).map((m) => m.name);
   return (
     <article className={`flex gap-2.5 ${mine ? "flex-row-reverse" : ""} ${joined ? "" : "mt-3"}`}>
       {!mine && (
@@ -168,8 +190,17 @@ function Bubble({ view, message, joined, onOpen }: { view: View; message: Messag
           className={`max-w-full rounded-window border px-3.5 py-2.5 text-[15px] leading-relaxed text-ink ${mine ? "rounded-tr-sm" : "rounded-tl-sm"}`}
           style={{ borderColor: `color-mix(in srgb, ${tint} 18%, transparent)`, background: `color-mix(in srgb, ${tint} ${mine ? 17 : 6}%, var(--color-surface-elevated))` }}
         >
-          {message.text && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.text}</p>}
-          {message.image &&
+          {hidden && (
+            <button type="button" className="flex cursor-pointer items-center gap-2 text-ink-dim" onClick={() => setRevealed(true)}>
+              <EyeOff size={15} /> Spoiler, clique para ver
+            </button>
+          )}
+          {!hidden && message.text && (
+            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {mentions(message.text, names).map((part, i) => (part.mention ? <strong key={i} className="text-accent">{part.text}</strong> : part.text))}
+            </p>
+          )}
+          {!hidden && message.image &&
             (url ? (
               <button type="button" className="group relative block max-w-full cursor-zoom-in rounded-control not-first:mt-2" onClick={() => onOpen(message.image!.hash)}>
                 <img src={url} alt={`Imagem de ${message.from_name}`} className="max-h-60 rounded-control object-contain" />

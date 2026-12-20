@@ -85,6 +85,7 @@ fn cleaned(mut state: State) -> Result<State, ErrorCode> {
     for (id, character) in &mut state.characters {
         character.id = *id;
         character.name = clean_line(&character.name, 100);
+        character.image = ImageRef::checked(&character.image);
         character
             .controllers
             .retain(|p| state.members.contains_key(p));
@@ -275,6 +276,7 @@ impl Authority {
         let assets = state.assets.values().filter_map(|a| a.image.as_ref());
         let creatures = state.creatures.values().filter_map(|c| c.image.as_ref());
         let chat = state.chat.iter().filter_map(|m| m.image.as_ref());
+        let portraits = state.characters.values().filter_map(|c| c.image.as_ref());
         state
             .scene
             .image
@@ -283,6 +285,7 @@ impl Authority {
             .chain(assets)
             .chain(creatures)
             .chain(chat)
+            .chain(portraits)
             .map(|image| image.hash.clone())
             .collect()
     }

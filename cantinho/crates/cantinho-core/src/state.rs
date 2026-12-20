@@ -23,11 +23,16 @@ pub const MAX_CHARACTERS: usize = 100;
 pub const MAX_ROLLS: usize = 200;
 pub const MAX_CHAT: usize = 200;
 pub const MAX_CHAT_CHARS: usize = 1000;
+// Índices da paleta de chat do app. O dourado é reservado ao mestre.
+pub const CHAT_COLORS: u8 = 20;
+pub const GM_CHAT_COLOR: u8 = 15;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Member {
     pub name: String,
     pub character: Option<Id>,
+    #[serde(default)]
+    pub chat_color: Option<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -137,6 +142,29 @@ pub(crate) fn campaign_texts(name: &str, description: &str) -> Result<(String, S
 }
 
 impl State {
+    /// Mantém a cor de quem já está na mesa. Nas campanhas antigas, a ordem
+    /// dos IDs reproduz a distribuição que a interface usava antes.
+    pub(crate) fn assign_chat_colors(&mut self) {
+        let mut used = BTreeSet::from([GM_CHAT_COLOR]);
+        for (&who, member) in &mut self.members {
+            if who == self.gm
+                && member
+                    .chat_color
+                    .is_none_or(|c| c == GM_CHAT_COLOR || c >= CHAT_COLORS)
+            {
+                member.chat_color = Some(GM_CHAT_COLOR);
+            } else {
+                member.chat_color = member
+                    .chat_color
+                    .filter(|&c| c < CHAT_COLORS && used.insert(c));
+            }
+        }
+        let mut free = (0..CHAT_COLORS).filter(|color| !used.contains(color));
+        for member in self.members.values_mut().filter(|m| m.chat_color.is_none()) {
+            member.chat_color = free.next();
+        }
+    }
+
     pub fn new(
         id: Id,
         gm: PlayerId,
@@ -148,6 +176,7 @@ impl State {
         let member = Member {
             name: required_name(gm_name, 80)?,
             character: None,
+            chat_color: Some(GM_CHAT_COLOR),
         };
         Ok(State {
             id,

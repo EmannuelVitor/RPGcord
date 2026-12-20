@@ -6,7 +6,7 @@ use crate::{
     env::{Env, FixedEntropy},
     error::ErrorCode,
     map::ImageRef,
-    state::{State, MAX_CHAT},
+    state::{State, CHAT_COLORS, GM_CHAT_COLOR, MAX_CHAT},
     view::{diff, patch, view_for},
 };
 
@@ -29,6 +29,76 @@ fn picture() -> ImageRef {
 fn read(state: &State, by: u8) -> Vec<String> {
     let view = view_for(state, who(by)).unwrap();
     view.chat.into_iter().map(|m| m.text).collect()
+}
+
+#[test]
+fn a_color_change_reaches_every_view_and_survives_reopening() {
+    let start = table();
+    let changed = run(&start, A, Command::SetChatColor { color: 8 }).unwrap();
+    let saved = Authority::new(changed).to_bytes();
+    let reopened = Authority::from_bytes(&saved).unwrap();
+    for who_sees in [GM, A, B] {
+        let before = view_for(&start, who(who_sees)).unwrap();
+        let after = view_for(reopened.state(), who(who_sees)).unwrap();
+        assert_eq!(after.members[&who(A)].chat_color, Some(8));
+        assert_eq!(after.members[&who(B)], before.members[&who(B)]);
+        assert_eq!(patch(&before, &diff(&before, &after)), Some(after));
+    }
+}
+
+#[test]
+fn a_legacy_campaign_keeps_its_colors_despite_members_joining_and_leaving() {
+    let mut old = serde_json::to_value(Authority::new(table())).unwrap();
+    for member in old["state"]["members"]
+        .as_object_mut()
+        .unwrap()
+        .values_mut()
+    {
+        member.as_object_mut().unwrap().remove("chat_color");
+    }
+    let reopened = Authority::from_bytes(&crate::protocol::save("authority", &old)).unwrap();
+    let start = reopened.state();
+    assert_eq!(start.members[&who(GM)].chat_color, Some(GM_CHAT_COLOR));
+    assert_eq!(start.members[&who(A)].chat_color, Some(0));
+    assert_eq!(start.members[&who(B)].chat_color, Some(1));
+    let joined = run(
+        start,
+        GM,
+        Command::AddMember {
+            player: who(0),
+            name: "Lia".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(joined.members[&who(0)].chat_color, Some(2));
+    let left = run(&joined, A, Command::Leave).unwrap();
+    assert_eq!(left.members[&who(B)].chat_color, Some(1));
+    assert_eq!(left.members[&who(0)].chat_color, Some(2));
+}
+
+#[test]
+fn colors_are_exclusive_and_only_the_gm_can_use_gold() {
+    let picked = run(&table(), GM, Command::SetChatColor { color: 19 }).unwrap();
+    assert_eq!(picked.members[&who(GM)].chat_color, Some(19));
+    for color in [19, GM_CHAT_COLOR, CHAT_COLORS, u8::MAX] {
+        assert_eq!(
+            run(&picked, A, Command::SetChatColor { color }),
+            Err(ErrorCode::Invalid)
+        );
+    }
+    let restored = run(
+        &picked,
+        GM,
+        Command::SetChatColor {
+            color: GM_CHAT_COLOR,
+        },
+    )
+    .unwrap();
+    assert_eq!(restored.members[&who(GM)].chat_color, Some(GM_CHAT_COLOR));
+    assert_eq!(
+        run(&picked, STRANGER, Command::SetChatColor { color: 4 }),
+        Err(ErrorCode::NotMember)
+    );
 }
 
 #[test]

@@ -24,6 +24,7 @@ fn copy() -> Vec<u8> {
         Member {
             name: "Ana".into(),
             character: None,
+            chat_color: Some(0),
         },
     );
     let mut hero = Character::new(id(2), old, "Brum");

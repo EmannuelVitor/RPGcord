@@ -19,8 +19,8 @@ use crate::{
     presets::template_from_preset,
     sheet::{clean_value, fitted_fields, json_len, normalize_template, Template, MAX_SHEET_BYTES},
     state::{
-        campaign_texts, required_name, Character, Member, Message, Roll, State, MAX_CHARACTERS,
-        MAX_CHAT, MAX_CHAT_CHARS, MAX_MEMBERS, MAX_ROLLS,
+        campaign_texts, required_name, Character, Member, Message, Roll, State, CHAT_COLORS,
+        GM_CHAT_COLOR, MAX_CHARACTERS, MAX_CHAT, MAX_CHAT_CHARS, MAX_MEMBERS, MAX_ROLLS,
     },
     text::clean_text,
 };
@@ -69,6 +69,9 @@ pub enum Command {
     },
     DeleteRoll {
         id: Id,
+    },
+    SetChatColor {
+        color: u8,
     },
     Say {
         text: String,
@@ -234,8 +237,10 @@ pub fn apply(
             let member = Member {
                 name: required_name(name, 80)?,
                 character: None,
+                chat_color: None,
             };
             next.members.insert(*player, member);
+            next.assign_chat_colors();
         }
         Command::RemoveMember { player } => {
             allow(is_gm)?;
@@ -339,6 +344,19 @@ pub fn apply(
             while next.rolls.len() > MAX_ROLLS {
                 next.rolls.pop_front();
             }
+        }
+        Command::SetChatColor { color } => {
+            if *color >= CHAT_COLORS
+                || (*color == GM_CHAT_COLOR && !is_gm)
+                || state
+                    .members
+                    .iter()
+                    .any(|(&who, m)| who != author && m.chat_color == Some(*color))
+            {
+                return Err(ErrorCode::Invalid);
+            }
+            let member = next.members.get_mut(&author).ok_or(ErrorCode::NotMember)?;
+            member.chat_color = Some(*color);
         }
         Command::Say { text, to, image } => {
             let text = clean_text(text, MAX_CHAT_CHARS);

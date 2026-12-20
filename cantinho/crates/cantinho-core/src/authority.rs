@@ -75,6 +75,7 @@ fn cleaned(mut state: State) -> Result<State, ErrorCode> {
         .values()
         .map(|n| (n.id, n.normalized(n.created_at, n.updated_at)))
         .collect();
+    state.assign_chat_colors();
     for member in state.members.values_mut() {
         member.name = required_name(&member.name, 80)?;
         member.character = member
@@ -426,7 +427,9 @@ impl Authority {
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Authority, ErrorCode> {
-        load(KIND, bytes)
+        let mut authority: Authority = load(KIND, bytes)?;
+        authority.state.assign_chat_colors();
+        Ok(authority)
     }
 
     /// Comando do próprio mestre.

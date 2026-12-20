@@ -519,6 +519,7 @@ mod tests {
                 Member {
                     name: wide(80),
                     character: Some(id(1)),
+                    chat_color: Some(10),
                 },
             );
         }

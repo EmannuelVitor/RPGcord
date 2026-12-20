@@ -31,6 +31,8 @@ export type CampaignMember = {
   /** Personagem vinculado à conta; null representa uma opção explícita por jogar sem ficha. */
   characterId?: string | null;
   typingConversationId?: string;
+  /** Cor do nome no chat, escolhida pela própria pessoa. */
+  chatColor?: string;
   typingAt?: number;
 };
 

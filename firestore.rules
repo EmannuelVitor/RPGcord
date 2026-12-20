@@ -91,7 +91,7 @@ service cloud.firestore {
           && request.resource.data.role == resource.data.role
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'name', 'avatarUrl', 'present', 'lastSeenAt',
-            'typingConversationId', 'typingAt', 'characterId'
+            'typingConversationId', 'typingAt', 'characterId', 'chatColor'
           ]);
         // O mestre remove quem quiser; cada jogador pode remover a si mesmo.
         allow delete: if signedIn()

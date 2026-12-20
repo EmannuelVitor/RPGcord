@@ -1,6 +1,7 @@
 "use client";
 
-import { AtSign, Check, EyeOff, ImagePlus, LoaderCircle, LockKeyhole, MessageCircle, Pencil, Send, Trash2, Undo2, X } from "lucide-react";
+import { CHAT_COLORS, GM_COLOR, memberColor } from "@/lib/chat-colors";
+import { AtSign, Check, EyeOff, ImagePlus, LoaderCircle, LockKeyhole, MessageCircle, Palette, Pencil, Send, Trash2, Undo2, X } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { auth } from "@/lib/firebase";
 import { currentMentionQuery, insertMention as insertMentionText, splitMentionText } from "@/lib/chat-mentions";
@@ -21,6 +22,7 @@ type Props = {
   onSend: (text: string, image?: { imageUrl: string; driveFileId: string }, spoiler?: boolean, recipient?: CampaignMember, mentionIds?: string[]) => Promise<void>;
   onEdit: (message: ChatMessage, text: string) => Promise<void>;
   onDelete: (message: ChatMessage) => Promise<void>;
+  onColor: (color: string) => Promise<void>;
   onTyping: (conversationId?: string) => Promise<void>;
   onOpenWhisper?: (partnerId: string) => void;
   onClear: () => Promise<void>;
@@ -42,6 +44,7 @@ export function SessionChat({
   onEdit,
   onDelete,
   onTyping,
+  onColor,
   onOpenWhisper,
   onClear,
   onClose,
@@ -51,6 +54,7 @@ export function SessionChat({
   const initialOf = (userId: string, playerName: string) => nameOf(userId, playerName).slice(0, 1).toUpperCase();
 
   const [text, setText] = useState("");
+  const [picking, setPicking] = useState(false);
   const [file, setFile] = useState<File>();
   const [sending, setSending] = useState(false);
   const [spoiler, setSpoiler] = useState(false);
@@ -227,10 +231,20 @@ export function SessionChat({
           <div><p className="eyebrow">{privateWith ? "Sussurro privado" : "Durante a aventura"}</p><h2>{privateWith ? <LockKeyhole size={19} /> : <MessageCircle size={19} />}{chatTitle}</h2></div>
           <div className="chat-header-actions">
             {!privateWith && isGM && messages.length > 0 ? <button className="icon-button" onClick={onClear} title="Limpar o chat geral"><Trash2 size={17} /></button> : null}
+            <button className="icon-button" onClick={() => setPicking((value) => !value)} title="Minha cor no chat" aria-label="Minha cor no chat" aria-expanded={picking}><Palette size={17} /></button>
             <button className="icon-button" onClick={onClose} aria-label="Fechar"><X size={20} /></button>
           </div>
         </header>
 
+        {picking ? (
+          <div className="chat-colors" role="group" aria-label="Minha cor no chat">
+            {CHAT_COLORS.map((color, index) => {
+              const taken = (color === GM_COLOR && !isGM) || participants.some((member) => member.userId !== user.id && memberColor(participants, member.userId) === color);
+              return <button type="button" key={color} style={{ background: color }} disabled={taken} aria-label={`Cor ${index + 1}`} aria-pressed={memberColor(participants, user.id) === color} onClick={() => { setError(undefined); onColor(color).then(() => setPicking(false), () => setError("Não foi possível salvar a cor.")); }} />;
+            })}
+            {error ? <p className="chat-error">{error}</p> : null}
+          </div>
+        ) : null}
         <div className={"chat-note" + (privateWith ? " private" : "")}>{chatNote}</div>
         {!privateWith && privateConversations.length > 0 ? (
           <div className="private-conversations">
@@ -251,7 +265,7 @@ export function SessionChat({
             <article className={`chat-message ${message.userId === user.id ? "mine" : ""} ${privateWith ? "whisper" : ""} ${message.mentionIds?.includes(user.id) ? "mentions-me" : ""}`} key={message.id}>
               <span className="chat-avatar">{message.userAvatarUrl ? <img src={message.userAvatarUrl} alt="" /> : initialOf(message.userId, message.userName)}</span>
               <div>
-                <header><strong>{nameOf(message.userId, message.userName)}</strong>{privateWith ? <span className="whisper-label"><LockKeyhole size={10} /> privado</span> : null}{message.mentionIds?.includes(user.id) ? <span className="mention-label"><AtSign size={10} /> mencionou você</span> : null}<time>{new Date(message.createdAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}{message.editedAt ? " · editada" : ""}</time>
+                <header><strong className="member-name" style={{ "--member": memberColor(participants, message.userId) } as React.CSSProperties}>{nameOf(message.userId, message.userName)}</strong>{privateWith ? <span className="whisper-label"><LockKeyhole size={10} /> privado</span> : null}{message.mentionIds?.includes(user.id) ? <span className="mention-label"><AtSign size={10} /> mencionou você</span> : null}<time>{new Date(message.createdAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}{message.editedAt ? " · editada" : ""}</time>
                   <span className="chat-message-actions">{message.userId === user.id ? <button disabled={messageBusyId === message.id} onClick={() => { setEditingId(message.id); setEditingText(message.text); }} title="Editar mensagem" aria-label="Editar mensagem"><Pencil size={12} /></button> : null}{message.userId === user.id || isGM ? <button className={confirmingDeleteId === message.id ? "confirm" : ""} disabled={messageBusyId === message.id} onClick={() => void removeMessage(message)} title={confirmingDeleteId === message.id ? "Clique novamente para confirmar" : "Excluir mensagem"} aria-label={confirmingDeleteId === message.id ? "Confirmar exclusão da mensagem" : "Excluir mensagem"}>{confirmingDeleteId === message.id ? <Check size={12} /> : <Trash2 size={12} />}</button> : null}</span>
                 </header>
                 {editingId === message.id ? <div className="chat-edit"><textarea maxLength={2000} value={editingText} onChange={(event) => setEditingText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void saveEdit(message); } }} autoFocus /><span><button onClick={() => { setEditingId(undefined); setEditingText(""); }}><Undo2 size={12} /> Cancelar</button><button disabled={messageBusyId === message.id} onClick={() => void saveEdit(message)}><Check size={12} /> Salvar</button></span></div> : message.text ? <p>{renderMessageText(message)}</p> : null}

@@ -741,6 +741,11 @@ export function useGameSession(campaignId: string, user: AppUser) {
     }, { merge: true });
   }, [campaignId, online, user.id]);
 
+  const setChatColor = useCallback(async (chatColor: string) => {
+    if (online && db) await setDoc(doc(db, "campaigns", campaignId, "members", user.id), { chatColor }, { merge: true });
+    setParticipants((current) => current.map((member) => member.userId === user.id ? { ...member, chatColor } : member));
+  }, [campaignId, online, user.id]);
+
   const saveJournal = useCallback(async (content: string) => {
     const next: CampaignJournal = { content: content.slice(0, 20000), updatedBy: user.id, updatedByName: user.name, updatedAt: Date.now() };
     setJournal(next);
@@ -831,6 +836,6 @@ export function useGameSession(campaignId: string, user: AppUser) {
 
   return useMemo(() => ({
     character, characters, hasCharacter, rolls, tokens: sessionTokens, assets, creatures, npcs, scene, journal, music, initiative, sheetTemplate, chatMessages, whisperMessages, notes, participants, isGM, online, syncError,
-    saveCharacter, assignCharacter, rollDie, moveToken, toggleTokenLock, addToken, updateMonsterSheet, removeToken, setTokenHidden, saveAsset, moveAsset, deleteAsset, saveScene, setPlayerScenePresence, clearRevealed, commitRevealed, moveLight, createLight, updateLight, deleteLight, setGlobalVision, setTokenVision, sendChatMessage, editChatMessage, deleteChatMessage, setTyping, clearChat, saveNotes, saveJournal, saveSheetTemplate, saveInitiative, saveNpc, deleteNpc, saveCreature, deleteCreature, saveMusic, updateMusicPlayback,
-  }), [addToken, assets, assignCharacter, character, characters, chatMessages, clearChat, clearRevealed, commitRevealed, createLight, creatures, deleteAsset, deleteChatMessage, deleteCreature, deleteLight, deleteNpc, editChatMessage, hasCharacter, initiative, isGM, journal, moveAsset, moveLight, moveToken, music, npcs, notes, online, participants, removeToken, rollDie, rolls, saveAsset, saveCharacter, saveCreature, saveInitiative, saveJournal, saveMusic, saveNotes, saveNpc, saveScene, saveSheetTemplate, scene, sendChatMessage, sessionTokens, setGlobalVision, setPlayerScenePresence, setTokenHidden, setTokenVision, setTyping, sheetTemplate, syncError, toggleTokenLock, updateLight, updateMonsterSheet, updateMusicPlayback, whisperMessages]);
+    saveCharacter, assignCharacter, rollDie, moveToken, toggleTokenLock, addToken, updateMonsterSheet, removeToken, setTokenHidden, saveAsset, moveAsset, deleteAsset, saveScene, setPlayerScenePresence, clearRevealed, commitRevealed, moveLight, createLight, updateLight, deleteLight, setGlobalVision, setTokenVision, sendChatMessage, editChatMessage, deleteChatMessage, setTyping, setChatColor, clearChat, saveNotes, saveJournal, saveSheetTemplate, saveInitiative, saveNpc, deleteNpc, saveCreature, deleteCreature, saveMusic, updateMusicPlayback,
+  }), [addToken, assets, assignCharacter, character, characters, chatMessages, clearChat, clearRevealed, commitRevealed, createLight, creatures, deleteAsset, deleteChatMessage, deleteCreature, deleteLight, deleteNpc, editChatMessage, hasCharacter, initiative, isGM, journal, moveAsset, moveLight, moveToken, music, npcs, notes, online, participants, removeToken, rollDie, rolls, saveAsset, saveCharacter, saveCreature, saveInitiative, saveJournal, saveMusic, saveNotes, saveNpc, saveScene, saveSheetTemplate, scene, sendChatMessage, sessionTokens, setChatColor, setGlobalVision, setPlayerScenePresence, setTokenHidden, setTokenVision, setTyping, sheetTemplate, syncError, toggleTokenLock, updateLight, updateMonsterSheet, updateMusicPlayback, whisperMessages]);
 }

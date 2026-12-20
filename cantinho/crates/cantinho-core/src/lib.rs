@@ -1,4 +1,4 @@
-//! Núcleo do Cantinho do RPG da Yoru: regras sem disco, rede, relógio ou sorteio próprios.
+//! Núcleo do Cantinho do RPG. Regras sem disco, rede, relógio ou sorteio próprios.
 #![forbid(unsafe_code)]
 
 pub mod authority;

@@ -23,11 +23,16 @@ pub const MAX_CHARACTERS: usize = 100;
 pub const MAX_ROLLS: usize = 200;
 pub const MAX_CHAT: usize = 200;
 pub const MAX_CHAT_CHARS: usize = 1000;
+// Índices da paleta de chat do app. O dourado é reservado ao mestre.
+pub const CHAT_COLORS: u8 = 20;
+pub const GM_CHAT_COLOR: u8 = 15;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Member {
     pub name: String,
     pub character: Option<Id>,
+    #[serde(default)]
+    pub chat_color: Option<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -37,6 +42,8 @@ pub struct Character {
     pub controllers: BTreeSet<PlayerId>,
     pub name: String,
     pub fields: BTreeMap<String, FieldValue>,
+    #[serde(default)]
+    pub image: Option<ImageRef>,
 }
 
 impl Character {
@@ -48,6 +55,7 @@ impl Character {
             controllers: BTreeSet::from([owner]),
             name: String::new(),
             fields: BTreeMap::new(),
+            image: None,
         };
         character.rename(name);
         character
@@ -68,6 +76,49 @@ pub struct Roll {
     pub created_at: u64,
 }
 
+/// A trilha que a mesa ouve junto: um vídeo do YouTube.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Music {
+    pub video: String,
+    pub playing: bool,
+    /// Segundos já tocados quando o mestre mexeu pela última vez.
+    pub position: u32,
+    /// Quando foi isso, no relógio do mestre.
+    pub since: u64,
+}
+
+impl Music {
+    pub fn valid_video(video: &str) -> bool {
+        video.len() == 11
+            && video
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    }
+
+    /// Toca ou pausa; o mesmo vídeo continua de onde estava. Sem vídeo, silêncio.
+    pub(crate) fn set(&self, video: &str, playing: bool, now: u64) -> Music {
+        if video.is_empty() {
+            return Music::default();
+        }
+        let elapsed = match self.playing {
+            true => now.saturating_sub(self.since) / 1000,
+            false => 0,
+        };
+        let position = match video == self.video {
+            true => self
+                .position
+                .saturating_add(elapsed.try_into().unwrap_or(u32::MAX)),
+            false => 0,
+        };
+        Music {
+            video: video.into(),
+            playing,
+            position,
+            since: now,
+        }
+    }
+}
+
 /// Uma mensagem do chat; com `to`, um sussurro que só os dois leem.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Message {
@@ -77,6 +128,8 @@ pub struct Message {
     pub to: Option<PlayerId>,
     pub text: String,
     pub image: Option<ImageRef>,
+    #[serde(default)]
+    pub spoiler: bool,
     pub created_at: u64,
 }
 
@@ -101,6 +154,8 @@ pub struct State {
     pub chat: VecDeque<Message>,
     #[serde(default)]
     pub journal: String,
+    #[serde(default)]
+    pub music: Music,
     #[serde(default)]
     pub initiative: Initiative,
     #[serde(default)]
@@ -137,6 +192,29 @@ pub(crate) fn campaign_texts(name: &str, description: &str) -> Result<(String, S
 }
 
 impl State {
+    /// Mantém a cor de quem já está na mesa. Nas campanhas antigas, a ordem
+    /// dos IDs reproduz a distribuição que a interface usava antes.
+    pub(crate) fn assign_chat_colors(&mut self) {
+        let mut used = BTreeSet::from([GM_CHAT_COLOR]);
+        for (&who, member) in &mut self.members {
+            if who == self.gm
+                && member
+                    .chat_color
+                    .is_none_or(|c| c == GM_CHAT_COLOR || c >= CHAT_COLORS)
+            {
+                member.chat_color = Some(GM_CHAT_COLOR);
+            } else {
+                member.chat_color = member
+                    .chat_color
+                    .filter(|&c| c < CHAT_COLORS && used.insert(c));
+            }
+        }
+        let mut free = (0..CHAT_COLORS).filter(|color| !used.contains(color));
+        for member in self.members.values_mut().filter(|m| m.chat_color.is_none()) {
+            member.chat_color = free.next();
+        }
+    }
+
     pub fn new(
         id: Id,
         gm: PlayerId,
@@ -148,6 +226,7 @@ impl State {
         let member = Member {
             name: required_name(gm_name, 80)?,
             character: None,
+            chat_color: Some(GM_CHAT_COLOR),
         };
         Ok(State {
             id,
@@ -161,6 +240,7 @@ impl State {
             rolls: VecDeque::new(),
             chat: VecDeque::new(),
             journal: String::new(),
+            music: Music::default(),
             initiative: Initiative::default(),
             scene: Scene::default(),
             tokens: BTreeMap::new(),

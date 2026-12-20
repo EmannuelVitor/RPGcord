@@ -603,12 +603,12 @@ impl<S: Storage, C: Clock, E: Entropy> Host<S, C, E> {
         Ok(())
     }
 
-    /// Como jogador: a imagem de uma mensagem do chat segue na frente do comando.
+    /// Como jogador: a imagem de uma mensagem ou de uma ficha segue na frente do comando.
     fn queue_to_gm(&mut self, campaign: Id, outbound: Vec<Outbound>) {
         for message in outbound {
             let image = match decode(&message.bytes).map(|envelope| envelope.body) {
                 Ok(Body::Command {
-                    command: Command::Say { image, .. },
+                    command: Command::Say { image, .. } | Command::SetPortrait { image, .. },
                     ..
                 }) => image,
                 _ => None,

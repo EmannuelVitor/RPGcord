@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="960" viewBox="0 0 1200 960">
+  <title>Salão da Lua, observatório da Torre das Marés</title>
+  <defs>
+    <radialGradient id="mar">
+      <stop stop-color="#308087"/><stop offset=".54" stop-color="#1c505e"/><stop offset="1" stop-color="#0b1328"/>
+    </radialGradient>
+    <radialGradient id="brilho">
+      <stop stop-color="#ffef99"/><stop offset=".13" stop-color="#f2a253" stop-opacity=".85"/>
+      <stop offset=".53" stop-color="#ff8849" stop-opacity=".28"/><stop offset="1" stop-color="#d45e3e" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="prata">
+      <stop stop-color="#355e71"/><stop offset=".68" stop-color="#21314c"/><stop offset="1" stop-color="#161b32"/>
+    </radialGradient>
+    <linearGradient id="ouro" x2=".85" y2=".6">
+      <stop stop-color="#825b3c"/><stop offset=".32" stop-color="#ffd98a"/><stop offset=".63" stop-color="#c38c52"/><stop offset="1" stop-color="#7d533f"/>
+    </linearGradient>
+    <linearGradient id="muralha" x2=".2" y2="1">
+      <stop stop-color="#8890a7"/><stop offset=".6" stop-color="#515474"/><stop offset="1" stop-color="#343650"/>
+    </linearGradient>
+    <filter id="sombra" x="-.4" y="-.4" width="1.8" height="1.8">
+      <feDropShadow dx="-4" dy="12" stdDeviation="7" flood-color="#060819" flood-opacity=".85"/>
+    </filter>
+    <filter id="pedra" x="0" y="0" width="1" height="1">
+      <feTurbulence type="fractalNoise" baseFrequency=".39" numOctaves="3" seed="55"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <filter id="vagas" x="0" y="0" width="1" height="1">
+      <feTurbulence type="fractalNoise" baseFrequency=".009 .04" numOctaves="4" seed="127"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <pattern id="piso" width="126" height="84" patternUnits="userSpaceOnUse">
+      <rect width="126" height="84" fill="#373d57"/>
+      <path fill="#424763" d="M1 1h61v40H1zm62 42h62v40H63z"/>
+      <path fill="#484d66" d="M64 1h61v40H64z"/>
+      <path d="M0 0H126M0 42H126M0 0V84M63 0V84" stroke="#141b32" stroke-width="3"/>
+      <path d="M3 38V3H58m8 35V3h53M3 80V45H55m11 35V45h53" fill="none" stroke="#9092ab" stroke-opacity=".37"/>
+      <path d="M71 43l8 9 9 1 3 8M12 27l7 7-2 8" fill="none" stroke="#242b44"/>
+    </pattern>
+    <pattern id="degraus" width="120" height="16" patternUnits="userSpaceOnUse">
+      <rect width="120" height="16" fill="url(#muralha)"/>
+      <path d="M0 1H120M0 14H120" stroke="#222135" stroke-width="3"/>
+    </pattern>
+    <path id="estrela" d="M0-10L2-2 9 0 2 2 0 10-2 2-9 0-2-2Z" fill="#ffde96"/>
+    <g id="lua">
+      <path d="M-7-39A40 40 0 1 0 39 5 35 35 0 0 1-7-39Z" fill="#ffda89"/>
+      <use href="#estrela" x="15" y="-13"/>
+    </g>
+    <g id="reflexos">
+      <path d="M-23 0h25m5 0h10m-54 8h16m44-15h8m-25-4h10M-8 16H8" stroke="#458792" stroke-width="2" stroke-linecap="round"/>
+      <use href="#estrela" transform="translate(7 3) scale(.45)"/>
+    </g>
+    <g id="ondas" fill="none" stroke="#77babb" stroke-width="1.7">
+      <path d="M0 185C110 170 118 284 232 242S332 89 425 13M0 197C105 184 115 302 250 250S353 86 449 13M23 221Q67 220 112 252M274 273Q318 255 345 204"/>
+      <path d="M0 714C84 765 183 635 270 739S374 868 406 960M55 728Q180 640 241 688M312 799Q404 910 414 955"/>
+    </g>
+    <g id="cais">
+      <circle r="135" fill="url(#muralha)" stroke="#181932" stroke-width="10"/>
+      <circle r="120" fill="url(#piso)" stroke="#232741" stroke-width="5"/>
+      <circle r="104" fill="none" stroke="#ba9764" stroke-width="2"/>
+      <path d="M-70-58H70V58H-70Z" fill="#532f47" stroke="#27182e" stroke-width="6"/>
+      <path d="M-64-51H64V51H-64ZM0-47L56 0 0 47-56 0Z" fill="none" stroke="#b87a5e" stroke-width="2"/>
+      <path d="M0-34L35 0 0 34-35 0Z" fill="#30253d" stroke="#bb9061" stroke-width="3"/>
+    </g>
+    <g id="livros">
+      <rect x="-55" y="-17" width="110" height="34" rx="4" fill="#83523d" stroke="#231c2b" stroke-width="5"/>
+      <path d="M-48-12H48V12H-48Z" fill="#402739" stroke="#b2794e" stroke-width="2"/>
+      <path d="M-43-10v21m9-20v19m28-21V9m21-16v18m29-20v20" stroke="#b66a47" stroke-width="6"/>
+      <path d="M-26-9v20m8-18v17M6-9v20m20-18 4 18" stroke="#648684" stroke-width="7"/>
+      <path d="M-45-4h6m5 9h5m3-9h5M6-5h4m4 7h5m9 6h6m6-12h6" stroke="#e2b36f" stroke-width="2"/>
+    </g>
+    <g id="coluna">
+      <path d="M-33-23-23-33H23L33-23V23L23 33H-23L-33 23Z" fill="#191932" stroke="#131329" stroke-width="5"/>
+      <circle r="31" fill="url(#muralha)" stroke="#a38d74" stroke-width="3"/>
+      <circle r="23" fill="#22283f" stroke="#202439" stroke-width="3"/>
+      <circle r="17" fill="#515972" stroke="#9295ac" stroke-width="2"/>
+      <path d="M-10-12L10 10m-24-12L0 9" stroke="#333851" stroke-width="3"/>
+    </g>
+    <g id="fogo">
+      <use href="#coluna" transform="scale(.7)"/>
+      <circle r="108" fill="url(#brilho)"/>
+      <circle r="12" fill="#fbac59" stroke="#9d553e" stroke-width="3"/>
+      <circle r="7" fill="#fff0b0"/>
+    </g>
+    <g id="eixo">
+      <path d="M-29-135L0-192 29-135 0-77Z" fill="url(#ouro)" stroke="#f8cf80" stroke-width="1.4"/>
+      <path d="M0-183L19-135 0-84-19-135Z" fill="#24364b"/>
+      <path d="M0-154L8-135 0-116-8-135Z" fill="#7dd9cf"/>
+      <path d="M-15-88L0-105 15-88" fill="none" stroke="#dcbb7c" stroke-width="3"/>
+    </g>
+    <g id="canto">
+      <path d="M-42-175L0-199 42-175 0-51Z" fill="#466070" fill-opacity=".5" stroke="#9c8862" stroke-width="1.6"/>
+      <use href="#estrela" transform="translate(0 -153) scale(1.4)"/>
+      <circle cy="-124" r="4" fill="#8ecdc3"/>
+      <circle cy="-109" r="2.5" fill="#8ecdc3"/>
+    </g>
+    <g id="coroa">
+      <use href="#canto" transform="rotate(45)"/><use href="#eixo"/>
+      <use href="#coluna" transform="rotate(44) translate(0 -267)"/>
+      <use href="#fogo" transform="rotate(22.5) translate(0 -254)"/>
+      <use href="#fogo" transform="rotate(67.5) translate(0 -254)"/>
+    </g>
+    <g id="ponte">
+      <rect x="-80" y="-520" width="160" height="279" fill="url(#muralha)" stroke="#191e37" stroke-width="8"/>
+      <rect x="-61" y="-517" width="122" height="282" fill="url(#degraus)" stroke="#24253f" stroke-width="4"/>
+      <path d="M-73-517V-245M73-517V-245" stroke="#b99669" stroke-width="2"/>
+      <use href="#coluna" transform="translate(-72 -359) scale(.75)"/>
+      <use href="#coluna" transform="translate(72 -359) scale(.75)"/>
+    </g>
+    <g id="margem">
+      <path d="M-25 4L96-25 142 21 136 82 78 104 29 155-23 123Z" fill="#252a43" stroke="#161a33" stroke-width="12"/>
+      <path d="M7 103L34 51 12 15M33 51L97 40 142 21M97 40L80 104" fill="none" stroke="#141a33" stroke-width="6"/>
+      <path d="M38 58L89 46 80 97M57 112L23 124m85-82 27-8" fill="none" stroke="#48516b" stroke-width="4"/>
+      <use href="#reflexos" x="113" y="136"/>
+      <use href="#reflexos" x="213" y="201"/>
+      <use href="#reflexos" x="380" y="91"/>
+    </g>
+  </defs>
+
+  <rect width="1200" height="960" fill="url(#mar)"/>
+  <rect width="1200" height="960" filter="url(#vagas)" opacity=".3" style="mix-blend-mode:soft-light"/>
+  <g opacity=".22"><use href="#ondas"/><use href="#ondas" transform="translate(1200 0) scale(-1 1)"/></g>
+  <use href="#margem"/><use href="#margem" transform="translate(1200 0) scale(-1 1)"/>
+  <use href="#margem" transform="translate(0 960) scale(1 -1)"/>
+  <use href="#margem" transform="translate(1200 960) scale(-1 -1)"/>
+  <use href="#reflexos" x="1069" y="662"/><use href="#reflexos" x="851" y="753"/>
+  <use href="#reflexos" x="264" y="621"/><use href="#reflexos" x="51" y="291"/>
+  <use href="#reflexos" x="252" y="91"/><use href="#reflexos" x="768" y="94"/>
+
+  <g transform="translate(600 453)">
+    <g filter="url(#sombra)">
+      <circle r="299" fill="url(#muralha)" stroke="#171931" stroke-width="12"/>
+      <circle r="290" fill="none" stroke="#1c233d" stroke-width="18" stroke-dasharray="4 36"/>
+      <circle r="275" fill="url(#piso)" stroke="#252946" stroke-width="7"/>
+      <use href="#ponte"/><use href="#ponte" transform="rotate(180)"/>
+      <rect x="-473" y="-71" width="946" height="142" fill="url(#piso)" stroke="#1a1931" stroke-width="9"/>
+      <path d="M-457-60H457M-457 60H457" stroke="#ae906f" stroke-width="3"/>
+      <use href="#cais" x="-457"/><use href="#cais" x="457"/>
+      <g transform="translate(457)">
+        <use href="#livros" y="-85"/><use href="#livros" y="85"/>
+        <use href="#livros" transform="translate(94) rotate(90)"/>
+      </g>
+      <g transform="translate(-457)">
+        <use href="#coluna" transform="translate(-65 -63) scale(.8)"/>
+        <use href="#coluna" transform="translate(-65 63) scale(.8)"/>
+        <use href="#livros" transform="translate(0 -82) rotate(-6)"/>
+        <use href="#livros" transform="translate(0 85) rotate(7)"/>
+      </g>
+      <circle r="230" fill="url(#prata)" stroke="#15182d" stroke-width="7"/>
+      <circle r="222" fill="none" stroke="url(#ouro)" stroke-width="8"/>
+      <circle r="207" fill="none" stroke="#d0a464" stroke-width="11" stroke-dasharray="3 6.03"/>
+      <circle r="196" fill="none" stroke="#90d4cd" stroke-opacity=".65" stroke-width="2"/>
+      <circle r="142" fill="none" stroke="url(#ouro)" stroke-width="4"/>
+      <path d="M0-169L169 0 0 169-169 0ZM-119-119H119V119H-119Z" fill="none" stroke="#798895" stroke-width="2"/>
+      <use href="#coroa"/><use href="#coroa" transform="rotate(90)"/>
+      <use href="#coroa" transform="rotate(180)"/><use href="#coroa" transform="rotate(270)"/>
+      <circle r="79" fill="#1a2b45" stroke="url(#ouro)" stroke-width="6"/>
+      <circle r="68" fill="url(#prata)" stroke="#7ebabe" stroke-width="2"/>
+      <circle r="61" fill="none" stroke="#99e0d5" stroke-width="3" stroke-dasharray="2 14"/>
+      <use href="#lua" transform="scale(1.12)"/>
+    </g>
+  </g>
+  <rect width="1200" height="960" filter="url(#pedra)" opacity=".44" style="mix-blend-mode:soft-light"/>
+</svg>

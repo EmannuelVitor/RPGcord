@@ -1,4 +1,5 @@
 node_modules/
 dist/
+dist-capturas/
 src-tauri/gen/
 src-tauri/target/

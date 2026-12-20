@@ -7,7 +7,7 @@ export function DeleteButton({ label, name, onConfirm }: { label: string; name: 
   const [asking, setAsking] = useState(false);
   return (
     <>
-      <Button className="self-start" onClick={() => setAsking(true)}>
+      <Button tone="ghost" className="self-start text-danger hover:bg-danger-soft hover:text-danger" onClick={() => setAsking(true)}>
         <Trash2 size={14} /> {label}
       </Button>
       {asking && (

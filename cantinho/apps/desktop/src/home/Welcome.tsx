@@ -4,7 +4,8 @@ import { SignIn } from "../account/SignIn";
 import type { Step } from "../account/step";
 import { core, type Run } from "../core/api";
 import { message } from "../core/errors";
-import { BrandMark } from "../ui/BrandMark";
+import { ArrowRight, LoaderCircle } from "lucide-react";
+import { Portal, PortalTitle } from "../ui/Portal";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 
@@ -16,46 +17,41 @@ export function Welcome({ run, step, api }: Props) {
   const [typed, setTyped] = useState<string | null>(null);
   const name = typed ?? (api.account?.state === "signed_in" ? api.account.profile.name : "");
   return (
-    <main className="flex min-h-screen items-center justify-center p-6">
-      <form
-        className="flex w-full max-w-sm flex-col gap-4 rounded-window border border-line bg-surface p-6"
-        onSubmit={(event) => {
+    <Portal>
+      <form className="flex flex-col gap-4" onSubmit={(event) => {
           event.preventDefault();
           if (step === "name") void run(() => core.setName(name));
           if (step === "invite") void api.redeem(invite.replace(/[\s-]/g, "").toUpperCase());
         }}
       >
-        <div className="flex flex-col items-center gap-2 text-center">
-          <BrandMark size={56} />
-          <h1 className="text-2xl">Cantinho do RPG da Yoru</h1>
-        </div>
         {step === "choose" && (
           <>
-            <p className="text-center text-ink-dim">O Cantinho é só para convidados. Entre para continuar.</p>
+            <PortalTitle hint="Entre com sua conta para acessar suas campanhas. No primeiro acesso, tenha o convite do Cantinho em mãos.">
+              Sua próxima aventura
+            </PortalTitle>
             <SignIn api={api} />
           </>
         )}
         {step === "invite" && (
           <>
-            <Field label="Código de convite" className="font-mono" value={invite} autoFocus onChange={(e) => setInvite(e.target.value)} />
-            <Button type="submit" tone="primary" disabled={!invite.trim()}>
-              Liberar acesso
-            </Button>
-            <Button onClick={() => void api.signOut()}>Sair da conta</Button>
+            <PortalTitle hint="Use o convite de acesso que você recebeu. Você poderá entrar em uma mesa depois.">Ative sua conta</PortalTitle>
+            <Field label="Código de acesso" placeholder="XXXX-XXXX-XXXX" spellCheck={false} autoComplete="off" className="h-12 text-center font-mono text-base tracking-widest uppercase" value={invite} autoFocus onChange={(e) => setInvite(e.target.value)} />
+            <Button type="submit" className="h-12" tone="primary" disabled={!invite.trim()}>Liberar acesso <ArrowRight size={18} /></Button>
+            <Button tone="ghost" onClick={() => void api.signOut()}>Sair da conta</Button>
           </>
         )}
         {step === "waiting" && (
           <>
-            <p className="text-center text-ink-dim">Termine o login no navegador.</p>
+            <LoaderCircle size={30} className="animate-spin text-accent" />
+            <PortalTitle hint="Conclua o login na aba que abriu no seu navegador e volte ao Cantinho.">Aguardando o login</PortalTitle>
             <Button onClick={() => void api.cancel()}>Cancelar</Button>
           </>
         )}
         {step === "name" && (
           <>
-            <Field label="Como você quer ser chamado na mesa?" value={name} maxLength={80} autoFocus onChange={(e) => setTyped(e.target.value)} />
-            <Button type="submit" tone="primary" disabled={!name.trim()}>
-              Começar
-            </Button>
+            <PortalTitle hint="Os outros jogadores vão ver esse nome quando você entrar em uma campanha.">Como quer ser chamado?</PortalTitle>
+            <Field label="Seu nome na mesa" placeholder="Nome ou apelido" className="h-12" value={name} maxLength={80} autoFocus onChange={(e) => setTyped(e.target.value)} />
+            <Button type="submit" className="h-12" tone="primary" disabled={!name.trim()}>Começar <ArrowRight size={18} /></Button>
           </>
         )}
         {api.failure && (
@@ -64,6 +60,6 @@ export function Welcome({ run, step, api }: Props) {
           </p>
         )}
       </form>
-    </main>
+    </Portal>
   );
 }

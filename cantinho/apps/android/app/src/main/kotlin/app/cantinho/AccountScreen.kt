@@ -28,7 +28,7 @@ fun SignInStep(state: AccountState, signIn: (String) -> Unit, cancel: () -> Unit
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         BrandMark(72.dp)
-        Text("Cantinho do RPG da Yoru", style = MaterialTheme.typography.headlineSmall)
+        Text("Cantinho do RPG", style = MaterialTheme.typography.headlineSmall)
         if (state is AccountState.Waiting) {
             Text("Termine o login no navegador.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             QuietButton(cancel) { Text("Cancelar") }

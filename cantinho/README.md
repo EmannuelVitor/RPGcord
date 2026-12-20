@@ -1,4 +1,4 @@
-# Cantinho do RPG da Yoru: núcleo
+# Núcleo do Cantinho do RPG
 
 Backend em Rust. Desenho em `docs/superpowers/specs/2026-11-30-cantinho-nucleo-design.md`.
 

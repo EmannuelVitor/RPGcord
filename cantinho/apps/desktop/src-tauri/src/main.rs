@@ -211,13 +211,26 @@ fn confirm_restore(app: State<Shared>, chosen: State<Chosen>) -> Result<(), Erro
     with(&app, |app| app.restore(&bytes, true).map(drop))
 }
 
+// Compatibilidade com as primeiras versões do Cantinho, sem mover nem copiar perfis.
+const LEGACY_ID: &str = "app.yoru.cantinho";
+
+fn existing_profile(dir: &std::path::Path) -> bool {
+    ["identity.key", "config.json", "dados"]
+        .iter()
+        .any(|name| dir.join(name).exists())
+}
+
 fn data_dir(window: &AppHandle) -> Option<PathBuf> {
-    // só ao desenvolver: duas janelas no mesmo PC precisam de pastas separadas
     #[cfg(debug_assertions)]
     if let Some(dir) = std::env::var_os("CANTINHO_DADOS") {
         return Some(dir.into());
     }
-    window.path().app_data_dir().ok()
+    let current = window.path().app_data_dir().ok()?;
+    let previous = current.with_file_name(LEGACY_ID);
+    if !existing_profile(&current) && existing_profile(&previous) {
+        return Some(previous);
+    }
+    Some(current)
 }
 
 fn main() {
@@ -236,6 +249,7 @@ fn main() {
         .setup(|app| {
             let window = app.handle().clone();
             let dir = data_dir(&window);
+            let legacy = dir.as_ref().is_some_and(|path| path.ends_with(LEGACY_ID));
             let notify: Notify = Arc::new(move || {
                 let _ = window.emit("changed", ());
             });
@@ -245,7 +259,7 @@ fn main() {
             };
             app.manage(opened);
             app.manage(Chosen::default());
-            app.manage(account::Account::open(app.handle().clone()));
+            app.manage(account::Account::open(app.handle().clone(), legacy));
             cloud::keep_in_sync(app.handle().clone());
             link::listen(app.handle());
             Ok(())

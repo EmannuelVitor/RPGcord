@@ -18,7 +18,7 @@ use crate::{
     },
     sheet::{normalize_template, Template},
     state::{
-        campaign_texts, required_name, State, MAX_CHARACTERS, MAX_CHAT, MAX_CHAT_CHARS,
+        campaign_texts, required_name, Music, State, MAX_CHARACTERS, MAX_CHAT, MAX_CHAT_CHARS,
         MAX_MEMBERS, MAX_ROLLS,
     },
     text::{clean_line, clean_text},
@@ -41,6 +41,9 @@ fn cleaned(mut state: State) -> Result<State, ErrorCode> {
         ..normalize_template(&raw)?
     };
     state.journal = clean_text(&state.journal, 20_000);
+    if !Music::valid_video(&state.music.video) {
+        state.music = Music::default();
+    }
     state.initiative = state.initiative.normalized();
     state.scene = state.scene.normalized(&state.members);
     state.assets = state
@@ -75,6 +78,7 @@ fn cleaned(mut state: State) -> Result<State, ErrorCode> {
         .values()
         .map(|n| (n.id, n.normalized(n.created_at, n.updated_at)))
         .collect();
+    state.assign_chat_colors();
     for member in state.members.values_mut() {
         member.name = required_name(&member.name, 80)?;
         member.character = member
@@ -84,6 +88,7 @@ fn cleaned(mut state: State) -> Result<State, ErrorCode> {
     for (id, character) in &mut state.characters {
         character.id = *id;
         character.name = clean_line(&character.name, 100);
+        character.image = ImageRef::checked(&character.image);
         character
             .controllers
             .retain(|p| state.members.contains_key(p));
@@ -274,6 +279,7 @@ impl Authority {
         let assets = state.assets.values().filter_map(|a| a.image.as_ref());
         let creatures = state.creatures.values().filter_map(|c| c.image.as_ref());
         let chat = state.chat.iter().filter_map(|m| m.image.as_ref());
+        let portraits = state.characters.values().filter_map(|c| c.image.as_ref());
         state
             .scene
             .image
@@ -282,6 +288,7 @@ impl Authority {
             .chain(assets)
             .chain(creatures)
             .chain(chat)
+            .chain(portraits)
             .map(|image| image.hash.clone())
             .collect()
     }
@@ -426,7 +433,9 @@ impl Authority {
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Authority, ErrorCode> {
-        load(KIND, bytes)
+        let mut authority: Authority = load(KIND, bytes)?;
+        authority.state.assign_chat_colors();
+        Ok(authority)
     }
 
     /// Comando do próprio mestre.

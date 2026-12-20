@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="400" viewBox="0 0 720 400">
+  <title>O bilhete do observatório</title>
+  <defs>
+    <radialGradient id="papel">
+      <stop stop-color="#fff2c9"/><stop offset=".76" stop-color="#e9c68a"/><stop offset="1" stop-color="#b97644"/>
+    </radialGradient>
+    <radialGradient id="selo" cx=".42" cy=".24" r=".81">
+      <stop stop-color="#ee7050"/><stop offset=".66" stop-color="#b83836"/><stop offset="1" stop-color="#601f38"/>
+    </radialGradient>
+    <filter id="grao" x="0" y="0" width="1" height="1">
+      <feTurbulence type="fractalNoise" baseFrequency=".5" numOctaves="3" seed="7"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <path id="estrela" d="M0-17L3-3 16 0 3 3 0 17-3 3-16 0-3-3Z"/>
+    <path id="carta" d="M25 39L99 35 186 40 195 47 235 38 490 37 562 41 677 36 682 109 675 131 681 145 678 301 685 364 528 361 432 367 389 360 197 363 189 353 179 361 41 363 34 297 39 276 29 242 31 169 44 149 31 154Z"/>
+    <g id="friso" stroke="#965633" fill="none" stroke-width="3">
+      <path d="M65 114V72H117M65 98L95 72M79 125V62M55 84H121"/>
+      <use href="#estrela" x="97" y="105" fill="#965633"/>
+    </g>
+  </defs>
+  <rect width="720" height="400" fill="#193043"/>
+  <g transform="rotate(-2 360 200)">
+    <use href="#carta" y="12" fill="#101523"/>
+    <use href="#carta" fill="url(#papel)" stroke="#61362b" stroke-width="4"/>
+    <path d="M69 73H643V330H69Z" fill="none" stroke="#ae6737" stroke-width="3"/>
+    <path d="M56 58H657V345H56Z" fill="none" stroke="#a76e44" stroke-width="2"/>
+    <use href="#friso"/><use href="#friso" transform="translate(711 0) scale(-1 1)"/>
+    <use href="#friso" transform="translate(0 402) scale(1 -1)"/>
+    <g fill="#482a2b" text-anchor="middle" font-family="Georgia,serif" font-size="54" font-weight="bold" font-style="italic">
+      <text x="355" y="178">Ao norte da lua,</text>
+      <text x="355" y="249">o selo se abre.</text>
+    </g>
+    <path d="M243 103H328M381 103H466M245 293H330M380 293H465" stroke="#92502d" stroke-width="3"/>
+    <g fill="#92442e"><use href="#estrela" x="355" y="103"/><use href="#estrela" x="355" y="293"/></g>
+  </g>
+  <g transform="translate(611 307) rotate(-12)">
+    <path d="M-55-24Q-55-58-12-62Q20-74 48-49Q75-33 64 2Q67 43 34 51Q0 78-28 59Q-72 54-63 9Z" fill="url(#selo)" stroke="#62202e" stroke-width="5"/>
+    <circle r="48" fill="url(#selo)" stroke="#841f27" stroke-width="5"/>
+    <circle r="40" fill="#992d2e" stroke="#d5573d" stroke-width="3"/>
+    <path d="M-7-30A30 30 0 1 0 30 4 26 26 0 0 1-7-30Z" fill="#ffc577"/>
+    <use href="#estrela" transform="translate(12 -11) scale(.52)" fill="#ffc577"/>
+  </g>
+  <rect width="720" height="400" filter="url(#grao)" opacity=".52" style="mix-blend-mode:soft-light"/>
+</svg>

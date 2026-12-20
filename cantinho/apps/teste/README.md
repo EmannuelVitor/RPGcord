@@ -1,6 +1,6 @@
-# Ambiente de testes do Cantinho do RPG da Yoru
+# Ambiente de testes do Cantinho do RPG
 
-App à parte, só para experimentar o núcleo. **Não é o app final** e não toca no Yoru.
+App à parte, só para experimentar o núcleo. **Não é o app final**.
 
 Uma janela com três pessoas (mestre, Ana e Beto) no mesmo processo, ligadas por uma rede de mentira. Dá para:
 

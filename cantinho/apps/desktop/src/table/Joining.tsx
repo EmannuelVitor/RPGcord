@@ -1,5 +1,6 @@
 import type { NetState } from "../core/types";
-import { BrandMark } from "../ui/BrandMark";
+import { Portal, PortalTitle } from "../ui/Portal";
+import { Hourglass, Signal } from "lucide-react";
 import { Button } from "../ui/Button";
 import { statusText } from "./status";
 
@@ -7,20 +8,20 @@ import { statusText } from "./status";
 export function Joining({ net, onCancel }: { net: NetState | null; onCancel: () => void }) {
   const player = net?.role === "player" ? net : undefined;
   return (
-    <main className="flex min-h-screen items-center justify-center p-6">
-      <div className="flex w-full max-w-sm flex-col items-center gap-4 rounded-window border border-line bg-surface p-6 text-center">
-        <BrandMark size={56} />
-        <h1 className="text-xl" aria-live="polite">
+    <Portal>
+      <section className="flex flex-col gap-4">
+        <div className="eyebrow flex items-center gap-2 text-accent">
+          {player?.online ? <Signal size={18} /> : <Hourglass size={18} />}
+          {player?.online ? "Mesa pela internet" : "Mesa em rede local"}
+        </div>
+        <PortalTitle hint={player && !player.online ? "Confira com o mestre se o número abaixo é igual ao que aparece na tela dele." : "Assim que o mestre aceitar seu pedido, a mesa vai abrir aqui."}>
           {statusText(player?.status ?? { state: "connecting" }, !!player?.online)}
-        </h1>
+        </PortalTitle>
         {player && !player.online && (
-          <>
-            <p className="text-ink-dim">Seu número de conferência. O mestre vê o mesmo antes de aceitar.</p>
-            <p className="rounded-card bg-bg-deep px-4 py-2 font-mono text-2xl tracking-wider text-accent">{player.number}</p>
-          </>
+          <p className="rounded-card border border-line bg-surface/90 px-4 py-4 text-center font-mono text-2xl tracking-widest text-accent">{player.number}</p>
         )}
-        <Button onClick={onCancel}>Cancelar</Button>
-      </div>
-    </main>
+        <Button className="h-11" onClick={onCancel}>Cancelar</Button>
+      </section>
+    </Portal>
   );
 }

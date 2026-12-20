@@ -27,7 +27,7 @@ export function AccountMenu({ api }: { api: AccountApi }) {
           <LogIn size={16} /> Entrar
         </Button>
         {open && (
-          <Dialog title="Entrar na sua conta" confirm="Fechar" onCancel={close} onConfirm={close}>
+          <Dialog title="Entrar na sua conta" dismissOnly confirm="Fechar" onCancel={close} onConfirm={close}>
             <SignIn api={api} />
           </Dialog>
         )}
@@ -36,24 +36,32 @@ export function AccountMenu({ api }: { api: AccountApi }) {
 
   return (
     <>
-      <Button onClick={() => setOpen(true)} aria-label="Minha conta" title="Minha conta" className="px-1.5">
-        <Avatar profile={account.profile} />
+      <Button onClick={() => setOpen(true)} aria-label="Minha conta" title="Minha conta" className="justify-start! gap-2.5! px-3">
+        <Avatar profile={account.profile} /> Minha conta
       </Button>
       {open && !deleting && (
-        <Dialog title={account.profile.name} confirm="Fechar" onCancel={close} onConfirm={close}>
-          <div className="flex flex-col gap-2">
+        <Dialog title="Minha conta" dismissOnly confirm="Fechar" onCancel={close} onConfirm={close}>
+          <div className="flex flex-col gap-4">
+            <div className="flex items-center gap-3">
+              <div className="grid size-10 shrink-0 place-content-center rounded-full bg-selected"><Avatar profile={account.profile} /></div>
+              <div className="min-w-0"><p className="truncate font-semibold">{account.profile.name}</p>
+                <p className="text-xs text-ink-faint">{account.access.admin ? "Administrador" : "Conta conectada"}</p>
+              </div>
+            </div>
             <Invites access={account.access} />
-            <Button
-              onClick={() => {
-                close();
-                void api.signOut();
-              }}
-            >
-              <LogOut size={16} /> Sair
-            </Button>
-            <Button tone="danger" onClick={() => setDeleting(true)}>
-              <Trash2 size={16} /> Excluir conta
-            </Button>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+              <Button
+                onClick={() => {
+                  close();
+                  void api.signOut();
+                }}
+              >
+                <LogOut size={16} /> Sair
+              </Button>
+              <Button tone="ghost" className="text-danger!" onClick={() => setDeleting(true)}>
+                <Trash2 size={16} /> Excluir conta
+              </Button>
+            </div>
           </div>
         </Dialog>
       )}

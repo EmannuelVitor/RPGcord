@@ -42,7 +42,7 @@ fun InviteStep(redeem: (String) -> Unit, signOut: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         BrandMark(72.dp)
-        Text("Cantinho do RPG da Yoru", style = MaterialTheme.typography.headlineSmall)
+        Text("Cantinho do RPG", style = MaterialTheme.typography.headlineSmall)
         CodeField(code, "Código de convite") { code = it }
         MainButton({ redeem(code.filter(Char::isLetterOrDigit).uppercase()) }, Modifier.fillMaxWidth(), enabled = code.isNotBlank()) { Text("Liberar acesso") }
         QuietButton(signOut) { Text("Sair da conta") }

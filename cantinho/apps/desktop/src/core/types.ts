@@ -54,7 +54,7 @@ export type Scene = {
 
 export type FieldValue = boolean | number | string | { current: number; max: number };
 
-export type Character = { id: Id; owner: PlayerId; controllers: PlayerId[]; name: string; fields: Record<string, FieldValue> };
+export type Character = { id: Id; owner: PlayerId; controllers: PlayerId[]; name: string; fields: Record<string, FieldValue>; image?: ImageRef | null };
 
 export type Category = "attributes" | "skills" | "abilities" | "inventory";
 export type FieldType = "text" | "number" | "status" | "checkbox" | "counter" | "richtext";
@@ -87,7 +87,7 @@ export type Roll = {
   created_at: number;
 };
 
-export type Message = { id: Id; from: PlayerId; from_name: string; to: PlayerId | null; text: string; image: ImageRef | null; created_at: number };
+export type Message = { id: Id; from: PlayerId; from_name: string; to: PlayerId | null; text: string; image: ImageRef | null; spoiler?: boolean; created_at: number };
 
 export type Initiative = {
   entries: { id: Id; token: Id | null; name: string; value: number }[];
@@ -165,7 +165,10 @@ export type Command =
   | { type: "apply_preset"; preset: string }
   | { type: "roll"; spec: RollSpec }
   | { type: "delete_roll"; id: Id }
-  | { type: "say"; text: string; to: PlayerId | null; image: ImageRef | null }
+  | { type: "set_chat_color"; color: number }
+  | { type: "say"; text: string; to: PlayerId | null; image: ImageRef | null; spoiler?: boolean }
+  | { type: "set_portrait"; id: Id; image: ImageRef | null }
+  | { type: "set_music"; video: string; playing: boolean }
   | { type: "set_initiative"; initiative: Initiative }
   | { type: "advance_initiative"; forward: boolean }
   | { type: "roll_initiative" }
@@ -188,13 +191,14 @@ export type View = {
   description: string;
   gm: PlayerId;
   you: PlayerId;
-  members: Record<PlayerId, { name: string; character: Id | null }>;
+  members: Record<PlayerId, { name: string; character: Id | null; chat_color?: number | null }>;
   template: Template;
   rolls: Roll[];
   /** As mensagens que posso ler. */
   chat: Message[];
   initiative: Initiative;
   characters: Record<Id, Character>;
+  music?: { video: string; playing: boolean; position: number; since: number };
   scene: "away" | { here: Scene };
   tokens: Record<Id, Token>;
   assets: Record<Id, Asset>;

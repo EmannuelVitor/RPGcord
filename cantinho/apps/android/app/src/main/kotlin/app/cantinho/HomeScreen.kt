@@ -42,7 +42,7 @@ fun NameStep(suggested: String, onName: (String) -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         BrandMark(72.dp)
-        Text("Cantinho do RPG da Yoru", style = MaterialTheme.typography.headlineSmall)
+        Text("Cantinho do RPG", style = MaterialTheme.typography.headlineSmall)
         Text("Como você quer ser chamado na mesa?", color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(name, { typed = it }, Modifier.fillMaxWidth(), label = { Text("Seu nome") }, singleLine = true)
         MainButton({ onName(name) }, Modifier.fillMaxWidth(), enabled = name.isNotBlank()) { Text("Começar") }

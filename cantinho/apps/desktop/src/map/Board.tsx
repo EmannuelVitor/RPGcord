@@ -1,4 +1,4 @@
-import { EyeOff, ImageOff, Lightbulb, Minus, Plus, RotateCcw } from "lucide-react";
+import { CloudFog, Lightbulb, LoaderCircle, LocateFixed, MapPin, Minus, Plus } from "lucide-react";
 import { useState } from "react";
 import { core, enqueue, type Run, type SceneChange, setScene } from "../core/api";
 import { useImage } from "../core/image";
@@ -14,21 +14,16 @@ import { useDrag } from "./useDrag";
 import { useViewport } from "./useViewport";
 import { Fog, Glows } from "./Overlays";
 import { isGm, sceneOf } from "./pieces";
+import { Away, Compass, MapPicker } from "./Atlas";
+import { AssetIcon } from "./AssetIcon";
+import "./atlas.css";
 
 type Props = { view: View; run: Run; tool: PointerTool; editing?: Light; onEdit: (light?: Light) => void };
 
 export function Board(props: Props) {
   const { view } = props;
   const scene = sceneOf(view);
-  if (!scene) {
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 bg-bg-deep p-6 text-center text-ink-faint">
-        <EyeOff size={34} className="text-accent" />
-        <strong className="text-ink">Você está fora da cena atual</strong>
-        <p>O mestre escondeu este mapa da sua personagem. Você continua na mesa.</p>
-      </div>
-    );
-  }
+  if (!scene) return <Away />;
   return <Stage {...props} scene={scene} />;
 }
 
@@ -59,6 +54,7 @@ function Stage({ view, scene, run, tool, editing, onEdit }: Props & { scene: Sce
   const pin = (kind: "hero" | "monster") =>
     tokens.filter((t) => kind in t.kind).map((t) => <Pin key={t.id} view={view} token={t} drag={drag} onTap={() => setPicked(t.id)} />);
   const bounds = scene.bounds;
+  const empty = !scene.image && !tokens.length && !assets.length && !shown.lights.length && !scene.grid && !scene.fog && !bounds.enabled;
   const grid = scene.grid_size * port.zoom;
   const line = "color-mix(in oklab, var(--color-ink) 14%, transparent)";
   return (
@@ -67,7 +63,7 @@ function Stage({ view, scene, run, tool, editing, onEdit }: Props & { scene: Sce
         <div className="flex items-center justify-center" style={port.stage}>
           <div
             ref={port.map}
-            className="relative shrink-0 overflow-hidden bg-surface select-none"
+            className={`relative shrink-0 overflow-hidden select-none ${scene.image ? "bg-surface" : "atlas-paper"}`}
             style={port.size}
             onClick={(event) => {
               if (tool.kind !== "light") return;
@@ -75,11 +71,9 @@ function Stage({ view, scene, run, tool, editing, onEdit }: Props & { scene: Sce
             }}
           >
             {url && <img src={url} alt="Mapa da cena" draggable={false} className="size-full" />}
-            {!scene.image && (
-              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-ink-faint">
-                <ImageOff size={34} className="text-accent" />
-                <strong className="text-ink">Mapa sem imagem</strong>
-                {gm && <p>Escolha uma imagem na aba Cena.</p>}
+            {scene.image && !url && (
+              <div role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-ink-dim">
+                <LoaderCircle size={18} className="animate-spin text-accent" /> Carregando mapa…
               </div>
             )}
             {scene.grid && (
@@ -102,8 +96,9 @@ function Stage({ view, scene, run, tool, editing, onEdit }: Props & { scene: Sce
                     type="button"
                     aria-label={`Luz ${light.name}`}
                     title={light.name}
-                    className={`absolute flex size-6 -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center rounded-full border bg-scrim ${light.enabled ? "" : "opacity-50"}`}
-                    style={{ left: `${at.x}%`, top: `${at.y}%`, borderColor: light.color, color: light.color }}
+                    className={`absolute flex size-7 -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center rounded-full border bg-bg-deep/90 ${light.enabled ? "" : "opacity-50"}`}
+                    style={{ left: `${at.x}%`, top: `${at.y}%`, borderColor: light.color, color: light.color, boxShadow: light.enabled ? "0 0 14px currentColor" : undefined }}
+                    onClick={(event) => { if (!event.detail && tool.kind === "move") onEdit(light); }}
                     {...lamp.bind(light, true, () => onEdit(light))}
                   >
                     <Lightbulb size={13} />
@@ -120,16 +115,39 @@ function Stage({ view, scene, run, tool, editing, onEdit }: Props & { scene: Sce
           </div>
         </div>
       </div>
-      <div className="absolute bottom-3 left-3 flex items-center gap-0.5 rounded-card border border-line bg-surface p-1 shadow-(--shadow-popover)">
+      {empty && tool.kind === "move" && (
+        <div className="atlas-empty flex flex-col items-center justify-center gap-3 p-4 text-center">
+          <Compass />
+          <div className="flex flex-col gap-1">
+            <h2 className="text-2xl">{gm ? "Prepare a cena" : "Aguardando o mapa"}</h2>
+            <p className="atlas-hint max-w-xs text-body-sm text-ink-dim">
+              {gm ? "Escolha uma imagem ou use a grade na aba Cena para jogar sem mapa." : "O mestre ainda não colocou uma imagem na mesa."}
+            </p>
+          </div>
+          {gm && <MapPicker campaign={view.campaign} run={run} primary />}
+        </div>
+      )}
+      <div role="group" aria-label="Zoom do mapa" className="atlas-dock absolute bottom-3 left-3 flex items-center gap-0.5 p-1">
         <IconButton label="Reduzir zoom" onClick={() => port.zoomBy(1 / 1.2)}><Minus size={16} /></IconButton>
-        <span className="w-11 text-center font-mono text-meta text-ink-dim">{Math.round(port.zoom * 100)}%</span>
+        <span className="w-11 text-center font-mono text-xs font-medium text-ink">{Math.round(port.zoom * 100)}%</span>
         <IconButton label="Aumentar zoom" onClick={() => port.zoomBy(1.2)}><Plus size={16} /></IconButton>
         <span aria-hidden className="mx-0.5 h-5 w-px bg-line" />
-        <IconButton label="Reenquadrar o mapa" onClick={port.reset}><RotateCcw size={15} /></IconButton>
+        <IconButton label="Reenquadrar o mapa" onClick={port.reset}><LocateFixed size={17} /></IconButton>
       </div>
-      <div className="absolute right-3 top-3">
+      <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start gap-2 [&>button]:pointer-events-auto [&>dialog]:pointer-events-auto">
+        <div className="atlas-dock pointer-events-none mr-auto flex min-h-9 min-w-0 items-center gap-2 px-3 text-body-sm font-medium">
+          <MapPin size={15} className="shrink-0 text-accent" />
+          <span className="max-w-56 truncate" title={scene.name}>{scene.name}</span>
+          {scene.fog && <CloudFog aria-label="Névoa ativa" size={16} className="shrink-0 text-accent" />}
+        </div>
         <AddToken view={view} run={run} />
       </div>
+      {tool.kind !== "move" && !editing && (
+        <div role="status" className="atlas-dock pointer-events-none absolute inset-x-3 top-16 mx-auto w-fit max-w-full px-3 py-1.5 text-center text-body-sm text-ink">
+          {tool.kind === "light" ? "Clique para colocar uma luz" : tool.kind === "reveal" ? "Revelar mapa" : "Encobrir mapa"}
+          <span className="ml-2 text-ink-dim">Esc para sair</span>
+        </div>
+      )}
       {editing && (
         <LightEditor
           light={editing}
@@ -141,7 +159,6 @@ function Stage({ view, scene, run, tool, editing, onEdit }: Props & { scene: Sce
         />
       )}
       {card && !editing && <TokenCard key={card.id} view={view} token={card} run={run} onClose={() => setPicked(undefined)} />}
-      <p className="pointer-events-none absolute left-3 top-3 max-w-[40%] truncate rounded-control border border-line bg-surface px-2.5 py-1 text-body-sm font-medium text-ink-dim">{scene.name}</p>
     </div>
   );
 }
@@ -162,7 +179,10 @@ function AssetPiece({ asset, drag }: { asset: Asset; drag?: ReturnType<typeof us
       {url ? (
         <img src={url} alt="" draggable={false} className="w-full" />
       ) : (
-        <span className="block truncate rounded-control border border-line bg-surface-elevated p-1 text-center text-micro">{asset.name}</span>
+        <span className="atlas-dock mx-auto flex w-fit max-w-full flex-col items-center gap-1 overflow-hidden p-1.5 text-micro">
+          <AssetIcon kind={asset.kind} />
+          <span className="max-w-full truncate">{asset.name}</span>
+        </span>
       )}
     </Tag>
   );

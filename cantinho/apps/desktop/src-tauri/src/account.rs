@@ -17,11 +17,11 @@ use tauri_plugin_opener::OpenerExt;
 use crate::{with, Shared};
 
 /// O Gerenciador de Credenciais do Windows.
-struct Vault;
+struct Vault(String);
 
 impl SecretStore for Vault {
     fn get(&self, key: &str) -> Result<Option<String>, CloudError> {
-        match entry(key)?.get_password() {
+        match self.entry(key)?.get_password() {
             Ok(text) => Ok(Some(text)),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(_) => Err(CloudError::Storage),
@@ -29,7 +29,7 @@ impl SecretStore for Vault {
     }
 
     fn set(&self, key: &str, value: Option<&str>) -> Result<(), CloudError> {
-        let entry = entry(key)?;
+        let entry = self.entry(key)?;
         let result = match value {
             Some(text) => entry.set_password(text),
             None => match entry.delete_credential() {
@@ -41,18 +41,24 @@ impl SecretStore for Vault {
     }
 }
 
-fn entry(key: &str) -> Result<keyring::Entry, CloudError> {
-    keyring::Entry::new(&service(), key).map_err(|_| CloudError::Storage)
-}
-
-fn service() -> String {
-    const NAME: &str = "app.yoru.cantinho";
-    // só ao desenvolver: a janela com pasta própria também tem a sua conta
-    #[cfg(debug_assertions)]
-    if let Some(dir) = std::env::var_os("CANTINHO_DADOS") {
-        return format!("{NAME}:{}", dir.to_string_lossy());
+impl Vault {
+    fn entry(&self, key: &str) -> Result<keyring::Entry, CloudError> {
+        keyring::Entry::new(&self.0, key).map_err(|_| CloudError::Storage)
     }
-    NAME.to_owned()
+
+    fn new(window: &AppHandle, legacy: bool) -> Self {
+        let name = if legacy {
+            crate::LEGACY_ID
+        } else {
+            window.config().identifier.as_str()
+        };
+        // Só ao desenvolver, a janela com pasta própria também tem a sua conta.
+        #[cfg(debug_assertions)]
+        if let Some(dir) = std::env::var_os("CANTINHO_DADOS") {
+            return Self(format!("{name}:{}", dir.to_string_lossy()));
+        }
+        Self(name.to_owned())
+    }
 }
 
 pub struct Account {
@@ -66,8 +72,8 @@ impl Account {
         self.accounts.clone()
     }
 
-    pub fn open(window: AppHandle) -> Account {
-        let accounts = Arc::new(Accounts::open(Box::new(Vault)));
+    pub fn open(window: AppHandle, legacy: bool) -> Account {
+        let accounts = Arc::new(Accounts::open(Box::new(Vault::new(&window, legacy))));
         let resumed = accounts.clone();
         std::thread::spawn(move || {
             let _ = resumed.resume();

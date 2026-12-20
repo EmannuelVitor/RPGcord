@@ -19,8 +19,8 @@ use crate::{
     presets::template_from_preset,
     sheet::{clean_value, fitted_fields, json_len, normalize_template, Template, MAX_SHEET_BYTES},
     state::{
-        campaign_texts, required_name, Character, Member, Message, Roll, State, MAX_CHARACTERS,
-        MAX_CHAT, MAX_CHAT_CHARS, MAX_MEMBERS, MAX_ROLLS,
+        campaign_texts, required_name, Character, Member, Message, Music, Roll, State, CHAT_COLORS,
+        GM_CHAT_COLOR, MAX_CHARACTERS, MAX_CHAT, MAX_CHAT_CHARS, MAX_MEMBERS, MAX_ROLLS,
     },
     text::clean_text,
 };
@@ -60,6 +60,10 @@ pub enum Command {
     DeleteCharacter {
         id: Id,
     },
+    SetPortrait {
+        id: Id,
+        image: Option<ImageRef>,
+    },
     LinkCharacter {
         player: PlayerId,
         character: Option<Id>,
@@ -70,10 +74,15 @@ pub enum Command {
     DeleteRoll {
         id: Id,
     },
+    SetChatColor {
+        color: u8,
+    },
     Say {
         text: String,
         to: Option<PlayerId>,
         image: Option<ImageRef>,
+        #[serde(default)]
+        spoiler: bool,
     },
     /// A cena inteira: névoa, luzes, limites e quem está fora.
     SetScene {
@@ -102,6 +111,10 @@ pub enum Command {
     },
     SetJournal {
         content: String,
+    },
+    SetMusic {
+        video: String,
+        playing: bool,
     },
     SetInitiative {
         initiative: Initiative,
@@ -234,8 +247,10 @@ pub fn apply(
             let member = Member {
                 name: required_name(name, 80)?,
                 character: None,
+                chat_color: None,
             };
             next.members.insert(*player, member);
+            next.assign_chat_colors();
         }
         Command::RemoveMember { player } => {
             allow(is_gm)?;
@@ -296,6 +311,11 @@ pub fn apply(
             }
             write_fields(character, &next.template, fields)?;
         }
+        Command::SetPortrait { id, image } => {
+            let character = next.characters.get_mut(id).ok_or(ErrorCode::NotFound)?;
+            allow(is_gm || character.controllers.contains(&author))?;
+            character.image = ImageRef::checked(image);
+        }
         Command::DeleteCharacter { id } => {
             let character = next.characters.get(id).ok_or(ErrorCode::NotFound)?;
             allow(is_gm || character.owner == author)?;
@@ -340,7 +360,25 @@ pub fn apply(
                 next.rolls.pop_front();
             }
         }
-        Command::Say { text, to, image } => {
+        Command::SetChatColor { color } => {
+            if *color >= CHAT_COLORS
+                || (*color == GM_CHAT_COLOR && !is_gm)
+                || state
+                    .members
+                    .iter()
+                    .any(|(&who, m)| who != author && m.chat_color == Some(*color))
+            {
+                return Err(ErrorCode::Invalid);
+            }
+            let member = next.members.get_mut(&author).ok_or(ErrorCode::NotMember)?;
+            member.chat_color = Some(*color);
+        }
+        Command::Say {
+            text,
+            to,
+            image,
+            spoiler,
+        } => {
             let text = clean_text(text, MAX_CHAT_CHARS);
             let image = ImageRef::checked(image);
             let nobody = to.is_some_and(|to| to == author || !next.members.contains_key(&to));
@@ -354,6 +392,7 @@ pub fn apply(
                 to: *to,
                 text: text.trim().into(),
                 image,
+                spoiler: *spoiler,
                 created_at: env.now_ms,
             });
             while next.chat.len() > MAX_CHAT {
@@ -391,6 +430,13 @@ pub fn apply(
         Command::SetJournal { content } => {
             allow(is_gm)?;
             next.journal = clean_text(content, 20_000);
+        }
+        Command::SetMusic { video, playing } => {
+            allow(is_gm)?;
+            if !video.is_empty() && !Music::valid_video(video) {
+                return Err(ErrorCode::Invalid);
+            }
+            next.music = state.music.set(video, *playing, env.now_ms);
         }
         Command::SetInitiative { initiative } => {
             allow(is_gm)?;

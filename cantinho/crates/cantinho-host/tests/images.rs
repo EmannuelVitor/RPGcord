@@ -239,6 +239,7 @@ fn a_picture_a_player_says_reaches_the_master() {
         text: String::new(),
         to: None,
         image: Some(image.clone()),
+        spoiler: false,
     };
     t.ana.execute(t.campaign, say).unwrap();
     t.pump();

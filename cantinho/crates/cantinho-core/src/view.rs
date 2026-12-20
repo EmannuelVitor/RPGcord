@@ -12,7 +12,7 @@ use crate::{
     note::{OwnNote, Sharing},
     pieces::{visible_assets, visible_tokens, Asset, Token, TokenKind},
     sheet::{default_value, shown_fields, Template},
-    state::{Character, Member, Message, Roll, State},
+    state::{Character, Member, Message, Music, Roll, State},
 };
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -32,6 +32,8 @@ pub struct View {
     pub chat: Vec<Message>,
     #[serde(default)]
     pub journal: String,
+    #[serde(default)]
+    pub music: Music,
     #[serde(default)]
     pub initiative: Initiative,
     /// Notas de outras pessoas compartilhadas comigo: só o texto.
@@ -64,8 +66,10 @@ impl View {
             .values()
             .filter_map(|asset| asset.image.as_ref());
         let chat = self.chat.iter().filter_map(|m| m.image.as_ref());
+        let portraits = self.characters.values().filter_map(|c| c.image.as_ref());
         scene
             .into_iter()
+            .chain(portraits)
             .chain(tokens)
             .chain(assets)
             .chain(chat)
@@ -131,6 +135,8 @@ pub struct Delta {
     #[serde(default)]
     pub journal: Option<String>,
     #[serde(default)]
+    pub music: Option<Music>,
+    #[serde(default)]
     pub initiative: Option<Initiative>,
     #[serde(default)]
     pub notes: Option<BTreeMap<PlayerId, String>>,
@@ -177,6 +183,7 @@ pub fn view_for(state: &State, who: PlayerId) -> Option<View> {
             .cloned()
             .collect(),
         journal: state.journal.clone(),
+        music: state.music.clone(),
         mine: OwnNote {
             seq: state.note_seq.get(&who).copied().unwrap_or(0),
             held: state.notes.get(&who).map(|note| Sharing {
@@ -285,6 +292,7 @@ pub fn diff(old: &View, new: &View) -> Delta {
             .collect(),
         rolls_removed: old_rolls.difference(&new_rolls).copied().collect(),
         journal: (old.journal != new.journal).then(|| new.journal.clone()),
+        music: (old.music != new.music).then(|| new.music.clone()),
         mine: new.mine.clone(),
         initiative: (old.initiative != new.initiative).then(|| new.initiative.clone()),
         notes: (old.notes != new.notes).then(|| new.notes.clone()),
@@ -319,6 +327,9 @@ pub fn patch(view: &View, delta: &Delta) -> Option<View> {
     }
     if let Some(journal) = &delta.journal {
         next.journal = journal.clone();
+    }
+    if let Some(music) = &delta.music {
+        next.music = music.clone();
     }
     if let Some(initiative) = &delta.initiative {
         next.initiative = initiative.clone();
@@ -519,6 +530,7 @@ mod tests {
                 Member {
                     name: wide(80),
                     character: Some(id(1)),
+                    chat_color: Some(10),
                 },
             );
         }

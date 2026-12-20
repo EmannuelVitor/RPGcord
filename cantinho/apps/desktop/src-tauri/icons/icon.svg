@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 192 192">
+  <title>Cantinho do RPG</title>
+  <defs>
+    <linearGradient id="noite" x2=".74" y2="1">
+      <stop stop-color="#231d39"/><stop offset=".52" stop-color="#4a3b75"/><stop offset="1" stop-color="#7159b7"/>
+    </linearGradient>
+    <linearGradient id="cristal" x2=".45" y2="1">
+      <stop stop-color="#b099f8" stop-opacity=".25"/><stop offset="1" stop-color="#c1b3ff" stop-opacity=".6"/>
+    </linearGradient>
+  </defs>
+  <rect width="192" height="192" rx="41" fill="url(#noite)"/>
+  <rect x="33" y="33" width="126" height="126" rx="22" transform="rotate(45 96 96)" stroke="#d9c9ff" stroke-opacity=".42" stroke-width="3" fill="none"/>
+  <g fill="none" stroke="#fbf8ff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M96 47 139 72V121L96 146 53 121V72Z"/>
+    <path d="M96 72 118 109H74Z" fill="url(#cristal)"/>
+    <path d="M53 72 74 109 53 121M96 146 118 109 139 121"/>
+  </g>
+  <path d="M144 38Q146 47 155 49Q146 51 144 60Q142 51 133 49Q142 47 144 38Z" fill="#ffe0a8"/>
+  <path d="M45 133Q46 139 52 140Q46 141 45 147Q44 141 38 140Q44 139 45 133Z" fill="#d2c5fa"/>
+</svg>

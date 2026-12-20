@@ -1,11 +1,11 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Cantinho do RPG da Yoru",
+  "productName": "Cantinho do RPG",
   "version": "0.1.0",
-  "identifier": "app.yoru.cantinho",
+  "identifier": "app.cantinho.rpg",
   "build": { "frontendDist": "../dist" },
   "app": {
-    "windows": [{ "title": "Cantinho do RPG da Yoru", "width": 1280, "height": 820, "minWidth": 880, "minHeight": 560 }],
+    "windows": [{ "title": "Cantinho do RPG", "width": 1280, "height": 820, "minWidth": 880, "minHeight": 560 }],
     "security": { "csp": "default-src 'self'; img-src 'self' data: blob: https://cdn.discordapp.com https://lh3.googleusercontent.com; font-src 'self'; style-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'" }
   },
   "plugins": { "deep-link": { "desktop": { "schemes": ["app.cantinho"] } } },

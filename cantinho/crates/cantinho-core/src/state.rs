@@ -76,6 +76,49 @@ pub struct Roll {
     pub created_at: u64,
 }
 
+/// A trilha que a mesa ouve junto: um vídeo do YouTube.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Music {
+    pub video: String,
+    pub playing: bool,
+    /// Segundos já tocados quando o mestre mexeu pela última vez.
+    pub position: u32,
+    /// Quando foi isso, no relógio do mestre.
+    pub since: u64,
+}
+
+impl Music {
+    pub fn valid_video(video: &str) -> bool {
+        video.len() == 11
+            && video
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    }
+
+    /// Toca ou pausa; o mesmo vídeo continua de onde estava. Sem vídeo, silêncio.
+    pub(crate) fn set(&self, video: &str, playing: bool, now: u64) -> Music {
+        if video.is_empty() {
+            return Music::default();
+        }
+        let elapsed = match self.playing {
+            true => now.saturating_sub(self.since) / 1000,
+            false => 0,
+        };
+        let position = match video == self.video {
+            true => self
+                .position
+                .saturating_add(elapsed.try_into().unwrap_or(u32::MAX)),
+            false => 0,
+        };
+        Music {
+            video: video.into(),
+            playing,
+            position,
+            since: now,
+        }
+    }
+}
+
 /// Uma mensagem do chat; com `to`, um sussurro que só os dois leem.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Message {
@@ -111,6 +154,8 @@ pub struct State {
     pub chat: VecDeque<Message>,
     #[serde(default)]
     pub journal: String,
+    #[serde(default)]
+    pub music: Music,
     #[serde(default)]
     pub initiative: Initiative,
     #[serde(default)]
@@ -195,6 +240,7 @@ impl State {
             rolls: VecDeque::new(),
             chat: VecDeque::new(),
             journal: String::new(),
+            music: Music::default(),
             initiative: Initiative::default(),
             scene: Scene::default(),
             tokens: BTreeMap::new(),

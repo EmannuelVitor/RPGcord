@@ -6,7 +6,7 @@ use crate::{
     env::{Env, FixedEntropy},
     error::ErrorCode,
     map::ImageRef,
-    state::{State, CHAT_COLORS, GM_CHAT_COLOR, MAX_CHAT},
+    state::{Music, State, CHAT_COLORS, GM_CHAT_COLOR, MAX_CHAT},
     view::{diff, patch, view_for},
 };
 
@@ -191,4 +191,26 @@ fn a_portrait_is_set_only_by_who_plays_the_sheet_and_reaches_who_sees_it() {
         .images()
         .contains(picture().hash.as_str()));
     assert!(Authority::new(s).images().contains(&picture().hash));
+}
+
+#[test]
+fn only_the_gm_plays_music_and_pausing_keeps_the_position() {
+    let play = |video: &str, playing| Command::SetMusic {
+        video: video.into(),
+        playing,
+    };
+    assert_eq!(
+        run(&table(), A, play("dQw4w9WgXcQ", true)),
+        Err(ErrorCode::Forbidden)
+    );
+    assert_eq!(
+        run(&table(), GM, play("a&autoplay=1", true)),
+        Err(ErrorCode::Invalid)
+    );
+    let s = run(&table(), GM, play("dQw4w9WgXcQ", true)).unwrap();
+    assert_eq!(view_for(&s, who(A)).unwrap().music, s.music);
+    let mut later = s.music.clone();
+    later = later.set("dQw4w9WgXcQ", false, later.since + 42_000);
+    assert_eq!((later.position, later.playing), (42, false));
+    assert_eq!(later.set("", true, 0), Music::default());
 }

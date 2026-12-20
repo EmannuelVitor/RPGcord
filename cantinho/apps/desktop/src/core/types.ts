@@ -168,6 +168,7 @@ export type Command =
   | { type: "set_chat_color"; color: number }
   | { type: "say"; text: string; to: PlayerId | null; image: ImageRef | null; spoiler?: boolean }
   | { type: "set_portrait"; id: Id; image: ImageRef | null }
+  | { type: "set_music"; video: string; playing: boolean }
   | { type: "set_initiative"; initiative: Initiative }
   | { type: "advance_initiative"; forward: boolean }
   | { type: "roll_initiative" }
@@ -197,6 +198,7 @@ export type View = {
   chat: Message[];
   initiative: Initiative;
   characters: Record<Id, Character>;
+  music?: { video: string; playing: boolean; position: number; since: number };
   scene: "away" | { here: Scene };
   tokens: Record<Id, Token>;
   assets: Record<Id, Asset>;

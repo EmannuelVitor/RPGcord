@@ -18,7 +18,7 @@ use crate::{
     },
     sheet::{normalize_template, Template},
     state::{
-        campaign_texts, required_name, State, MAX_CHARACTERS, MAX_CHAT, MAX_CHAT_CHARS,
+        campaign_texts, required_name, Music, State, MAX_CHARACTERS, MAX_CHAT, MAX_CHAT_CHARS,
         MAX_MEMBERS, MAX_ROLLS,
     },
     text::{clean_line, clean_text},
@@ -41,6 +41,9 @@ fn cleaned(mut state: State) -> Result<State, ErrorCode> {
         ..normalize_template(&raw)?
     };
     state.journal = clean_text(&state.journal, 20_000);
+    if !Music::valid_video(&state.music.video) {
+        state.music = Music::default();
+    }
     state.initiative = state.initiative.normalized();
     state.scene = state.scene.normalized(&state.members);
     state.assets = state

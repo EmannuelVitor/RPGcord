@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, CloudOff, Crown, Dices, Library, Map as MapIcon, MessageCircle, NotebookPen, ScrollText, Swords, UserRound, Users, PanelRightClose } from "lucide-react";
+import { ArrowLeft, BookOpen, CloudOff, Crown, Dices, Library, Map as MapIcon, MessageCircle, NotebookPen, ScrollText, Swords, UserRound, Users, PanelRightClose, Music } from "lucide-react";
 import { type PointerEvent, type ReactNode, useEffect, useState } from "react";
 import type { Run } from "../core/api";
 import { latest, tabs, unread } from "../game/chat";
@@ -18,6 +18,8 @@ import { MOVE } from "../map/tool";
 import { BrandMark } from "../ui/BrandMark";
 import { networkNote } from "./status";
 import { IconButton } from "../ui/Button";
+import { MusicPanel } from "../game/MusicPanel";
+import { MusicPlayer } from "../game/MusicPlayer";
 import { netOf } from "./NetworkSection";
 import { TablePanel } from "./TablePanel";
 
@@ -34,11 +36,12 @@ const PANELS = {
   notas: ["Notas", NotebookPen],
   npcs: ["NPCs", UserRound],
   preparar: ["Preparar", Library],
+  musica: ["Música", Music],
 } as const;
 
 type PanelName = keyof typeof PANELS;
 
-const ALL = ["chat", "ficha", "dados", "iniciativa", "diario", "notas"] as const;
+const ALL = ["chat", "ficha", "dados", "iniciativa", "diario", "notas", "musica"] as const;
 
 const GM_ONLY = ["npcs", "preparar"] as const;
 
@@ -122,7 +125,7 @@ export function Table({ state, item, run, onBack }: Props) {
           {GM_ONLY.map((key) => tab(key, { disabled: !view }))}
         </>}
       </nav>
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="relative flex min-w-0 flex-1 flex-col">
         <header className="flex h-[68px] shrink-0 items-center gap-3 border-b border-line/65 bg-surface px-4">
           <IconButton label="Voltar à biblioteca" onClick={onBack} className="bg-surface-elevated"><ArrowLeft size={17} /></IconButton>
           <div className="min-w-0 flex-1">
@@ -147,6 +150,7 @@ export function Table({ state, item, run, onBack }: Props) {
             Esta mesa ainda não chegou a este PC ou você foi removido pelo mestre.
           </div>
         )}
+        {view?.music?.video && <MusicPlayer music={view.music} />}
       </main>
       {panel && (
         <aside style={{ width: shownWidth }} className="relative flex shrink-0 flex-col border-l border-line bg-surface">
@@ -184,6 +188,8 @@ export function Table({ state, item, run, onBack }: Props) {
               <InitiativePanel view={view} run={run} />
             ) : panel === "diario" && view ? (
               <JournalPanel view={view} run={run} />
+            ) : panel === "musica" && view ? (
+              <MusicPanel view={view} run={run} />
             ) : panel === "notas" && view ? (
               <NotesPanel view={view} snapshot={state.snapshot!} run={run} />
             ) : panel === "npcs" && view && secrets ? (

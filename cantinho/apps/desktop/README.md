@@ -5,7 +5,7 @@ de segurança (que ainda não leva imagens), o mapa (imagem, cenários, pinos, n
 está fora da cena), fichas e modelos, dados, iniciativa, diário e notas. Só o mestre tem NPCs e preparar
 mesa (modelo de ficha e bestiário); ele revela aos poucos a ficha de cada pino de criatura, e os jogadores
 a veem na iniciativa. A conta usa Google ou Discord. O convite de acesso libera uma conta. O código
-da mesa é enviado pelo mestre para entrar na campanha. Há sincronização de campanhas na nuvem,
+da mesa é enviado pelo mestre para entrar na campanha. Há modo claro, trilha do YouTube para a mesa, sincronização de campanhas na nuvem,
 mesa pela internet e chat com imagens e sussurros.
 
 Na aba **Chat**, abra a paleta **Minha cor no chat**. Cada participante escolhe uma cor disponível

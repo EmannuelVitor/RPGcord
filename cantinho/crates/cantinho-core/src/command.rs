@@ -19,7 +19,7 @@ use crate::{
     presets::template_from_preset,
     sheet::{clean_value, fitted_fields, json_len, normalize_template, Template, MAX_SHEET_BYTES},
     state::{
-        campaign_texts, required_name, Character, Member, Message, Roll, State, CHAT_COLORS,
+        campaign_texts, required_name, Character, Member, Message, Music, Roll, State, CHAT_COLORS,
         GM_CHAT_COLOR, MAX_CHARACTERS, MAX_CHAT, MAX_CHAT_CHARS, MAX_MEMBERS, MAX_ROLLS,
     },
     text::clean_text,
@@ -111,6 +111,10 @@ pub enum Command {
     },
     SetJournal {
         content: String,
+    },
+    SetMusic {
+        video: String,
+        playing: bool,
     },
     SetInitiative {
         initiative: Initiative,
@@ -426,6 +430,13 @@ pub fn apply(
         Command::SetJournal { content } => {
             allow(is_gm)?;
             next.journal = clean_text(content, 20_000);
+        }
+        Command::SetMusic { video, playing } => {
+            allow(is_gm)?;
+            if !video.is_empty() && !Music::valid_video(video) {
+                return Err(ErrorCode::Invalid);
+            }
+            next.music = state.music.set(video, *playing, env.now_ms);
         }
         Command::SetInitiative { initiative } => {
             allow(is_gm)?;

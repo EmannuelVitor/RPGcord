@@ -22,19 +22,35 @@ export function unread(view: View, seen: Record<string, string>, who: string) {
   return messages.slice(last + 1).filter((m) => m.from !== view.you).length;
 }
 
-export const MASTER_COLOR = "#f5b85c";
+/** O índice é salvo na campanha. O dourado fica reservado ao mestre. */
+export const GM_CHAT_COLOR = 15;
+export const CHAT_COLORS = [
+  ["Azul-céu", "#6fd3ff"], ["Rosa", "#ff8fa3"], ["Verde", "#8ee68a"], ["Lilás", "#c9a6ff"], ["Laranja", "#ff9f5a"],
+  ["Turquesa", "#4fe0c8"], ["Orquídea", "#f48ce0"], ["Amarelo", "#e6e265"], ["Azul", "#8fb0ff"], ["Coral", "#ff7a7a"],
+  ["Lima", "#b7e36b"], ["Jade", "#67c7a0"], ["Canela", "#d7a58a"], ["Prata", "#a9c4d6"], ["Lavanda", "#e2b8ff"],
+  ["Dourado", "#f5b85c"], ["Menta", "#b7f6dc"], ["Pêssego", "#ffccb1"], ["Anil", "#a398ff"], ["Pérola", "#f3f0ff"],
+] as const;
 
-/** Uma para cada jogador de uma mesa cheia, todas legíveis no fundo escuro. */
-export const COLORS = [
-  "#6fd3ff", "#ff8fa3", "#8ee68a", "#c9a6ff", "#ff9f5a", "#4fe0c8", "#f48ce0", "#e6e265",
-  "#8fb0ff", "#ff7a7a", "#b7e36b", "#67c7a0", "#d7a58a", "#a9c4d6", "#e2b8ff",
-];
-
-/** A cor vem da ordem dos membros, que é a mesma em todos os PCs. */
-export function color(view: View, player: string) {
-  if (player === view.gm) return MASTER_COLOR;
+export function colorIndex(view: View, player: string) {
+  const saved = view.members[player]?.chat_color;
+  if (saved != null && Number.isInteger(saved) && CHAT_COLORS[saved] && (player === view.gm || saved !== GM_CHAT_COLOR)) return saved;
+  // Visão de uma versão antiga, antes de sincronizar com o mestre atualizado.
+  if (player === view.gm) return GM_CHAT_COLOR;
   const players = Object.keys(view.members).filter((id) => id !== view.gm).sort();
-  return COLORS[players.indexOf(player)] ?? "#9a93ad";
+  return players.indexOf(player);
+}
+
+export function color(view: View, player: string) {
+  return CHAT_COLORS[colorIndex(view, player)]?.[1] ?? "#9a93ad";
+}
+
+export function takenColors(view: View) {
+  const taken = new Map<number, string>();
+  for (const [id, member] of Object.entries(view.members)) {
+    if (id !== view.you) taken.set(colorIndex(view, id), member.name);
+  }
+  if (view.you !== view.gm) taken.set(GM_CHAT_COLOR, "Mestre");
+  return taken;
 }
 
 const PAUSE_MS = 5 * 60_000;

@@ -55,7 +55,7 @@ type AreaProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value"> & { 
 export function CommitArea({ label, value, onCommit, ...props }: AreaProps) {
   const { draft, type, commit } = useDraft(value, onCommit);
   return (
-    <label className="flex flex-col gap-1 text-ink-dim">
+    <label className="flex min-w-0 flex-col gap-1 text-body-sm text-ink-dim">
       {label}
       <textarea rows={4} className={inputStyle} {...props} value={draft} onChange={(e) => type(e.target.value)} onBlur={() => void commit()} />
     </label>

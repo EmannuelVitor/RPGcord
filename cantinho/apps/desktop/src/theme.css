@@ -1,5 +1,4 @@
-/* Cores, fontes e raios do tema "Noite" do Yoru (PRESETS.noite): superfícies lilás, âmbar só na ação principal
-   de cada tela e lilás (o do tema "Lilás") na seleção e no destaque. Na integração, este arquivo dá lugar ao dele. */
+/* Tema Noite. Trilho, lateral, painel e controles usam níveis distintos. */
 @import "tailwindcss";
 
 @theme {
@@ -7,18 +6,15 @@
   --font-sans: "Inter Variable", "Segoe UI Variable Text", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
 
-  --color-bg: #0e0b18;
-  --color-bg-deep: #0a0813;
-  --color-surface: #161127;
-  --color-surface-elevated: #221a3a;
-  --color-surface-hover: #2a2147;
-
-  /* lilás: seleção, foco e destaque */
+  --color-bg-deep: oklch(0.143 0.022 294);
+  --color-bg: oklch(0.165 0.027 294);
+  --color-surface: oklch(0.187 0.032 294);
+  --color-surface-elevated: oklch(0.239 0.047 294);
+  --color-surface-hover: oklch(0.288 0.061 294);
   --color-accent: #b9a2ff;
-  --color-accent-deep: #9b7bff;
-  --color-accent-soft: rgb(155 123 255 / 14%);
-  --color-selected: rgb(185 162 255 / 13%);
-  /* âmbar: a ação principal, com texto escuro */
+  --color-accent-deep: #a68bff;
+  --color-accent-soft: rgb(166 139 255 / 12%);
+  --color-selected: oklch(0.270 0.070 292);
   --color-primary: #f2b65a;
   --color-primary-hover: #e39d3a;
   --color-on-primary: #1b1305;
@@ -32,13 +28,13 @@
   --color-danger-fill: #c92a50;
   --color-danger-fill-hover: #a82243;
 
-  --color-line: #342a5c;
-  --color-line-strong: rgb(155 123 255 / 45%);
+  --color-line: oklch(0.330 0.070 292);
+  --color-line-strong: oklch(0.550 0.068 293);
   --color-scrim: rgb(6 4 12 / 62%);
 
   --color-ink: #f3f0ff;
   --color-ink-dim: #b7aed3;
-  --color-ink-faint: #9c94bc;
+  --color-ink-faint: oklch(0.715 0.056 294);
   --color-ink-ghost: #6b6490;
 
   --text-micro: 0.625rem;
@@ -72,12 +68,18 @@
   h1,
   h2,
   h3 {
-    @apply font-display font-semibold;
+    @apply font-display;
+    font-weight: 650;
+    letter-spacing: -0.018em;
   }
 
+  .lucide { stroke-width: 1.6; }
+
   button {
-    transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out), opacity 120ms var(--ease-out);
+    transition: transform 120ms var(--ease-out), background-color 120ms var(--ease-out), color 120ms var(--ease-out), opacity 120ms var(--ease-out);
   }
+
+  button.ui-button:not(:disabled):active { transform: scale(.975); }
 
   :focus-visible {
     outline: 2px solid var(--color-accent-deep);
@@ -131,10 +133,32 @@
 }
 
 @layer components {
-  /* painéis da mesa: uma linha entre as seções */
-  .panel > * > section + section {
-    @apply border-t border-line pt-4;
+  .eyebrow {
+    @apply text-meta font-semibold uppercase tracking-[.105em] text-ink-faint;
   }
+  .section-title {
+    @apply flex items-center gap-2 font-display text-[17px] leading-6 font-semibold text-ink;
+  }
+  .section-title > svg { @apply shrink-0 text-accent; }
+  .panel-block {
+    @apply min-w-0 rounded-card border border-line/70 bg-surface-elevated/55 p-3;
+  }
+  .ui-button, .ui-control { transition: background 120ms, box-shadow 120ms, transform 120ms, border-color 120ms; }
+  .ui-button > svg { flex-shrink: 0; }
+  .ui-control { color-scheme: dark; }
+  .ui-control:focus { box-shadow: 0 0 0 2px var(--color-accent-soft); }
+  .ui-control[type="range"] { accent-color: var(--color-accent); }
+  select.ui-control { text-overflow: ellipsis; }
+  .ui-button:disabled { cursor: not-allowed; }
+  .ui-dialog[open] { animation: appear .18s var(--ease-out); }
+  .ui-dialog::backdrop { backdrop-filter: blur(4px); }
+  .library-view { scrollbar-gutter: stable; }
+  .panel .ui-control { max-width: 100%; }
+  .panel > :first-child { animation: appear .16s var(--ease-out); }
+  .panel > * > section:not(.panel-block) + section:not(.panel-block) { @apply border-t border-line/70 pt-4; }
+  .panel :where(p, li, h3, label, button) { overflow-wrap: anywhere; }
+  .panel :where(fieldset, section, form) { min-width: 0; }
+  .panel :where(textarea) { resize: vertical; }
 }
 
 /* Botões (e campo) grudados num só controle. Fora das camadas para valer sobre o rounded-* de cada peça. */
@@ -155,4 +179,17 @@
 .joined > :not(:last-child) {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
+}
+
+@keyframes appear {
+  from { opacity: 0; translate: 0 4px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }

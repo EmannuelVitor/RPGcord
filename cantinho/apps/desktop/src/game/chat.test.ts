@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { View } from "../core/types";
-import { color, COLORS, conversation, latest, MASTER_COLOR, sameSpeaker, showEnd, tabs, unread } from "./chat";
+import { CHAT_COLORS, color, conversation, GM_CHAT_COLOR, latest, sameSpeaker, showEnd, tabs, takenColors, unread } from "./chat";
 
 const message = (id: string, from: string, to: string | null = null) => ({ id, from, from_name: from.toUpperCase(), to, text: "oi", image: null, created_at: 0 });
 const members = { bia: { name: "Bia" }, eu: { name: "Eu" }, zeca: { name: "Zeca" } };
@@ -28,12 +28,23 @@ describe("o chat", () => {
     expect(unread(view, { "": "0" }, "")).toBe(2);
   });
 
-  it("dá uma cor a cada pessoa, igual em todos os PCs, e a do mestre é só dele", () => {
-    expect(color(view, "zeca")).toBe(MASTER_COLOR);
-    expect([color(view, "bia"), color(view, "eu")]).toEqual(COLORS.slice(0, 2));
+  it("lê a última visão de uma versão antiga antes de sincronizar", () => {
+    expect(color(view, "zeca")).toBe("#f5b85c");
+    expect([color(view, "bia"), color(view, "eu")]).toEqual(["#6fd3ff", "#ff8fa3"]);
     expect(color({ ...view, you: "bia" }, "eu")).toBe(color(view, "eu"));
-    expect(COLORS).not.toContain(color(view, "saiu"));
-    expect(new Set([...COLORS, MASTER_COLOR]).size).toBe(16);
+    expect(color(view, "saiu")).toBe("#9a93ad");
+  });
+
+  it("uma nova pessoa não muda as cores salvas, e a escolha é a mesma para todos", () => {
+    const colors = { ...view, members: { ...view.members, eu: { ...view.members.eu, chat_color: 5 }, zeca: { ...view.members.zeca, chat_color: 19 } } };
+    const more = { ...colors, members: { ...colors.members, ana: { name: "Ana", character: null, chat_color: 2 } } };
+    expect(color(colors, "eu")).toBe("#4fe0c8");
+    expect(color({ ...more, you: "bia" }, "eu")).toBe(color(colors, "eu"));
+    expect(takenColors(more).has(5)).toBe(false);
+    expect(takenColors(more).get(19)).toBe("Zeca");
+    expect(takenColors(more).has(GM_CHAT_COLOR)).toBe(true);
+    expect(takenColors({ ...more, you: "zeca" }).has(GM_CHAT_COLOR)).toBe(false);
+    expect(new Set(CHAT_COLORS.map(([, hex]) => hex)).size).toBe(20);
   });
 
   it("junta as mensagens seguidas de uma mesma pessoa", () => {

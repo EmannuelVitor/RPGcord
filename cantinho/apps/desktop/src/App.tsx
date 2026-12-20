@@ -13,6 +13,7 @@ import { inviteFromLink, kindOfCode } from "./table/status";
 import { Table } from "./table/Table";
 import { Dialog } from "./ui/Dialog";
 import { ErrorBanner } from "./ui/ErrorBanner";
+import { BrandMark } from "./ui/BrandMark";
 
 export function App() {
   const [selected, setSelected] = useState<CampaignId | null>(null);
@@ -46,7 +47,13 @@ export function App() {
     }
   }, [joining, online]);
 
-  if (!state || !accountApi.account) return <p className="p-6">{error ? message(error) : "Abrindo..."}</p>;
+  if (!state || !accountApi.account) return (
+    <main className="grid min-h-screen place-content-center justify-items-center gap-3 bg-[radial-gradient(ellipse_at_center,#261b46,transparent_62%)] p-6">
+      <BrandMark size={76} />
+      <h1 className="text-2xl">Cantinho do RPG</h1>
+      <p role="status" className={error ? "text-danger" : "text-ink-dim"}>{error ? message(error) : "Abrindo a biblioteca…"}</p>
+    </main>
+  );
 
   const step = welcomeStep(accountApi.account, state.name);
   const item = state.campaigns.find((c) => c.campaign === selected);

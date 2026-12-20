@@ -1,4 +1,4 @@
-import { Minus, Plus } from "lucide-react";
+import { FunctionSquare, Minus, Plus } from "lucide-react";
 import type { FieldValue, SheetField as Definition } from "../core/types";
 import { Button } from "../ui/Button";
 import { Check } from "../ui/Check";
@@ -22,13 +22,14 @@ export function SheetField({ field, value, onChange }: Props) {
       case "checkbox":
         return <Check label={field.label} checked={value === true} onChange={(on) => void set(on)} />;
       case "number":
-        return <Commit {...common} {...limits} value={Number(value ?? 0)} onCommit={(v) => set(Number(v))} />;
+        return <Commit {...common} {...limits} className="w-full font-mono" value={Number(value ?? 0)} onCommit={(v) => set(Number(v))} />;
       case "counter": {
         const step = (by: number) => void onChange((now) => Number(now) + by);
         return (
           <Commit
             {...common}
             {...limits}
+            className="min-w-0 flex-1 font-mono"
             value={Number(value ?? 0)}
             onCommit={(v) => set(Number(v))}
             before={
@@ -47,10 +48,10 @@ export function SheetField({ field, value, onChange }: Props) {
       case "status": {
         const status = asStatus(value);
         const part = (key: "current" | "max", label: string) => (
-          <Commit {...limits} label={label} value={status[key]} onCommit={(v) => onChange((now) => ({ ...asStatus(now), [key]: Number(v) }))} />
+          <Commit {...limits} label={label} className="w-full font-mono" value={status[key]} onCommit={(v) => onChange((now) => ({ ...asStatus(now), [key]: Number(v) }))} />
         );
         return (
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-2">
             <div className="grid grid-cols-2 gap-2">
               {part("current", field.label)}
               {part("max", "Máximo")}
@@ -67,9 +68,9 @@ export function SheetField({ field, value, onChange }: Props) {
   };
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className={`flex min-w-0 flex-col gap-1 ${field.type === "number" ? "" : "col-span-full"}`}>
       {input()}
-      {field.formula && <small className="text-ink-faint">Fórmula: {field.formula}</small>}
+      {field.formula && <small className="flex items-center gap-1.5 font-mono text-xs text-ink-dim [overflow-wrap:anywhere]"><FunctionSquare size={14} className="shrink-0 text-accent" /><span className="sr-only">Fórmula </span>{field.formula}</small>}
     </div>
   );
 }

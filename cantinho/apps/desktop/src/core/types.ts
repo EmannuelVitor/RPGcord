@@ -165,6 +165,7 @@ export type Command =
   | { type: "apply_preset"; preset: string }
   | { type: "roll"; spec: RollSpec }
   | { type: "delete_roll"; id: Id }
+  | { type: "set_chat_color"; color: number }
   | { type: "say"; text: string; to: PlayerId | null; image: ImageRef | null }
   | { type: "set_initiative"; initiative: Initiative }
   | { type: "advance_initiative"; forward: boolean }
@@ -188,7 +189,7 @@ export type View = {
   description: string;
   gm: PlayerId;
   you: PlayerId;
-  members: Record<PlayerId, { name: string; character: Id | null }>;
+  members: Record<PlayerId, { name: string; character: Id | null; chat_color?: number | null }>;
   template: Template;
   rolls: Roll[];
   /** As mensagens que posso ler. */

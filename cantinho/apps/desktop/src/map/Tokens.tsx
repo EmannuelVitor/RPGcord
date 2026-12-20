@@ -1,5 +1,5 @@
 // Os pinos: desenho, cartão de um pino e como pôr um novo.
-import { Eye, EyeOff, Lock, Plus, Trash2, Unlock, UserRound, X } from "lucide-react";
+import { Eye, EyeOff, Lock, Plus, Skull, Trash2, Unlock, UserRound, X } from "lucide-react";
 import { useState } from "react";
 import { core, editToken, enqueue, newId, type Run } from "../core/api";
 import { upload, useImage } from "../core/image";
@@ -14,6 +14,18 @@ import type { useDrag } from "./useDrag";
 
 type Drag = ReturnType<typeof useDrag>;
 
+const initials = (name: string) => Array.from(name).slice(0, 2).join("").toUpperCase();
+
+function PinPortrait({ name, color, url }: { name: string; color: string; url?: string }) {
+  return (
+    <span className="atlas-pin relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-ink font-display text-sm font-bold" style={{ backgroundColor: color }}>
+      {url ? <img src={url} alt="" draggable={false} className="size-full object-cover" /> : (
+        <span className="grid size-full place-items-center bg-bg-deep/35 text-white">{initials(name)}</span>
+      )}
+    </span>
+  );
+}
+
 export function Pin({ view, token, drag, onTap }: { view: View; token: Token; drag: Drag; onTap: () => void }) {
   const url = useImage("monster" in token.kind ? token.kind.monster.image?.hash : undefined);
   const name = tokenName(view, token);
@@ -27,14 +39,14 @@ export function Pin({ view, token, drag, onTap }: { view: View; token: Token; dr
       aria-label={inert ? undefined : name}
       aria-hidden={inert || undefined}
       tabIndex={inert ? -1 : undefined}
-      className={`${inert ? "pointer-events-none" : ""} absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center ${movable ? "cursor-grab" : "cursor-pointer"} ${token.hidden ? "opacity-50" : ""}`}
+      className={`${inert ? "pointer-events-none" : ""} absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-full ${movable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${token.hidden ? "opacity-50" : ""}`}
       style={{ left: `${at.x}%`, top: `${at.y}%` }}
+      onClick={(event) => { if (!event.detail && !inert) onTap(); }}
       {...drag.bind(token, movable, onTap)}
     >
-      <span className="relative flex size-9 items-center justify-center overflow-hidden rounded-full border-2 border-ink font-semibold" style={{ backgroundColor: token.color }}>
-        {url ? <img src={url} alt="" draggable={false} className="size-full object-cover" /> : name.slice(0, 2).toUpperCase()}
-      </span>
-      <span className="flex max-w-28 items-center gap-1 rounded-control bg-scrim px-1 text-micro">
+      <PinPortrait name={name} color={token.color} url={url} />
+      <span className="absolute top-full mt-0.5 flex w-max max-w-28 items-center gap-1 rounded-md border border-white/10 bg-bg-deep/90 px-1.5 text-meta font-medium">
+        {token.hidden && <EyeOff size={10} />}
         {token.locked_by && <Lock size={9} />}
         <span className="truncate">{name}</span>
       </span>
@@ -48,32 +60,34 @@ export function TokenCard({ view, token, run, onClose }: CardProps) {
   const [removing, setRemoving] = useState(false);
   const gm = isGm(view);
   const handles = gm || mine(view, token);
+  const url = useImage("monster" in token.kind ? token.kind.monster.image?.hash : undefined);
   const hero = heroOf(view, token);
   const players = hero?.controllers.map((id) => view.members[id]?.name).filter(Boolean).join(" / ");
   const campaign = view.campaign;
   const name = tokenName(view, token);
   return (
-    <div className="absolute bottom-3 right-3 flex max-h-[calc(100%-1.5rem)] w-80 flex-col gap-2 overflow-y-auto rounded-card border border-line-strong bg-surface p-3 shadow-(--shadow-popover)">
-      <header className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <strong className="block truncate">{name}</strong>
-          <small className="text-ink-faint">{"monster" in token.kind ? "Criatura do mestre" : players || "Herói"}</small>
+    <div role="region" aria-label={`Pino de ${name}`} className="atlas-editor flex flex-col gap-3 rounded-window border border-line-strong bg-surface p-3">
+      <header className="flex items-center gap-3">
+        <PinPortrait name={name} color={token.color} url={url} />
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-lg" title={name}>{name}</h3>
+          <p className="truncate text-body-sm text-ink-dim" title={players}>{"monster" in token.kind ? "Criatura do mestre" : players || "Herói"}</p>
         </div>
         <IconButton label="Fechar cartão" onClick={onClose}>
           <X size={16} />
         </IconButton>
       </header>
       {handles && (
-        <div className="joined self-start">
-          <Button onClick={() => void run(() => enqueue(campaign, { type: "lock_token", id: token.id, locked: !token.locked_by }))}>
+        <div className="flex flex-wrap gap-1.5 border-t border-line pt-3 text-body-sm">
+          <Button className="flex-1 px-2" tone={token.locked_by ? "soft" : "quiet"} onClick={() => void run(() => enqueue(campaign, { type: "lock_token", id: token.id, locked: !token.locked_by }))}>
             {token.locked_by ? <><Unlock size={14} /> Liberar</> : <><Lock size={14} /> Fixar</>}
           </Button>
           {gm && (
-            <Button onClick={() => void run(() => editToken(campaign, token.id, (now) => ({ ...now, hidden: !now.hidden })))}>
+            <Button className="flex-1 px-2" tone={token.hidden ? "soft" : "quiet"} onClick={() => void run(() => editToken(campaign, token.id, (now) => ({ ...now, hidden: !now.hidden })))}>
               {token.hidden ? <><Eye size={14} /> Mostrar</> : <><EyeOff size={14} /> Ocultar</>}
             </Button>
           )}
-          <Button onClick={() => setRemoving(true)}>
+          <Button className="px-2 text-danger" onClick={() => setRemoving(true)}>
             <Trash2 size={14} /> Tirar
           </Button>
         </div>
@@ -141,7 +155,7 @@ export function AddToken({ view, run }: { view: View; run: Run }) {
       if (!done) setBusy(false);
     };
     return (
-      <Button tone="primary" disabled={busy} onClick={() => void mineToPlace()}>
+      <Button className="shrink-0 text-body-sm" tone="primary" disabled={busy} onClick={() => void mineToPlace()}>
         <UserRound size={14} /> Colocar meu pino
       </Button>
     );
@@ -157,18 +171,28 @@ export function AddToken({ view, run }: { view: View; run: Run }) {
   return (
     <>
       <Button
+        className="atlas-dock shrink-0 text-body-sm hover:bg-surface-hover"
         onClick={() => {
           setName("");
           setFile(undefined);
           setAsking(true);
         }}
       >
-        <Plus size={14} /> Pino de criatura
+        <Plus size={16} className="text-accent" /> Pino de criatura
       </Button>
       {asking && (
         <Dialog title="Pino de criatura" confirm="Colocar" onCancel={() => setAsking(false)} onConfirm={() => void create()}>
-          <Field label="Nome" value={name} maxLength={100} autoFocus required onChange={(e) => setName(e.target.value)} />
-          <Field label="Cor" type="color" className="h-10" value={color} onChange={(e) => setColor(e.target.value)} />
+          <div className="panel-block flex items-center gap-3">
+            <PinPortrait name={name || "?"} color={color} />
+            <div className="min-w-0">
+              <p className="flex items-center gap-1 text-body-sm text-ink-dim"><Skull size={14} /> Criatura</p>
+              <p className="truncate font-medium">{name || "Novo pino"}</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-[1fr_4rem] gap-2">
+            <Field label="Nome" value={name} maxLength={100} autoFocus required onChange={(e) => setName(e.target.value)} />
+            <Field label="Cor" type="color" className="h-10 w-full cursor-pointer p-1" value={color} onChange={(e) => setColor(e.target.value)} />
+          </div>
           <Field label="Imagem (opcional)" type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0])} />
         </Dialog>
       )}

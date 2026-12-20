@@ -1,9 +1,10 @@
-import { ArchiveRestore, ArrowRight, Cloud, CloudDownload, CloudUpload, Crown, Download, FileWarning, Globe, Image as ImageIcon, Info, LayoutGrid, Library, List, LogOut, Monitor, MoonStar, Pencil, Sun, Plus, Search, SearchX, Ticket, Trash2, Users } from "lucide-react";
+import { ArchiveRestore, ArrowRight, CircleHelp, Cloud, CloudDownload, CloudUpload, Crown, Download, FileWarning, Globe, Image as ImageIcon, Info, LayoutGrid, Library, List, LogOut, Monitor, MoonStar, Pencil, Sun, Plus, Search, SearchX, Ticket, Trash2, Users } from "lucide-react";
 import { Cover, CoverPicker, coverOf, saveCover } from "./Cover";
 import moon from "../../../../convite/lua.svg";
 import "./library.css";
 import { useEffect, useRef, useState } from "react";
 import { isLight, setLight } from "../ui/theme";
+import { Tutorial } from "./Tutorial";
 import { AccountMenu } from "../account/AccountMenu";
 import type { AccountApi } from "../account/api";
 import { core, type Run } from "../core/api";
@@ -30,6 +31,7 @@ const title = (item: CampaignItem, net: AppState["net"]) =>
 
 export function Home({ account, invited, onInvited, state, run, onOpen, onJoin }: Props) {
   const [light, setLightState] = useState(isLight);
+  const [tutorial, setTutorial] = useState(false);
   const [asking, setAsking] = useState<Asking>();
   const [text, setText] = useState("");
   const [description, setDescription] = useState("");
@@ -125,7 +127,11 @@ export function Home({ account, invited, onInvited, state, run, onOpen, onJoin }
           <Button tone="ghost" className="justify-start! gap-2.5!" aria-pressed={light} onClick={() => { setLight(!light); setLightState(!light); }}>
             {light ? <MoonStar size={18} /> : <Sun size={18} />} {light ? "Modo escuro" : "Modo claro"}
           </Button>
+          <Button tone="ghost" className="justify-start! gap-2.5!" onClick={() => setTutorial(true)}>
+            <CircleHelp size={18} /> Como jogar
+          </Button>
           <AccountMenu api={account} />
+          {tutorial && <Tutorial onClose={() => setTutorial(false)} />}
         </div>
       </aside>
       <main className="library-view min-w-0 flex-1 overflow-y-auto">

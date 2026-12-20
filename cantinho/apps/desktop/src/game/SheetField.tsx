@@ -61,7 +61,7 @@ export function SheetField({ field, value, onChange }: Props) {
         );
       }
       case "richtext":
-        return <CommitArea {...common} value={String(value ?? "")} onCommit={set} />;
+        return <CommitArea format {...common} value={String(value ?? "")} onCommit={set} />;
       default:
         return <Commit {...common} value={String(value ?? "")} onCommit={set} />;
     }

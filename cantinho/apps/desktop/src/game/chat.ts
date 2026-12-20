@@ -42,8 +42,7 @@ export function colorIndex(view: View, player: string) {
 
 export function color(view: View, player: string) {
   const hex = CHAT_COLORS[colorIndex(view, player)]?.[1] ?? "#9a93ad";
-  // no claro, os tons pastéis precisam escurecer para o nome continuar legível
-  return `color-mix(in oklab, ${hex}, black var(--chat-shade, 0%))`;
+  return hex;
 }
 
 export function takenColors(view: View) {
@@ -71,6 +70,9 @@ export function mentions(text: string, names: string[]) {
     .map((part, i) => ({ text: part, mention: i % 2 === 1 }))
     .filter((part) => part.text);
 }
+
+/** A cor para texto e marcas: no claro, o tom pastel escurece para continuar legível. */
+export const tint = (view: View, player: string) => `color-mix(in oklab, ${color(view, player)}, black var(--chat-shade, 0%))`;
 
 const PAUSE_MS = 5 * 60_000;
 

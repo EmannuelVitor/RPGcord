@@ -5,7 +5,7 @@ import { upload, useImage } from "../core/image";
 import type { ImageRef, Message, Snapshot, View } from "../core/types";
 import { Button, IconButton } from "../ui/Button";
 import { Empty } from "../ui/Empty";
-import { color, conversation, insertMention, mentionQuery, mentions, sameSpeaker, showEnd, tabs, unread } from "./chat";
+import { conversation, insertMention, mentionQuery, mentions, sameSpeaker, showEnd, tabs, tint, unread } from "./chat";
 import { ChatColor } from "./ChatColor";
 import { rollerName } from "./rolls";
 
@@ -84,7 +84,7 @@ export function ChatPanel({ view, pending, run, talk, onTalk, seen }: Props) {
                   onTalk(target);
                 }}
               >
-                {!who ? <Users size={15} /> : who === view.gm ? <Crown size={15} color={color(view, who)} /> : <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: color(view, who) }} />}
+                {!who ? <Users size={15} /> : who === view.gm ? <Crown size={15} color={tint(view, who)} /> : <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: tint(view, who) }} />}
                 <span className="truncate">{name}</span>
                 {news > 0 && <span className="rounded-full bg-accent px-1.5 text-micro font-semibold text-bg-deep">{news}</span>}
               </Button>
@@ -164,7 +164,7 @@ export function ChatPanel({ view, pending, run, talk, onTalk, seen }: Props) {
 function Bubble({ view, message, joined, onOpen }: { view: View; message: Message; joined: boolean; onOpen: (hash: string) => void }) {
   const url = useImage(message.image?.hash);
   const mine = message.from === view.you;
-  const tint = color(view, message.from);
+  const hue = tint(view, message.from);
   const name = rollerName(view, message.from, message.from_name);
   const [revealed, setRevealed] = useState(false);
   const hidden = !!message.spoiler && !revealed;
@@ -173,14 +173,14 @@ function Bubble({ view, message, joined, onOpen }: { view: View; message: Messag
     <article className={`flex gap-2.5 ${mine ? "flex-row-reverse" : ""} ${joined ? "" : "mt-3"}`}>
       {!mine && (
         <span aria-hidden className={`grid size-8 shrink-0 place-items-center rounded-full border font-display font-semibold ${joined ? "invisible h-0" : ""}`}
-          style={{ color: tint, background: `color-mix(in srgb, ${tint} 14%, transparent)`, borderColor: `color-mix(in srgb, ${tint} 35%, transparent)` }}>
+          style={{ color: hue, background: `color-mix(in srgb, ${hue} 14%, transparent)`, borderColor: `color-mix(in srgb, ${hue} 35%, transparent)` }}>
           {Array.from(name)[0]?.toUpperCase()}
         </span>
       )}
       <div className={`flex min-w-0 max-w-[85%] flex-col ${mine ? "items-end" : "items-start"}`}>
         {!joined && (
           <p className="mb-1.5 flex max-w-full items-center gap-2 text-body-sm">
-            <span title={name} className="truncate font-semibold" style={{ color: tint }}>{mine ? "Você" : name}</span>
+            <span title={name} className="truncate font-semibold" style={{ color: hue }}>{mine ? "Você" : name}</span>
             {view.gm === message.from && !mine && <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-meta font-semibold text-primary"><Crown size={12} />Mestre</span>}
             <time className="shrink-0 text-meta text-ink-faint">{HOUR.format(message.created_at)}</time>
           </p>
@@ -188,7 +188,7 @@ function Bubble({ view, message, joined, onOpen }: { view: View; message: Messag
         <div
           title={HOUR.format(message.created_at)}
           className={`max-w-full rounded-window border px-3.5 py-2.5 text-[15px] leading-relaxed text-ink ${mine ? "rounded-tr-sm" : "rounded-tl-sm"}`}
-          style={{ borderColor: `color-mix(in srgb, ${tint} 18%, transparent)`, background: `color-mix(in srgb, ${tint} ${mine ? 17 : 6}%, var(--color-surface-elevated))` }}
+          style={{ borderColor: `color-mix(in srgb, ${hue} 18%, transparent)`, background: `color-mix(in srgb, ${hue} ${mine ? 17 : 6}%, var(--color-surface-elevated))` }}
         >
           {hidden && (
             <button type="button" className="flex cursor-pointer items-center gap-2 text-ink-dim" onClick={() => setRevealed(true)}>

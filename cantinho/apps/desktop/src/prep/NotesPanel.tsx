@@ -1,7 +1,7 @@
 import { ChevronRight, Clock3, Crown, Inbox, LockKeyhole, NotebookPen, Users } from "lucide-react";
 import { editNote, type Run } from "../core/api";
 import type { Note, Snapshot, View } from "../core/types";
-import { color } from "../game/chat";
+import { tint } from "../game/chat";
 import { CommitArea } from "../ui/Commit";
 import { AlmanacArt } from "./AlmanacArt";
 import "./prep.css";
@@ -13,7 +13,7 @@ function Author({ view, id }: { view: View; id: string }) {
   return (
     <>
       <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full text-body-sm font-semibold"
-        style={{ color: color(view, id), background: "color-mix(in srgb, currentColor 14%, transparent)" }}>
+        style={{ color: tint(view, id), background: "color-mix(in srgb, currentColor 14%, transparent)" }}>
         {id === view.gm ? <Crown size={15} /> : Array.from(name)[0]?.toUpperCase()}
       </span>
       <span className="min-w-0 flex-1 truncate font-medium" title={name}>{name}</span>

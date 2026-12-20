@@ -2,7 +2,7 @@ import { Crown, Pencil, UserMinus, Users } from "lucide-react";
 import { useState } from "react";
 import { core, type Run } from "../core/api";
 import type { AppState, CampaignItem, PlayerId, View } from "../core/types";
-import { color } from "../game/chat";
+import { tint } from "../game/chat";
 import { Button, IconButton } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
@@ -45,7 +45,7 @@ function Members({ state, item, run, view }: Props & { view: View }) {
             <span
               aria-hidden
               className="relative flex size-9 shrink-0 items-center justify-center rounded-full border border-current/20 font-display text-heading font-semibold"
-              style={{ color: color(view, id), background: "color-mix(in srgb, currentColor 14%, transparent)" }}
+              style={{ color: tint(view, id), background: "color-mix(in srgb, currentColor 14%, transparent)" }}
             >
               {Array.from(member.name)[0]?.toUpperCase()}
               {connected && id !== view.gm && (

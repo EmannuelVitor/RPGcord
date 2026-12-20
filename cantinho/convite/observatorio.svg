@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 260" fill="none">
+  <defs>
+    <linearGradient id="ceu" x2="0" y2="1">
+      <stop stop-color="#191330"/><stop offset=".58" stop-color="#524184"/><stop offset=".95" stop-color="#e39291"/>
+    </linearGradient>
+    <radialGradient id="brilho">
+      <stop stop-color="#ffe1a1" stop-opacity=".44"/><stop offset="1" stop-color="#ffc29e" stop-opacity="0"/>
+    </radialGradient>
+    <path id="luz" d="M0 -9Q1 -1 7 0Q1 1 0 9Q-1 1 -7 0Q-1 -1 0 -9" fill="#ffe3a7"/>
+    <path id="pinho" d="M0 0 -6 24 -3 22 -10 39 -5 36 -14 56 -7 53 -18 73 18 73 7 53 14 56 5 36 10 39 3 22 6 24Z"/>
+    <g id="bosque">
+      <use href="#pinho" x="12" y="14"/><use href="#pinho" x="28"/><use href="#pinho" x="49" y="20"/>
+      <use href="#pinho" x="66" y="11"/><use href="#pinho" x="81" y="26"/>
+      <use href="#pinho" x="99" y="15"/><use href="#pinho" x="116" y="22"/>
+    </g>
+    <g id="torre">
+      <path fill="#271f4b" d="M-19 0H19L22 96H-23Z"/>
+      <path fill="#423269" d="M-18 1H-2V96H-22Z"/>
+      <path fill="#1a1434" d="M-27 -1Q-11 -16 0 -58Q10 -17 27 -1V3H-27ZM-23 27H23L21 34H-21Z"/>
+      <path fill="#bd8eab" d="M-27 -1Q-11 -16 0 -58L-9 -21L-20 -2Z"/>
+      <path stroke="#181331" stroke-width="2" d="M0 -52V-74"/>
+      <path fill="#edb572" d="M1 -73Q14 -80 29 -70Q19 -72 15 -67L1 -65Z"/>
+      <path fill="#ffdd93" d="M-13 21V11Q-10 4 -7 11V21ZM2 21V11Q5 4 8 11V21ZM-12 56V47Q-9 40 -6 47V56Z"/>
+    </g>
+  </defs>
+  <path fill="url(#ceu)" d="M0 0H800V260H0Z"/>
+  <circle fill="url(#brilho)" cx="366" cy="116" r="198"/>
+  <circle fill="#ffe7b9" cx="366" cy="116" r="68"/>
+  <g stroke="#edd2ff" opacity=".32"><circle cx="366" cy="116" r="79"/><circle cx="366" cy="116" r="84"/></g>
+  <path stroke="#ded3ff" opacity=".5" d="M45 78l53-37 49 32 58-12 11 40M573 65l52-24 28 50 58-21 20 34"/>
+  <path stroke="#fff4cf" stroke-width="4" stroke-linecap="round" d="M45 78h0M98 41h0M205 61h0M216 101h0M573 65h0M653 91h0M731 104h0M544 96h0M31 21h0M268 96h0M463 25h0M783 42h0M171 25h0"/>
+  <g stroke="#fff" stroke-linecap="round" stroke-width="2" opacity=".77">
+    <path d="M72 116h0M111 99h0M291 18h0M82 55h0M120 18h0M237 78h0M271 59h0M179 120h0M233 18h0M697 33h0M507 100h0M550 27h0M593 130h0M619 87h0M738 27h0M576 38h0M627 119h0M761 92h0M767 51h0"/>
+  </g>
+  <use href="#luz" x="147" y="73"/><use href="#luz" x="625" y="41"/><use href="#luz" x="711" y="70"/>
+  <use href="#luz" x="252" y="38"/><use href="#luz" x="529" y="62"/>
+  <path fill="#e8bfd9" opacity=".35" d="M21 122l106 -4 35 -6 49 5 50 -1 51 6ZM473 143l79 -9 38 3 19 -4 126 10ZM261 91l23 -4 35 4Z"/>
+  <path fill="#58457f" d="M0 132 70 158 144 115 207 158 233 151 299 188 395 172 467 196 581 121 633 159 732 108 800 149V260H0Z"/>
+  <path fill="#9072a6" d="M93 144 144 115 184 142 150 128 145 137 137 130ZM527 157 581 121 625 154 589 139 581 143 576 135ZM683 133 732 108 767 129 725 118Z"/>
+  <path fill="#392c61" d="M0 108 54 145 111 153 196 193 246 172 299 195 470 190 530 183 553 174 617 188 710 151 765 157 800 124V260H0Z"/>
+  <use href="#torre" transform="translate(451 137) scale(.72)"/>
+  <path fill="#271f4b" d="M335 201V154H391V133L448 130V200Z"/>
+  <path fill="#1a1434" d="M326 155 358 123H385V100L417 78 450 104 433 112 460 139H393V155Z"/>
+  <use href="#torre" transform="translate(355 164) scale(.54)"/>
+  <use href="#torre" transform="translate(402 103) scale(1.06)"/>
+  <path fill="#17112d" d="M0 184 108 196 187 221 272 224 310 211 329 191 367 180 430 182 481 186 509 209 545 213 612 237 800 191V260H0Z"/>
+  <path fill="#c18b99" d="M393 182Q322 194 380 204T331 244L374 250Q467 214 387 202T399 182Z"/>
+  <g fill="#221a40">
+    <use href="#bosque" transform="translate(22 137)"/><use href="#bosque" transform="translate(138 168) scale(.9)"/>
+    <use href="#bosque" transform="translate(570 176) scale(.81)"/><use href="#bosque" transform="translate(674 139)"/>
+    <use href="#bosque" transform="translate(257 185) scale(.57)"/><use href="#bosque" transform="translate(482 177) scale(.63)"/>
+  </g>
+  <g fill="#161127">
+    <use href="#bosque" transform="translate(-40 87) scale(2.05)"/><use href="#bosque" transform="translate(616 96) scale(1.9)"/>
+    <path d="M0 199Q86 199 195 220T375 238Q540 246 667 206T800 198V260H0Z"/>
+  </g>
+</svg>

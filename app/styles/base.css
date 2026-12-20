@@ -3,8 +3,8 @@
   --font-display: Georgia, "Times New Roman", serif;
   --ink: #2d2840;
   --muted: #746f82;
-  --forest: #8b73d8;
-  --forest-2: #7259c7;
+  --forest: #6d4ad6;
+  --forest-2: #5b3cc4;
   --sage: #f0ecfb;
   --paper: #f8f6fc;
   --panel: #fffefe;
@@ -24,7 +24,7 @@
   --shadow-strong: rgba(28,18,48,.3);
   --scrollbar-track: #eeeaf4;
   --scrollbar-thumb: #9c8dbd;
-  --scrollbar-thumb-hover: #7259c7;
+  --scrollbar-thumb-hover: #5b3cc4;
 }
 
 * { box-sizing: border-box;scrollbar-width:thin;scrollbar-color:var(--scrollbar-thumb) var(--scrollbar-track); }
@@ -38,7 +38,7 @@ body { font-family: var(--font-inter), system-ui, sans-serif; overflow-x: hidden
 button, input, textarea { font: inherit; }
 button { cursor: pointer; }
 .app-shell { --sidebar-width:246px;--panel-width:460px;min-height: 100vh; display: flex; }
-.sidebar { position: fixed; inset: 0 auto 0 0; width: var(--sidebar-width); z-index: 30; display: flex; flex-direction: column; background: #45376d; color: #f7f4ff; border-right: 1px solid rgba(255,255,255,.1); }
+.sidebar { position: fixed; inset: 0 auto 0 0; width: var(--sidebar-width); z-index: 30; display: flex; flex-direction: column; background: #1d1736; color: #f7f4ff; border-right: 1px solid rgba(255,255,255,.1); }
 .brand { height: 84px; display: flex; align-items: center; gap: 12px; padding: 0 22px; border-bottom: 1px solid rgba(255,255,255,.08); }
 .brand-mark { width: 38px; height: 38px; display: grid; place-items: center; }
 .brand-mark svg { width: 38px; height: 38px; filter: drop-shadow(0 3px 8px rgba(20,12,44,.35)); }
@@ -55,7 +55,7 @@ button { cursor: pointer; }
 .sidebar-bottom { padding: 10px 14px 18px; border-top: 1px solid rgba(255,255,255,.07); }
 .sidebar-bottom > button { padding: 7px 12px; margin: 0; font-size: 12px; }
 .user-card { margin-top: 10px; display: flex; gap: 10px; align-items: center; padding: 11px; background: rgba(0,0,0,.12); border-radius: 10px; }
-.user-avatar { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; overflow: hidden; background: #d9cdf7; color: #45376d; font-weight: 800; }
+.user-avatar { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; overflow: hidden; background: #d9cdf7; color: #1d1736; font-weight: 800; }
 .user-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .user-card div:nth-child(2) { flex: 1; min-width: 0; }
 .user-card strong, .user-card small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

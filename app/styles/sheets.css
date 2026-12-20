@@ -29,15 +29,15 @@
 .dynamic-field input:focus,.rich-field textarea:focus { border-color:#9b86dc;box-shadow:0 0 0 3px rgba(139,115,216,.12); }
 .dynamic-field small,.dynamic-check small { color:#8c8496;font-size:10px;font-weight:400;line-height:1.4; }
 .dynamic-check { min-height:54px;display:flex;flex-direction:row;align-items:center;padding:10px;border:1px solid #ddd7e8;border-radius:8px;background:var(--field);cursor:pointer; }
-.dynamic-check input { width:17px;height:17px;accent-color:#8b73d8; }
-.dynamic-check > svg { color:#8b73d8; }
+.dynamic-check input { width:17px;height:17px;accent-color:#6d4ad6; }
+.dynamic-check > svg { color:#6d4ad6; }
 .dynamic-check span { display:block; }
 .dynamic-check strong,.dynamic-check small { display:block; }
 .status-inputs { display:flex;align-items:center;gap:7px; }
 .status-inputs input { text-align:center; }
 .status-inputs i { color:#8d8497;font-style:normal; }
 .status-bar { height:7px;overflow:hidden;border-radius:99px;background:#e9e4ef; }
-.status-bar i { display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#8b73d8,#bb8be7);transition:width .2s ease; }
+.status-bar i { display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#6d4ad6,#bb8be7);transition:width .2s ease; }
 .counter-field > div { display:grid;grid-template-columns:34px 1fr 34px;gap:5px; }
 .counter-field button { display:grid;place-items:center;border:1px solid #d9d2e7;border-radius:7px;background:#f3eff9;color:#6c57a1; }
 .counter-field input { text-align:center; }

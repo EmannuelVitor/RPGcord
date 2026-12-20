@@ -14,7 +14,7 @@
 .entry-footnote { display:block;margin-top:17px;color:#929a96;font-size:10px; }
 .tutorial-link { margin:15px auto 0;padding:3px;border:0;background:transparent;color:var(--forest-2);font-size:10px;font-weight:750;text-decoration:underline;text-underline-offset:3px; }
 .hub-shell { min-height:100vh;background:var(--paper); }
-.hub-header { height:82px;padding:0 max(24px,calc((100vw - 1120px)/2));display:flex;align-items:center;justify-content:space-between;background:#45376d;color:#f7f4ff; }
+.hub-header { height:82px;padding:0 max(24px,calc((100vw - 1120px)/2));display:flex;align-items:center;justify-content:space-between;background:#1d1736;color:#f7f4ff; }
 .hub-brand { height:auto;padding:0;border:0; }.hub-user { display:flex;align-items:center;gap:10px;min-width:0; }.hub-user > div { min-width:0; }.hub-user strong,.hub-user small { display:block;max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }.hub-user strong { font-size:11px; }.hub-user small { margin-top:2px;color:#9bb0a6;font-size:10px; }.hub-user .icon-button { margin-left:7px;border-color:rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:white; }
 .hub-content { width:min(1120px,calc(100% - 48px));margin:0 auto;padding:52px 0 70px; }
 .hub-intro { display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:28px; }.hub-intro h1 { margin:4px 0 8px;font:400 34px var(--font-display); }.hub-intro p:not(.eyebrow) { margin:0;color:var(--muted);font-size:12px; }
@@ -40,7 +40,7 @@ button:disabled { opacity:.6;cursor:not-allowed; }
 }
 
 /* Identidade visual RPGcord */
-.eyebrow { color:#8b73d8; }
+.eyebrow { color:#6d4ad6; }
 .panel { box-shadow:0 4px 20px rgba(79,60,132,.055); }
 .map-tools button:hover,.map-tools button.active { background:var(--tint-violet);color:var(--forest-2); }
 .dice-picker button.selected { background:#f0ecfb;color:var(--forest-2);border-color:#9b86dc;box-shadow:inset 0 0 0 1px #9b86dc; }
@@ -59,7 +59,7 @@ button:disabled { opacity:.6;cursor:not-allowed; }
 .dialog-icon { background:#eee8fb;color:var(--forest-2); }
 .invite-code { background:#f1eef8;color:#736c80; }
 .invite-code strong { color:var(--forest-2); }
-.party-stack i:first-child { background:#8b73d8; }
+.party-stack i:first-child { background:#6d4ad6; }
 .party-stack i:last-child { background:#e8e1f8;color:#5e4d8d; }
 .user-card > svg { color:#c4b8e1; }
 
@@ -82,7 +82,7 @@ button:disabled { opacity:.6;cursor:not-allowed; }
 .tutorial-content h2 { margin:4px 0 10px;font:400 30px/1.14 var(--font-display);color:var(--ink); }
 .tutorial-description { max-width:560px;margin:0;color:var(--muted);font-size:12px;line-height:1.65; }
 .tutorial-content ol { display:flex;flex-direction:column;gap:10px;margin:22px 0;padding:0;list-style:none;counter-reset:none; }
-.tutorial-content li { display:flex;align-items:flex-start;gap:10px;color:#554f63;font-size:11px;line-height:1.5; }.tutorial-content li > span { width:22px;height:22px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--tint-violet);color:#7259c7; }
+.tutorial-content li { display:flex;align-items:flex-start;gap:10px;color:#554f63;font-size:11px;line-height:1.5; }.tutorial-content li > span { width:22px;height:22px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--tint-violet);color:#5b3cc4; }
 .tutorial-tip { display:flex;align-items:flex-start;gap:10px;margin-top:auto;padding:13px 15px;border:1px solid #dfd6f4;border-radius:9px;background:#f7f3fe;color:#62528e; }.tutorial-tip > svg { flex:none;margin-top:2px; }.tutorial-tip p { margin:0;font-size:10px;line-height:1.5; }.tutorial-tip strong { display:block;margin-bottom:2px;font-size:10px;text-transform:uppercase;letter-spacing:.1em; }
 .tutorial-content footer { display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:16px;margin-top:24px;padding-top:18px;border-top:1px solid var(--line); }.tutorial-content footer > span { color:var(--muted);font-size:10px; }.tutorial-content footer > div:last-child { display:flex;gap:8px; }
 .tutorial-dots { display:flex;justify-content:center;gap:5px; }.tutorial-dots button { width:6px;height:6px;padding:0;border:0;border-radius:99px;background:#d8d2e4;transition:width .15s,background .15s; }.tutorial-dots button.active { width:18px;background:var(--forest); }

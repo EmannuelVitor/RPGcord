@@ -57,6 +57,65 @@
   --shadow-popover: 0 16px 40px -12px oklch(0 0 0 / 65%), 0 0 0 1px var(--color-line);
 }
 
+/* O claro troca as cores; as ilustrações continuam de noite, com as cores escuras. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --chat-shade: 38%;
+  --color-bg-deep: #e9e4f4;
+  --color-bg: #f6f3fc;
+  --color-surface: #fdfcff;
+  --color-surface-elevated: #ffffff;
+  --color-surface-hover: #ece5fb;
+  --color-accent: #5b3cc4;
+  --color-accent-deep: #6d4ad6;
+  --color-accent-soft: rgb(109 74 214 / 12%);
+  --color-selected: #e4dafb;
+  --color-primary: #a8650a;
+  --color-primary-hover: #8f5506;
+  --color-on-primary: #ffffff;
+  --color-ok: #0b7a58;
+  --color-ok-soft: rgb(11 122 88 / 12%);
+  --color-warn: #8a6100;
+  --color-warn-soft: rgb(138 97 0 / 12%);
+  --color-danger: #b91c4a;
+  --color-danger-soft: rgb(185 28 74 / 10%);
+  --color-line: #d8d0ec;
+  --color-line-strong: #8a7db5;
+  --color-ink: #1f1838;
+  --color-ink-dim: #4f4670;
+  --color-ink-faint: #6a6090;
+  --color-ink-ghost: #9a92b8;
+}
+
+:root[data-theme="light"] :is(.shelf-hero, .cover) {
+  color-scheme: dark;
+  color: var(--color-ink);
+  --color-bg-deep: oklch(0.143 0.022 294);
+  --color-bg: oklch(0.165 0.027 294);
+  --color-surface: oklch(0.187 0.032 294);
+  --color-surface-elevated: oklch(0.239 0.047 294);
+  --color-surface-hover: oklch(0.288 0.061 294);
+  --color-accent: #b9a2ff;
+  --color-accent-deep: #a68bff;
+  --color-accent-soft: rgb(166 139 255 / 12%);
+  --color-selected: oklch(0.270 0.070 292);
+  --color-primary: #f2b65a;
+  --color-primary-hover: #e39d3a;
+  --color-on-primary: #1b1305;
+  --color-ok: #36d6a3;
+  --color-ok-soft: rgb(54 214 163 / 14%);
+  --color-warn: #f5cd62;
+  --color-warn-soft: rgb(245 205 98 / 12%);
+  --color-danger: #fb7185;
+  --color-danger-soft: rgb(251 113 133 / 12%);
+  --color-line: oklch(0.330 0.070 292);
+  --color-line-strong: oklch(0.550 0.068 293);
+  --color-ink: #f3f0ff;
+  --color-ink-dim: #b7aed3;
+  --color-ink-faint: oklch(0.715 0.056 294);
+  --color-ink-ghost: #6b6490;
+}
+
 @layer base {
   body {
     @apply m-0 bg-bg font-sans text-sm text-ink antialiased;
@@ -145,7 +204,6 @@
   }
   .ui-button, .ui-control { transition: background 120ms, box-shadow 120ms, transform 120ms, border-color 120ms; }
   .ui-button > svg { flex-shrink: 0; }
-  .ui-control { color-scheme: dark; }
   .ui-control:focus { box-shadow: 0 0 0 2px var(--color-accent-soft); }
   .ui-control[type="range"] { accent-color: var(--color-accent); }
   select.ui-control { text-overflow: ellipsis; }

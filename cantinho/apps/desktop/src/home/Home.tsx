@@ -1,8 +1,9 @@
-import { ArchiveRestore, ArrowRight, Cloud, CloudDownload, CloudUpload, Crown, Download, FileWarning, Globe, Image as ImageIcon, Info, LayoutGrid, Library, List, LogOut, Monitor, MoonStar, Pencil, Plus, Search, SearchX, Ticket, Trash2, Users } from "lucide-react";
+import { ArchiveRestore, ArrowRight, Cloud, CloudDownload, CloudUpload, Crown, Download, FileWarning, Globe, Image as ImageIcon, Info, LayoutGrid, Library, List, LogOut, Monitor, MoonStar, Pencil, Sun, Plus, Search, SearchX, Ticket, Trash2, Users } from "lucide-react";
 import { Cover, CoverPicker, coverOf, saveCover } from "./Cover";
 import moon from "../../../../convite/lua.svg";
 import "./library.css";
 import { useEffect, useRef, useState } from "react";
+import { isLight, setLight } from "../ui/theme";
 import { AccountMenu } from "../account/AccountMenu";
 import type { AccountApi } from "../account/api";
 import { core, type Run } from "../core/api";
@@ -28,6 +29,7 @@ const title = (item: CampaignItem, net: AppState["net"]) =>
   item.name ?? (item.damaged ? "Arquivo ilegível" : isRemoved(net, item.campaign) ? "Mesa de que você foi removido" : item.online ? "Mesa pela internet" : "Mesa ainda não recebida");
 
 export function Home({ account, invited, onInvited, state, run, onOpen, onJoin }: Props) {
+  const [light, setLightState] = useState(isLight);
   const [asking, setAsking] = useState<Asking>();
   const [text, setText] = useState("");
   const [description, setDescription] = useState("");
@@ -120,6 +122,9 @@ export function Home({ account, invited, onInvited, state, run, onOpen, onJoin }
             </span>
             <Pencil size={14} className="text-ink-faint" />
           </button>
+          <Button tone="ghost" className="justify-start! gap-2.5!" aria-pressed={light} onClick={() => { setLight(!light); setLightState(!light); }}>
+            {light ? <MoonStar size={18} /> : <Sun size={18} />} {light ? "Modo escuro" : "Modo claro"}
+          </Button>
           <AccountMenu api={account} />
         </div>
       </aside>

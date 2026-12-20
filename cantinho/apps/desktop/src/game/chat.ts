@@ -41,7 +41,9 @@ export function colorIndex(view: View, player: string) {
 }
 
 export function color(view: View, player: string) {
-  return CHAT_COLORS[colorIndex(view, player)]?.[1] ?? "#9a93ad";
+  const hex = CHAT_COLORS[colorIndex(view, player)]?.[1] ?? "#9a93ad";
+  // no claro, os tons pastéis precisam escurecer para o nome continuar legível
+  return `color-mix(in oklab, ${hex}, black var(--chat-shade, 0%))`;
 }
 
 export function takenColors(view: View) {

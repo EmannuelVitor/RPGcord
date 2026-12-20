@@ -6,8 +6,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./theme.css";
+import { loadTheme } from "./ui/theme";
 import { flush } from "./ui/saving";
 
+loadTheme();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />

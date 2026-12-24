@@ -44,7 +44,10 @@ export function CharacterSheet({ campaignId, character, template, embedded = fal
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
 
-  useEffect(() => setDraft({ ...character, customFields: buildCharacterFields(character, template) }), [character, template]);
+  // Presença e "digitando" recriam estes objetos sem mudar nada: só um conteúdo novo pode trocar o rascunho.
+  const stored = JSON.stringify([character, template]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setDraft({ ...character, customFields: buildCharacterFields(character, template) }), [stored]);
   useEffect(() => {
     if (!imageFile) { setImagePreview(undefined); return; }
     const preview = URL.createObjectURL(imageFile);

@@ -154,3 +154,7 @@ legíveis somente pelo dono da campanha. Sussurros só são legíveis por quem
 participa da conversa. As rotas de API têm
 limite de requisições por IP, que é por instância e não substitui um limite
 compartilhado. Não use regras globais `allow read, write: if true` em produção.
+
+## App de PC e Android
+
+O Cantinho do RPG agora fica em repositório próprio (privado): `EmannuelVitor/cantinho-rpg`.
